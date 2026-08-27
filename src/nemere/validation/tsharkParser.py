@@ -1,0 +1,890 @@
+import json
+import pprint
+from copy import copy
+from dataclasses import dataclass
+from typing import List, Tuple, Dict, Optional, Union, Iterable, Sequence, Any, Generator
+import warnings
+
+from nemere.validation import DissectionInvalidError, SOURCE_KEY, LAYERS_KEY, FRAME_KEY, PROTOCOLS_KEY, RAW_KEY, SUB_KEY
+from nemere.validation.dissection import Field, Layer, OffsetMap
+from nemere.validation.parsingConstants import ParsingConstants
+from nemere.validation.tsharkConnector import TsharkOneshot
+from nemere.visualization.bcolors import FAIL, ENDC, WARNING
+from nemere.visualization.coloreDiff import coloreDiff
+
+
+parsingConstants = ParsingConstants.getCompatibleConstants(TsharkOneshot.checkTsharkCompatibility()[0])
+
+
+class TsharkParser:
+    """
+    Low-level parser for tshark dissections in JSON format.
+    """
+
+    # specimens: SpecimenLoader
+    def __init__(self, specimens):
+        """
+        Create an instance of the TsharkParser using TsharkOneshot with the trace given by specimens.
+        Calls tshark and retrieves the dissection in JSON format.
+        The actial parsing of the JSON dissection is triggered with the method TsharkParser.parse().
+        """
+        self.specimens = specimens
+        self.tshark = TsharkOneshot()
+        self.jsontext = self.tshark.readfile(specimens.pcapFileName)
+        # noinspection PyTypeChecker
+        self.dissectjson = json.loads(self.jsontext, object_pairs_hook=list)
+        self.frames: List[Frame] = list()
+        self.parsingConstants = ParsingConstants.getCompatibleConstants(self.tshark.version)
+
+
+    def parse(self):
+        """
+        Trigger parsing. The output is a list of `Frame` instances in self.frames
+        """
+        epochsAndDataHex = {(float(msg.date), msg.data.hex()): msg for msg in self.specimens.messagePool.values()}
+
+        for packetjson in self.dissectjson:
+            frame = TsharkParser.parseFrame(packetjson)
+            msgkey = (float(frame.metadata['frame.time_epoch']), frame.raw)
+            if not msgkey in epochsAndDataHex:
+                raise KeyError("Frame from tshark not found in Netzob's PCAP import.")
+            msg = epochsAndDataHex[msgkey]
+            self.frames.append(frame)
+            if not bytes.fromhex(frame.raw) == msg.data:
+                print("\n".join(coloreDiff(msg.data.hex(), frame.raw)))
+                print(f"Message Pool epoch: {msg.date},\n        JSON epoch: {frame.metadata['frame.time_epoch']}")
+                raise DissectionInvalidError(
+                    f"The byte values of the dissected frame {frame.number} do not match the raw message.")
+
+    @staticmethod
+    def parseFrame(packetjson: List) -> 'Frame':
+        """
+        Parse a single frame from the JSON dissection in packetjson.
+        :param parsingConstants: ParsingConstants instance for the current tshark version to perform version-specific interpretation.
+        :param packetjson: JSON of one packet loaded by the `json` package's
+            `loads` method with parameter `object_pairs_hook=list`
+        """
+        sourcevalue = TsharkParser._getElementByName(packetjson, SOURCE_KEY)
+        layersvalue = TsharkParser._getElementByName(sourcevalue, LAYERS_KEY)
+        if not layersvalue:
+            raise DissectionInvalidError('JSON invalid.')
+
+        extracedLayers = TsharkParser._extractLayers(layersvalue)
+        parsedFrame = Frame(
+            raw=TsharkParser._extractFrameRaw(layersvalue),
+            protocolStack=TsharkParser._extractProtocolStack(layersvalue),
+            metadata=TsharkParser._extractFrameMeta(layersvalue),
+            layers=TsharkParser._parseLayerStructure(extracedLayers),
+            json=extracedLayers
+        )
+
+        TsharkParser._assignParents(parsedFrame)
+        TsharkParser.fixBrokenRawValues(parsedFrame)
+
+        return parsedFrame
+
+    @staticmethod
+    def _getElementByName(listoftuples: List[Tuple[Any, Any]], name):
+        """
+        Search a list of tuples for name as the first element of one or multiple tuples.
+
+        >>> import sys
+        >>> sys.path.append('../tests/resources')
+        >>> # noinspection PyUnresolvedReferences
+        >>> from json_listoftuples_testcases import testjsons
+        >>> for jsonstruct in testjsons:
+        ...     elements = TsharkParser._getElementByName(jsonstruct, "smb.cmd")
+        ...     if elements:
+        ...         print(elements)
+        ['71']
+        ['74', 'ff']
+        ['73', '75', 'ff']
+        >>> for jsonstruct in testjsons:
+        ...     elements = TsharkParser._getElementByName(TsharkParser._getElementByName(jsonstruct, "_source"), "layers")
+        ...     if elements:
+        ...         print(elements)
+        [('frame_raw', ['000000000000000000000000080045000039000040004011b4980a0d72010a0d000113a4003500259e126...
+
+        :param listoftuples: list of tuples in format [(key, value), (key, value), (key, value)]
+        :param name: The key to search for.
+        :return: list of values
+        """
+        listoftuples = TsharkParser._unwrapListOfSingleList(listoftuples)
+
+        # get values
+        foundvalues = list()
+        try:
+            for k, v in listoftuples:
+                if name == k:
+                    foundvalues.append(v)
+        except ValueError:
+            prettyVariable = pprint.pformat(listoftuples)
+            raise ValueError(f"Could not parse as list of tuples: {prettyVariable}")
+
+        foundvalues = TsharkParser._unwrapListOfSingleList(foundvalues)
+
+        return foundvalues
+
+    @staticmethod
+    def _unwrapListOfSingleList(listoflist):
+        """
+        Remove 'list of single list' (as this might appear as a result of tshark's json output)
+        """
+        while isinstance(listoflist, list) and \
+                len(listoflist) == 1 and \
+                isinstance(listoflist[0], list):
+            listoflist = listoflist[0]
+        return listoflist
+
+    @staticmethod
+    def _extractFrameRaw(layersvalue: List[Tuple[Any,Any]]):
+        frameraw = TsharkParser._getElementByName(layersvalue, FRAME_KEY + RAW_KEY)
+        if len(frameraw) < 1 or not isinstance(frameraw[0], str):
+            raise DissectionInvalidError('Invalid frame. Raw value missing.')
+        return frameraw[0]
+
+    @staticmethod
+    def _extractFrameMeta(layersvalue: List[Tuple[Any,Any]]):
+        framemeta = TsharkParser._getElementByName(layersvalue, FRAME_KEY)
+        if len(framemeta) < 1:  #  or not isinstance(framemeta[0], str)
+            raise DissectionInvalidError('Invalid frame. Frame metadata missing.')
+        return {v: k for v, k in framemeta}
+
+    @staticmethod
+    def _extractProtocolStack(layersvalue: List[Tuple[Any,Any]]):
+        framevalue = TsharkParser._getElementByName(layersvalue, FRAME_KEY)
+        protocolsvalue = TsharkParser._getElementByName(framevalue, PROTOCOLS_KEY)
+        if len(protocolsvalue) != 1 or not isinstance(protocolsvalue[0], str):
+            raise DissectionInvalidError('Invalid frame. Protocol value invalid.')
+        return protocolsvalue[0].split(':')
+
+    @staticmethod
+    def _extractLayers(layersvalue: List[Tuple[Any,Any]]):
+        layersInFrame = [layer for layer in layersvalue
+                         if layer[0] not in (FRAME_KEY, FRAME_KEY + RAW_KEY)]
+        return layersInFrame
+
+    @staticmethod
+    def _isRawFieldWithGreaterOffset(name: str, layer: Any, currentLayerRaw: Any) -> bool:
+        # start of a new field with the same name, which we notice at the offset in a "raw" entry
+        return (name.endswith(RAW_KEY)
+            and isinstance(layer, List) and isinstance(currentLayerRaw, List)
+            and len(layer) == len(currentLayerRaw) > 1 and int(layer[1]) > int(currentLayerRaw[1]))
+
+    @staticmethod
+    def _groupLayerStructure(layersInFrame: List[Tuple[Any,Any]]) -> Optional[List[List[Tuple[str, Any]]]]:
+        if layersInFrame is None:
+            return None
+
+        # extract names
+        fieldnames = set()
+        for name, layer in layersInFrame:  # type: str, any
+            fieldnames.add(TsharkParser._fieldBasename(name))
+
+        groupedFields = list()
+        for name, layer in layersInFrame:  # type: str, any
+            if len(groupedFields) == 0:
+                groupedFields.append([(name, layer), ])
+                continue
+
+            isSameBasename = TsharkParser._fieldBasename(groupedFields[-1][0][0]) == TsharkParser._fieldBasename(name)
+            layerOffset = TsharkParser._firstOffsetInGroup([(name, layer), ])
+            groupOffset = TsharkParser._firstOffsetInGroup(groupedFields[-1])
+            offsetsComparable = layerOffset is not None and groupOffset is not None
+            layerIsAheadGroupOffset = offsetsComparable and layerOffset > groupOffset
+
+            if isSameBasename and not layerIsAheadGroupOffset:
+                groupedFields[-1].append((name, layer))
+            else:
+                groupedFields.append([(name, layer), ])
+        return groupedFields
+
+    @staticmethod
+    def _firstOffsetInGroup(group: List[Tuple[Any,Any]]) -> int | None | Any:
+        for name, layer in group:
+            if name.endswith(RAW_KEY) and isinstance(layer, List) and len(layer) == 5:
+                if isinstance(layer[1], int):
+                    return layer[1]
+                if isinstance(layer[1], str) and layer[1].isdigit():
+                    return int(layer[1])
+                raise ValueError("Offset value in parsed JSON is invalid.")
+
+    @staticmethod
+    def _fieldBasename(name: str):
+        if name.endswith(RAW_KEY):
+            return name[:-len(RAW_KEY)]
+        elif name.endswith(SUB_KEY):
+            return name[:-len(SUB_KEY)]
+        else:
+            return name
+
+    @staticmethod
+    def _parseLayerStructure(layersInFrame: List[Tuple[Any,Any]]) -> Optional[List['Field']]:
+        if layersInFrame is None:
+            return None
+
+        fields: List['Field'] = list()
+        groupedFields = TsharkParser._groupLayerStructure(layersInFrame)
+        for groupField in groupedFields:
+            currentLayerName = None
+            currentLayerRaw = None
+            currentLayerInterpreted = None
+            currentLayerTree = None
+            currentLayerSupplement = list()
+            for name, layer in groupField:
+                currentLayerName = TsharkParser._fieldBasename(name)
+                if TsharkParser._isRecordFieldStructure(layer):
+                    flattendLayers = [subsublayer for sublayer in layer for subsublayer in sublayer[1]]
+                    if currentLayerRaw is not None and currentLayerTree is None:
+                        # Layers like 'smb'
+                        currentLayerTree = flattendLayers
+                    else:
+                        # Layers like 'Queries', 'Authoritative nameservers'
+                        recordLayers = TsharkParser._parseLayerStructure(flattendLayers)
+                        if recordLayers is not None:
+                            fields.extend(recordLayers)
+                elif name.endswith(SUB_KEY) or TsharkParser._isTopLevelProtocolStructure(layer):
+                    currentLayerTree = layer
+                elif name.endswith(RAW_KEY) and isinstance(layer, List) and len(layer) == 5:
+                    currentLayerRaw = layer
+                elif currentLayerName == name:
+                    currentLayerInterpreted = layer
+                else:
+                    # append all superfluous fields to the supplement
+                    currentLayerSupplement.append((name, layer,))
+
+            if not currentLayerName:
+                raise ValueError(f"JSON broken: Encountered field with no name: {groupedFields}.")
+            if not currentLayerRaw:
+                # if this is a record structure like smb's 'Requested Dialects', then descend into it and continue
+                if isinstance(currentLayerTree, List) and not currentLayerSupplement:
+                    sublayer = TsharkParser._parseLayerStructure(currentLayerTree)
+                    if sublayer:
+                        fields.extend(sublayer)
+                    continue
+
+                # The following warning can be filtered by
+                # nemere.validation.dissectionHandler.DissectionHandler._dissectTrace
+                # through adding the appropriate field name to the PSEUDOFIELDS attribute of the ParsingConstants class
+                # for the respective tshark version and protocol
+                baseEntries = [entry for entry in layersInFrame
+                               if TsharkParser._fieldBasename(entry[0]) == currentLayerName]
+                warnings.warn(DissectionBroken(
+                    f"JSON broken: Encountered field with no raw value: {currentLayerName}.",
+                    baseEntries
+                ))
+
+            TsharkParser._constructAndAppendLayer(fields,
+                                                  currentLayerName, currentLayerRaw, currentLayerInterpreted,
+                                                  currentLayerTree, currentLayerSupplement)
+
+        return fields if len(fields) > 0 else None
+
+    @staticmethod
+    def _isTopLevelProtocolStructure(layer):
+        """Check if it looks like a top-level protocol structure."""
+        return (isinstance(layer, list) and
+                all(isinstance(sublayer, tuple) and isinstance(sublayer[0], str) for sublayer in layer))
+
+    @staticmethod
+    def _isRecordFieldStructure(layer):
+        """
+        Check if it looks like a record field protocol structure. E.g., DNS Queries.
+
+        >    ('Queries',
+        >     [('guerrero-jordan.smith-gonzales.net: type A, class IN',
+        >       [('dns.qry.name_raw',
+        >    ...
+        """
+        return (isinstance(layer, list) and
+                all(isinstance(sublayer, tuple) and isinstance(sublayer[0], str) and isinstance(sublayer[1], list) and
+                all(isinstance(subsublayer, tuple) and isinstance(subsublayer[0], str) for subsublayer in sublayer[1])
+                for sublayer in layer))
+
+    @staticmethod
+    def _isIgnoreField(layerName: str):
+        return (
+            layerName.startswith('dns.opt.ext_error.') or layerName.startswith('_ws.expert.')
+            or layerName.startswith('dcerpc.')  # examples: 'dcerpc.nt.open_frame', 'dcerpc.nt.close_frame',
+            or layerName.startswith('tcp.options.sack.dsack')
+        )
+
+    @staticmethod
+    def _constructAndAppendLayer(fields: List['Field'],
+                                 layerName, layerRaw, layerInterpreted,
+                                 layerTree, layerSupplement):
+        if layerRaw is None or TsharkParser._isIgnoreField(layerName):
+            warning = TsharkParser._warningFeedback(layerName, layerTree)
+            if warning:
+                warnings.warn(UserWarning(warning))
+        else:
+            fields.append(Field(
+                name=layerName,
+                raw=layerRaw[0], offset=int(layerRaw[1]), length=int(layerRaw[2]),
+                value3=layerRaw[3], value4=layerRaw[4],
+                interpretation=layerInterpreted,
+                subfields=TsharkParser._parseLayerStructure(layerTree),
+                supplement=layerSupplement if len(layerSupplement) > 0 else None
+            ))
+            # noinspection bad-argument-type
+            if fields[-1].subfields is not None and len(fields[-1].subfields) == 0:
+                warnings.warn(UserWarning(
+                    f"Field with empty but non-None subfields appended: {layerName}, {layerRaw[1]}, {layerRaw[2]}"))
+
+    @staticmethod
+    def _warningFeedback(currentLayerName: str, currentLayerTree: dict) -> Optional[str]:
+        if TsharkParser._isIgnoreField(currentLayerName):
+            return None
+        if currentLayerTree is None:
+            # Fine for:
+            if currentLayerName not in parsingConstants.INCOMPLETEFIELDS:
+                return f"Ignoring incomplete field {currentLayerName}."
+        else:
+            # Fine for:
+            if currentLayerName not in [
+                'Timestamps', 'Maximal Share Access Rights', 'Guest Maximal Share Access Rights', 'smb.fid',
+                'smb.nt.notify.watch'
+            ]:
+                return f"Field {currentLayerName} with tree ignored:\n {pprint.pformat(currentLayerTree)}"
+
+    @staticmethod
+    def _assignParents(frameLayer: Union['Frame', 'Layer']):
+        if isinstance(frameLayer, Layer):
+            if frameLayer.subfields:
+                for subfield in frameLayer.subfields:
+                    subfield.parent = frameLayer
+                    TsharkParser._assignParents(subfield)
+        elif isinstance(frameLayer, Frame):
+            if frameLayer.layers:
+                for layer in frameLayer.layers:
+                    layer.parent = frameLayer
+                    TsharkParser._assignParents(layer)
+
+    @staticmethod
+    def _superRaw(frameLayer: Union['Frame', 'Layer']) -> Union['Frame', 'Layer']:
+        if isinstance(frameLayer, Frame):
+            if not frameLayer.raw:
+                raise ValueError(f"No raw value present in frame {frameLayer.number}.")
+            return frameLayer
+        elif isinstance(frameLayer, Layer):
+            if isinstance(frameLayer, Field) and frameLayer.raw:
+                return frameLayer
+            if frameLayer.parent:
+                return TsharkParser._superRaw(frameLayer.parent)
+        raise ValueError(f"No raw value found for layer {frameLayer.name}.")
+
+    @staticmethod
+    def fixBrokenRawValues(frameLayer: Union['Frame', 'Layer']):
+        if isinstance(frameLayer, Layer):
+            if frameLayer.subfields:
+                for sublayer in frameLayer.subfields:
+                    if isinstance(sublayer, Field):
+                        superraw = TsharkParser._superRaw(frameLayer)
+                        if isinstance(superraw, Field):
+                            offset = 2 * (sublayer.offset - superraw.offset)
+                            endset = offset + 2 * sublayer.length
+                        elif isinstance(superraw, Frame):
+                            offset = 0
+                            endset = 2 * sublayer.length
+                        else:
+                            raise ValueError(f"Invalid layer structure at layer {frameLayer}")
+                        correctRaw = superraw.raw[offset:endset]
+                        if len(correctRaw) > 1 and correctRaw != sublayer.raw:
+                            # warnings.warn(f"Replacing {sublayer.raw} by {correctRaw} in field {sublayer.name}")
+                            sublayer.originalRaw = sublayer.raw
+                            sublayer.raw = correctRaw
+                    TsharkParser.fixBrokenRawValues(sublayer)
+        elif isinstance(frameLayer, Frame):
+            for layer in frameLayer.layers:
+                TsharkParser.fixBrokenRawValues(layer)
+
+@dataclass
+class Frame:
+    raw: str
+    protocolStack: List[str]
+    metadata: Dict
+    layers: List['Layer']
+    json: List[Tuple[Any,Any]]
+
+    @property
+    def length(self):
+        framelen = self.metadata['frame.len']
+        if not isinstance(framelen, str) and not framelen.isdigit():
+            raise ValueError("Invalid frame length value in dissector result.")
+        return int(self.metadata['frame.len'])
+
+    @property
+    def protocols(self):
+        """
+        Ignore in protocolStack:
+        * 'ethertype'
+        * 'data' (after icmp)
+
+        :return: "Clean" protocolStack.
+        """
+        return list(filter(lambda protocol: protocol not in parsingConstants.IGNORE_IN_PROTOCOL_STACK, self.protocolStack))
+
+    @property
+    def number(self) -> int:
+        return int(self.metadata['frame.number'])
+
+    @staticmethod
+    def walkFields(layer: 'Layer') -> Generator['Field',None,None]:
+        if isinstance(layer, Field):
+            yield layer
+        if isinstance(layer.subfields, Iterable):
+            for subfield in layer.subfields:
+                yield from Frame.walkFields(subfield)
+
+    def walkLayers(self) -> Generator['Field',None,None]:
+        for layer in self.layers:
+            yield from Frame.walkFields(layer)
+
+    def getFieldsByName(self, name: str) -> List['Field']:
+        """from walked fields"""
+        return [walkedField for walkedField in self.walkLayers() if walkedField.name == name]
+
+    def getFieldsByOffset(self, offset: int) -> List['Field']:
+        """
+        from walked fields
+
+        Example usage:
+        > # smb: input/net-2009-11-13-09_24_smb_maxdiff-100.pcap
+        > # 85 131 ['smb.bcc', 'smb.account']
+        > # 89 111 ['smb.bcc', 'smb.native_os']
+        > # 91 123 ['smb.service', 'smb.native_fs']
+        > typicalFieldSequence = list()
+        > for insp in dissectionHandler.inspectors:
+        >     fbn = insp.frame.getFieldsByName('smb.bcc')
+        >     for preField in fbn:
+        >         gapFieldList = insp.frame.getFieldsByOffset(preField.offset + preField.length)
+        >         if gapFieldList:
+        >             gapField = gapFieldList[-1]
+        >             if gapField.name == 'smb':
+        >                 continue
+        >         else:
+        >             gapField = None
+        >         postFieldList = insp.frame.getFieldsByOffset(preField.offset + preField.length + 1)
+        >         postField = postFieldList[-1] if postFieldList else None
+        >         typicalFieldSequence.append((insp.frame.number,
+        >                                      preField.name,
+        >                                      gapField.name if isinstance(gapField, Field) else gapField,
+        >                                      postField.name if isinstance(postField, Field) else postField,
+        >                                      insp.frame.length,
+        >                                      ))
+        > print(tabulate(typicalFieldSequence, headers=["frame", "preField", "gap", "post", "frame length"]))
+        """
+        return [walkedField for walkedField in self.walkLayers()
+                if walkedField.offset <= offset < walkedField.offset + walkedField.length]
+
+    ### ### ###
+
+    def _isFrameLengthMatch(self, someField: Any) -> bool:
+        return (isinstance(someField, Field)
+                and someField.offset + someField.length == self.length)
+
+    @staticmethod
+    def _isOffsetAndLengthMatch(fieldA: Any, fieldB: Any) -> bool:
+        return (isinstance(fieldA, Field) and isinstance(fieldB, Field)
+                and fieldA.offset == fieldB.offset and fieldA.length == fieldB.length)
+
+    @staticmethod
+    def _isInRange(fieldInner: Any, fieldOuter: Any) -> bool:
+        return (isinstance(fieldInner, Field) and isinstance(fieldOuter, Field)
+                and fieldInner.offset >= fieldOuter.offset
+                and fieldInner.offset + fieldInner.length <= fieldOuter.offset + fieldOuter.length)
+
+    @staticmethod
+    def _flattenFields(layer: 'Layer') -> Generator['Field',None,None]:
+        if isinstance(layer.subfields, Sequence) and len(layer.subfields) > 0:
+            # in case all (assuming ordered) subfields have the offset of field, yield the field
+            # noinspection not-iterable
+            if (isinstance(layer, Field)
+                    and all(
+                        isinstance(subfield, Field) and subfield.offset == layer.offset for subfield in layer.subfields
+                    )):
+                yield layer
+                return
+            to_yield = list()
+            to_yield.append(Frame._flattenFields(layer.subfields[0]))
+            last_yield = layer.subfields[0]
+            for subField in layer.subfields[1:]:
+                if subField.offset > last_yield.offset:
+                    to_yield.append(Frame._flattenFields(subField))
+                    last_yield = subField
+                elif subField.offset == last_yield.offset and subField.length > last_yield.length:
+                    # replace the last entry by the longer one that just came up
+                    to_yield[-1] = Frame._flattenFields(subField)
+                    last_yield = subField
+                # else:
+                #     print(f"Ignoring field {field.name} with offset {field.offset}")
+            if isinstance(layer, Field):
+                # check full coverage of layer
+                flatFields = list()
+                offsetmapGenerator = OffsetMap(layer)
+                for subField in to_yield:
+                    for subfield in subField:
+                        offsetmapGenerator.removeOffset(subfield)
+                        flatFields.append(subfield)
+                # heal uncovered fields/subfields with gaps
+                if offsetmapGenerator.hasGaps() and layer.name in parsingConstants.KNOWNNONCOVERED:
+                    dummyFields = offsetmapGenerator.healUncoveredFields()
+                    # if layer.name not in KNOWNNONCOVERED:
+                    warnings.warn(f"Heal not fully covered field {layer.name} by {pprint.pformat(dummyFields)}")
+                    flatFields.extend(dummyFields)
+                    flatFields.sort(key=lambda f: f.offset)
+                    offsetmapGenerator.clearOffsetMap()
+                if not offsetmapGenerator.hasGaps() or layer.name in ['nbss']:
+                    for subField in flatFields:
+                        yield subField
+                else:
+                    if layer.name not in parsingConstants.IGNORENONCOVERED:
+                        warnings.warn(DissectionInconclusive(
+                            message=f"Field {layer.name} not fully covered by subfields. Returning field itself",
+                            offsetmap=offsetmapGenerator.offsetmap))
+                    yield layer
+            else:
+                for subField in to_yield:
+                    yield from subField
+        else:
+            yield layer
+
+    def flattenLayers(self) -> Generator['Field',None,None]:
+        """
+        :return: a list of the deepest unambiguous protocol/field layers.
+            Ensures that only one assignment of an offset to a subfield exists within one super-field.
+        """
+        for layer, nextlayer in zip(self.layers[:-1], self.layers[1:]):
+            # for handling the special cases:
+            #   * udp.payload: last of layer's field.offset + .length == next layer .offset + .length
+            #   * raw: field.offset + .length == final layer .offset + .length
+            #   * nbss
+            if self._isFrameLengthMatch(layer) and (layer.subfields is None or len(layer.subfields) == 0):
+                # Warn only if this behavior is unexpected:
+                if layer.name not in ["raw"]:
+                    warnings.warn(f"Layer {layer.name} matches with frame length and is ignored")
+                continue
+            if layer.name in parsingConstants.IGNORE_WHEN_FLATTENING:
+                # completely ignore
+                continue
+            if layer.subfields and (
+                    Frame._isOffsetAndLengthMatch(layer.subfields[-1], nextlayer)
+                    # or Frame._isInRange(layer.subfields[-1], self.layers[-1])  # TODO check if this is sensible!
+            ):
+                # handle payload fields that are a duplicate of the subsequent field;
+                #    is the case for udp.payload
+                subfieldsCopy = copy(layer.subfields)
+                subfieldsCopy.pop()
+                copy(layer)
+                layer.subfields = subfieldsCopy
+                warnings.warn(UserWarning(f"Remove payload duplicate {layer.subfields[-1].name} from {layer.name}."))
+            yield from Frame._flattenFields(layer)
+        # handle final field
+        if self.layers[-1].name not in parsingConstants.IGNORE_WHEN_FLATTENING:
+            # completely ignore
+            yield from Frame._flattenFields(self.layers[-1])
+
+
+class DissectionInconclusive(UserWarning):
+    def __init__(self, message, offsetmap=None):
+        """
+
+        :param message: Warning message
+        :param offsetmap: Offsets that are not covered by any field in the parsed layer.
+        """
+        self.offsetmap = offsetmap
+        super().__init__(message)
+
+
+class DissectionBroken(UserWarning):
+    def __init__(self, message, baseEntries=None):
+        """
+
+        :param message: Warning message
+        :param baseEntries: Fields in this layer with the same field (base) name.
+        """
+        self.baseEntries = baseEntries
+        super().__init__(message)
+
+
+class FrameInspector:
+    """
+    Object to validate offset and lengths for consistency, search for protocol layers and extract information from
+    their dissection, and retrieving overall information about the raw content of the fields in the frame.
+    """
+
+    def __init__(self, frame: Frame):
+        self.frame = frame
+
+        if not self.validateStack():
+            print(f"{FAIL}Stack invalid{ENDC} for frame {self.frame.number}")
+            print(f"{self.frame.protocols} vs. {[layer.name for layer in self.frame.layers]}")
+        if not self._validateLayersCoverage():
+            print(f"{FAIL}Invalid layer offsets and length{ENDC} for frame {self.frame.number}")
+        for layer in self.frame.layers:
+            warningPropagation: List[SyntaxWarning] = list()
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                FrameInspector._validateLayerScope(layer)
+                for warn in w:  # type: warnings.WarningMessage
+                    if isinstance(warn.message, SyntaxWarning):
+                        warningPropagation.append(warn.message)
+            for warn in warningPropagation:
+                warnings.warn(f"{warn} in frame {self.frame.number}")
+        try:
+            # All of this is just warning handling for `self._validateFlattenedFrame()`
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                if not self._validateFlattenedFrame():
+                    print(f"{FAIL}Invalid flattened field sequence{ENDC} for frame {self.frame.number}")
+                if len(w) > 0:
+                    for warning in filter(lambda onewarn: issubclass(onewarn.category, DissectionInconclusive), w):
+                        print(f"{WARNING}Warning:{ENDC} {warning.message} for frame {self.frame.number}", end="")
+                        if warning.message.offsetmap:
+                            print(" with uncovered offsets:", warning.message.offsetmap)
+                        else:
+                            print(".")
+        except ValueError as e:
+            # print("\n\n")
+            print(FAIL + str(e) + ENDC + f" in frame {frame.number}")
+            # print("Please investigate 'self' (FrameInspector).\n")
+            # IPython.embed()
+        # Validate that the "raw/hex values" match the length attribute
+        if not self.validateRawValues():
+            print(f"{FAIL}Mismatching raw values{ENDC} for frame {self.frame.number} (dissection, original):")
+            print(*coloreDiff("".join(self.assembledRawValues()), self.frame.raw), sep="\n")
+
+        # print(f"{OKGREEN}Frame {frame.frame.number} inspection finished{ENDC}")
+
+    def validateStack(self) -> bool:
+        return self.frame.protocols == [layer.name for layer in self.frame.layers]
+
+    def protocolMap(self, target_offset: int) -> List[Field]:
+        # Collect all layers where the offset falls within the layer's range
+        matching_layers = [
+            layer for layer in self.frame.layers
+            if isinstance(layer, Field) and layer.offset <= target_offset < layer.offset + layer.length
+        ]
+        return matching_layers
+
+    @staticmethod
+    def _checkLayer(matching_layers: List[Field], layerField: Union[Layer, Field], offset: int):
+        # Check only Field instances and ignore any other types
+        if isinstance(layerField, Field):
+            # Check if target offset is within the layer's range
+            if layerField.offset <= offset < layerField.offset + layerField.length:
+                matching_layers.append(layerField)
+
+        # If the layer has subfields, recurse into them
+        if layerField.subfields:
+            for sublayer in layerField.subfields:
+                FrameInspector._checkLayer(matching_layers, sublayer, offset)
+
+    def fieldMap(self, target_offset: int) -> List[Field]:
+        matching_layers = []
+
+        # Start checking each top-level layer
+        for layer in self.frame.layers:
+            FrameInspector._checkLayer(matching_layers, layer, target_offset)
+
+        return matching_layers
+
+    def frameMap(self) -> List[Tuple[int, List[Field]]]:
+        return [(offset, self.fieldMap(offset)) for offset in range(self.frame.length)]
+
+    def _layerCoverageSpecialTreatmentPostHook(self, last_offset) -> int:
+        # Ethernet Frame Check Sequence (eth.fcs) at the end of the frame
+        ethLayers = filter(lambda framelayer: framelayer.name == "eth", self.frame.layers)
+        for eth in ethLayers:  # type: Layer
+            ethFields = filter(lambda sublayer: sublayer.name == "eth.fcs", eth.subfields)
+            for fcsField in ethFields:  # type: Field
+                if fcsField.offset == last_offset:
+                    # in all likelihood this matches only once:
+                    last_offset += fcsField.length
+        return last_offset
+
+    def _validateLayersCoverage(self) -> bool:
+        """
+        :return: True if all *root* layer offsets and lengths are consistent,
+            i.e., has no gaps and matches the length.
+            fields may overlap, however.
+        """
+
+        # Initialize variables to track current offset position
+        current_offset = 0
+        lastLayerName = "frame start"
+        for layer in self.frame.layers:
+            if not isinstance(layer, Field):
+                continue
+            if layer.offset > current_offset:
+                raise ValueError(
+                    f"Layer '{layer.name}' has an inconsistent offset {layer.offset}. "
+                    f"Expected at most: {current_offset} after {lastLayerName}.")
+            current_offset = max(current_offset, layer.offset + layer.length)
+            lastLayerName = layer.name
+
+        current_offset = self._layerCoverageSpecialTreatmentPostHook(current_offset)
+
+        # Final check: the sum of lengths should equal total length
+        if current_offset != self.frame.length:
+            raise ValueError(
+                f"Total length of layers ({current_offset}) does not match frame {self.frame.number} length ({self.frame.length}).")
+
+        return True
+
+    @staticmethod
+    def _firstNodeField(layer: Layer, reverse = False) -> Optional[Field]:
+        """
+        :return: The first (or last) field of the layer that potentially has subfields
+        """
+        # print(layer.name)
+        # breadth first
+        if isinstance(layer, Field):
+            return layer
+        subfields = layer.subfields if not reverse else list(reversed(layer.subfields))
+        # in case it is not already a field
+        for subfield in subfields:
+            if isinstance(subfield, Field):
+                return subfield
+        # in case no subfields are fields
+        for subfield in subfields:
+            nextlayer = FrameInspector._firstNodeField(subfield, reverse)
+            if nextlayer is not None:
+                return nextlayer
+        return None
+
+    @staticmethod
+    def _validateLayerScope(layer: Layer) -> bool:
+        """
+        Validate that all subfields are in scope of offset/length of the super-field.
+        """
+        if not isinstance(layer, Field):
+            warnings.warn(f"{layer.name} is not a field")
+            return True
+        if layer.subfields is None:
+            warnings.warn(f"{layer.name} has no subfields")
+            return True
+
+        firstNodeFields = [FrameInspector._firstNodeField(subfield) for subfield in layer.subfields]
+        if len(firstNodeFields) == 0:
+            warnings.warn(f"{layer.name} has no subfields")
+            return True
+        for nodeField in firstNodeFields:
+            if not isinstance(nodeField, Field):
+                fieldName = nodeField.name if isinstance(nodeField, Layer) else nodeField
+                warnings.warn(SyntaxWarning(f"Subfield {fieldName} is not a node"))
+                continue
+            if nodeField.offset < layer.offset:
+                warnings.warn(SyntaxWarning(f"Start of subfield {nodeField.name} is before layer {layer.name} start"))
+                return False
+
+        lastNodeFields = [FrameInspector._firstNodeField(subfield, True) for subfield in layer.subfields]
+        layerEnd = layer.offset + layer.length
+        fieldEnd = 0
+        for nodeField in lastNodeFields:
+            if not isinstance(nodeField, Field):
+                fieldName = nodeField.name if isinstance(nodeField, Layer) else nodeField
+                warnings.warn(SyntaxWarning(f"Subfield {fieldName} is not a node"))
+                continue
+            fieldEnd = nodeField.offset + nodeField.length
+            if layerEnd < fieldEnd:
+                warnings.warn(SyntaxWarning(f"End of subfield {nodeField.name} is after layer {layer.name} end"))
+                return False
+
+        warnings.warn(f"Finished with offset {fieldEnd} of layer with end offset {layerEnd}.")
+        return True
+
+    def _validateFlattenedFrame(self) -> bool:
+        """
+        :return: True if all flattened layer/field offsets and lengths are consistent,
+            i.e., has no gaps and matches the length
+        """
+        flattenedLayers = list(self.frame.flattenLayers())
+        for layer in flattenedLayers:
+            if not isinstance(layer, Field):
+                raise ValueError(f"{layer.name} is not a Field")
+
+        current_offset = 0
+        lastLayerName = "frame start"
+        for layer in sorted(flattenedLayers, key=lambda f: f.offset):
+            if layer.offset != current_offset:
+                raise ValueError(
+                    f"Layer '{layer.name}' has an inconsistent offset {layer.offset}. "
+                    f"Expected: {current_offset} after {lastLayerName}.")
+            current_offset += layer.length
+            lastLayerName = layer.name
+
+        # Final check: the sum of lengths should equal total length
+        if current_offset != self.frame.length:
+            raise ValueError(
+                f"Total length of layers ({current_offset}) does not match frame length ({self.frame.length}).")
+
+        return True
+
+    def validateRawValues(self):
+        return "".join(self.assembledRawValues()) == self.frame.raw
+
+    def assembledRawValues(self) -> List[str]:
+        """
+        Example usage:
+        > for insp in inspectors:
+        >    if not insp.validateRawValues():
+        >        print(*coloreDiff("".join(insp.flattenedRawValues()), insp.frame.raw), sep="\n")
+        """
+        return [flatField.raw for flatField in self.assembleFieldsByRawValues()]
+
+    def flattenedFieldList(self) -> List[Tuple[str, int, int]]:
+        return [(flatField.name, flatField.offset, flatField.length) for flatField in
+                sorted(self.frame.flattenLayers(), key=lambda f: f.offset)]
+
+    def fullFieldList(self) -> List[Tuple[str, int, int]]:
+        return [(fullField.name, fullField.offset, fullField.length) for fullField in
+                sorted(self.frame.walkLayers(), key=lambda f: f.offset)]
+
+    def layerOffsets(self) -> List[Tuple[str, int, int]]:
+        return [(layer.name, layer.offset, layer.length) for layer in self.frame.layers if isinstance(layer, Field)]
+
+    def assembleFieldsByRawValues(self) -> List[Field]:
+        flattenedLayers = [flatField for flatField in sorted(self.frame.flattenLayers(), key=lambda f: f.offset)]
+        rawValues = "  " * self.frame.length
+        assembledFields = list()
+        for layer in flattenedLayers:
+            if layer.offset < 0 or layer.offset * 2 > len(rawValues):
+                raise ValueError("Offset is out of bounds.")
+            if all(char == " " for char in rawValues[layer.offset * 2:(layer.offset+layer.length) * 2]):
+                rawValues = (rawValues[:layer.offset * 2] + layer.raw + rawValues[(layer.offset + layer.length) * 2:])
+                assembledFields.append(layer)
+            else:
+                warnings.warn(f"Omitted overlapping field {layer.name}")
+        if any(value == " " for value in rawValues):
+            warnings.warn(f"Field assembly incomplete: {rawValues}")
+        return assembledFields
+
+    def inspectUncoveredOffsets(self) -> Generator[Tuple[int, int, str, str], None, None]:
+        """
+        Inspect fields that are not fully covered by subfields.
+
+        Example usage:
+        > notfullycovered = [entry for insp in dissectionHandler.inspectors for entry in insp.inspectUncoveredOffsets()]
+        > print(tabulate(notfullycovered, headers=["Frame number", "gap offset", "field before", "after gap"]))
+
+        :returns generator of tuple (
+                * frame number,
+                * uncovered offset,
+                * field name before uncovered,
+                * field name after uncovered offset
+            )
+        """
+        with warnings.catch_warnings(record=True) as allWarns:
+            warnings.simplefilter("always")
+            # run method to trigger warnings
+            _ = list(self.frame.flattenLayers())
+            diWarns = filter(lambda w: isinstance(w.message, DissectionInconclusive), allWarns)
+            msgoffs = {offset: [
+                self.fieldMap(offset - 1)[-1] if self.fieldMap(offset - 1) else None,
+                self.fieldMap(offset + 1)[-1] if self.fieldMap(offset + 1) else None
+                     ] for wrng in diWarns for offset in wrng.message.offsetmap}
+            for offset, prefld in msgoffs.items():
+                names = [preField.name if preField else None for preField in prefld]
+                yield self.frame.number, offset, *names,
+

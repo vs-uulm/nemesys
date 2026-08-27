@@ -1,0 +1,338 @@
+import warnings
+from time import time
+from typing import List
+
+import IPython
+
+import nemere
+from nemere.core.loader import SpecimenLoader
+from nemere.validation import DissectionInvalidError
+from nemere.validation.dissectedMessage import DissectedMessage, ParsedMessage
+from nemere.validation.parsingConstants import ParsingConstants
+from nemere.validation.tsharkParser import TsharkParser, FrameInspector, Frame, parsingConstants
+from nemere.visualization.bcolors import WARNING, ENDC
+from nemere.visualization.coloreDiff import coloreDiff
+
+
+class DissectionHandler:
+
+    def __init__(self, specimens: SpecimenLoader):
+        self.inspectors = None
+        self.dissectionRuntime = None
+        self.frames = None
+        self.specimens = specimens
+        self._dissectTrace()
+
+    @staticmethod
+    def hideWarning(warningMessage: Warning):
+        KNOWN_REPLACE_FIELDS = [
+            'eth.dst.lg', 'eth.lg', 'eth.dst.ig', 'eth.ig', 'eth.src.lg', 'eth.src.ig',
+            'vlan.priority', 'vlan.dei', 'vlan.id',
+
+            'udp.payload', 'ntp.flags.li', 'ntp.flags.vn', 'ntp.flags.mode', 'ip.dsfield.dscp', 'ip.dsfield.ecn',
+            'ip.flags', 'ip.flags.rb', 'ip.flags.df', 'ip.flags.mf', 'ip.frag_offset',
+
+            'dhcp.fqdn.mbz', 'dhcp.fqdn.n', 'dhcp.fqdn.e', 'dhcp.fqdn.o', 'dhcp.fqdn.s', 'dhcp.flags.reserved',
+            'dhcp.flags.bc',
+
+            'dns.flags.z',
+            'dns.flags.authenticated',
+            'dns.flags.checkdisable',
+            'dns.flags.rcode',
+            'dns.flags.response',
+            'dns.flags.opcode',
+            'dns.flags.authoritative',
+            'dns.flags.truncated',
+            'dns.flags.recdesired',
+            'dns.flags.recavail',
+            'dns.flags.z',
+            'dns.resp.z.do',
+            'dns.resp.z.reserved',
+            'dns.nsec3.flags.opt_out',
+
+            'nbns.flags.response',
+            'nbns.flags.opcode',
+            'nbns.flags.authoritative',
+            'nbns.flags.truncated',
+            'nbns.flags.recdesired',
+            'nbns.flags.recavail',
+            'nbns.flags.broadcast',
+            'nbns.flags.rcode',
+            'nbns.nb_flags.group',
+            'nbns.nb_flags.ont',
+
+            'tcp.payload', 'tcp.flags',
+            'tcp.flags.res',
+            'tcp.flags.ae',
+            'tcp.flags.cwr',
+            'tcp.flags.ece',
+            'tcp.flags.urg',
+            'tcp.flags.ack',
+            'tcp.flags.push',
+            'tcp.flags.reset',
+            'tcp.flags.syn',
+            'tcp.flags.fin',
+
+            'smb.flags.response',
+            'smb.flags.notify',
+            'smb.flags.oplock',
+            'smb.flags.canon',
+            'smb.flags.caseless',
+            'smb.flags.receive_buffer',
+            'smb.flags.lock',
+            'smb.server_cap.raw_mode',
+            'smb.server_cap.mpx_mode',
+            'smb.server_cap.unicode',
+            'smb.server_cap.large_files',
+            'smb.server_cap.nt_smbs',
+            'smb.server_cap.rpc_remote_apis',
+            'smb.server_cap.nt_status',
+            'smb.server_cap.level_2_oplocks',
+            'smb.server_cap.lock_and_read',
+            'smb.server_cap.nt_find',
+            'smb.server_cap.dfs',
+            'smb.server_cap.infolevel_passthru',
+            'smb.server_cap.large_readx',
+            'smb.server_cap.large_writex',
+            'smb.server_cap.lwio',
+            'smb.server_cap.unix',
+            'smb.server_cap.compressed_data',
+            'smb.server_cap.dynamic_reauth',
+            'smb.server_cap.extended_security',
+            'smb.flags2.string',
+            'smb.flags2.nt_error',
+            'smb.flags2.roe',
+            'smb.flags2.dfs',
+            'smb.flags2.esn',
+            'smb.flags2.reparse_path',
+            'smb.flags2.long_names_used',
+            'smb.flags2.sec_sig_required',
+            'smb.flags2.compressed',
+            'smb.flags2.sec_sig',
+            'smb.flags2.ea',
+            'smb.flags2.long_names_allowed',
+            'smb.sm.mode',
+            'smb.sm.password',
+            'smb.sm.signatures',
+            'smb.sm.sig_required',
+            'smb.sm.mode',
+            'smb.sm.password',
+            'smb.sm.signatures',
+            'smb.sm.sig_required',
+            'smb.sm.mode',
+            'smb.sm.password',
+            'smb.sm.signatures',
+            'smb.sm.sig_required',
+            'smb.setup.action.guest',
+            'smb.connect.support.search',
+            'smb.connect.support.dfs',
+            'smb.connect.support.cscmask',
+            'smb.connect.support.uniqfilename',
+            'smb.connect.support.extendedsig',
+            'smb.lock.type.large',
+            'smb.lock.type.cancel',
+            'smb.lock.type.change',
+            'smb.lock.type.oplock_release',
+            'smb.lock.type.shared',
+            'smb.connect.flags.dtid',
+            'smb.connect.flags.extendedsig',
+            'smb.connect.flags.extendedresp',
+            'smb.access.read',
+            'smb.access.write',
+            'smb.access.append',
+            'smb.access.read_ea',
+            'smb.access.write_ea',
+            'smb.access.execute',
+            'smb.access.delete_child',
+            'smb.access.read_attributes',
+            'smb.access.write_attributes',
+            'smb.access.delete',
+            'smb.access.read_control',
+            'smb.access.write_dac',
+            'smb.access.write_owner',
+            'smb.access.synchronize',
+            'smb.access.system_security',
+            'smb.access.maximum_allowed',
+            'smb.access.generic_all',
+            'smb.access.generic_execute',
+            'smb.access.generic_write',
+            'smb.access.generic_read',
+            'smb.transaction.flags.owt',
+            'smb.transaction.flags.dtid',
+
+            'smb.nt.create.oplock',
+            'smb.nt.create.batch_oplock',
+            'smb.nt.create.dir',
+            'smb.nt.create.ext',
+            'smb.file_attribute.read_only',
+            'smb.file_attribute.hidden',
+            'smb.file_attribute.system',
+            'smb.file_attribute.volume',
+            'smb.file_attribute.directory',
+            'smb.file_attribute.archive',
+            'smb.file_attribute.device',
+            'smb.file_attribute.normal',
+            'smb.file_attribute.temporary',
+            'smb.file_attribute.sparse',
+            'smb.file_attribute.reparse',
+            'smb.file_attribute.compressed',
+            'smb.file_attribute.offline',
+            'smb.file_attribute.not_content_indexed',
+            'smb.file_attribute.encrypted',
+            'smb.share.access.read',
+            'smb.share.access.write',
+            'smb.share.access.delete',
+            'smb.nt.create_options.directory',
+            'smb.nt.create_options.write_through',
+            'smb.nt.create_options.sequential_only',
+            'smb.nt.create_options.intermediate_buffering',
+            'smb.nt.create_options.sync_io_alert',
+            'smb.nt.create_options.sync_io_nonalert',
+            'smb.nt.create_options.non_directory',
+            'smb.nt.create_options.create_tree_connection',
+            'smb.nt.create_options.complete_if_oplocked',
+            'smb.nt.create_options.no_ea_knowledge',
+            'smb.nt.create_options.eight_dot_three_only',
+            'smb.nt.create_options.random_access',
+            'smb.nt.create_options.delete_on_close',
+            'smb.nt.create_options.open_by_fileid',
+            'smb.nt.create_options.backup_intent',
+            'smb.nt.create_options.no_compression',
+            'smb.nt.create_options.reserve_opfilter',
+            'smb.nt.create_options.open_reparse_point',
+            'smb.nt.create_options.open_no_recall',
+            'smb.nt.create_options.open_for_free_space_query',
+            'smb.security.flags.context_tracking',
+            'smb.security.flags.effective_only',
+
+            'smb2.flags.response',
+            'smb2.flags.async',
+            'smb2.flags.chained',
+            'smb2.flags.signature',
+            'smb2.flags.priority_mask',
+            'smb2.flags.dfs',
+            'smb2.flags.replay',
+            'smb2.buffer_code.length',
+            'smb2.buffer_code.dynamic',
+            'smb2.sec_mode.sign_enabled',
+            'smb2.sec_mode.sign_required',
+            'smb2.capabilities.dfs',
+            'smb2.capabilities.leasing',
+            'smb2.capabilities.large_mtu',
+            'smb2.capabilities.multi_channel',
+            'smb2.capabilities.persistent_handles',
+            'smb2.capabilities.directory_leasing',
+            'smb2.capabilities.encryption',
+
+            'browser.server_type.workstation',
+            'browser.server_type.server',
+            'browser.server_type.sql',
+            'browser.server_type.domain_controller',
+            'browser.server_type.backup_controller',
+            'browser.server_type.time',
+            'browser.server_type.apple',
+            'browser.server_type.novell',
+            'browser.server_type.member',
+            'browser.server_type.print',
+            'browser.server_type.dialin',
+            'browser.server_type.xenix',
+            'browser.server_type.ntw',
+            'browser.server_type.wfw',
+            'browser.server_type.nts',
+            'browser.server_type.browser.potential',
+            'browser.server_type.browser.backup',
+            'browser.server_type.browser.master',
+            'browser.server_type.browser.domain_master',
+            'browser.server_type.osf',
+            'browser.server_type.vms',
+            'browser.server_type.w95',
+            'browser.server_type.dfs',
+            'browser.server_type.local',
+            'browser.server_type.domainenum',
+
+            'nbdgm.next',
+            'nbdgm.first',
+            'nbdgm.node_type',
+
+        ]
+        # "Replacing 0 by 23 in field ntp.flags.li"
+        return (str(warningMessage).startswith("Replacing") and
+                any(str(warningMessage).endswith(field) for field in KNOWN_REPLACE_FIELDS))
+
+    def _dissectTrace(self) -> List[Frame]:
+        st = time()
+        tsharkparser = TsharkParser(self.specimens)
+        self.dissectionRuntime = time() - st
+
+        # parsingConstants: ParsingConstants = ParsedMessage.getCompatibleConstants()
+        with warnings.catch_warnings(
+                record=True) as allWarns:  # , category=nemere.validation.tsharkParser.DissectionBroken
+            warnings.simplefilter("always")
+            tsharkparser.parse()
+            self.frames = tsharkparser.frames
+            for warn in allWarns:
+                # check which warnings should be suppressed
+                if isinstance(warn.message, nemere.validation.tsharkParser.DissectionBroken):
+                    fieldName = str(warn.message).rsplit(sep=": ", maxsplit=1)[-1][:-1]
+                    if fieldName not in parsingConstants.PSEUDOFIELDS and not fieldName.startswith('_ws.expert.'):
+                        print(warn.message)
+                elif not DissectionHandler.hideWarning(warn.message):
+                    print(warn.message)
+                    
+        # validate correct dissection with FrameInspector
+        with (warnings.catch_warnings(record=True) as allWarns):
+            warnings.simplefilter("always")
+            self.inspectors: List[FrameInspector] = [FrameInspector(frame) for frame in self.frames]
+            for warn in allWarns:
+                overlappingFields = [['udp.payload', 'udp'], ['tcp.payload', 'tcp'], ['eth.fcs', 'eth']]
+                knownOverlaps = (f"End of subfield {field} is after layer {layer} end" in str(warn.message)
+                                 for field, layer in overlappingFields)
+                if any(knownOverlaps):
+                   continue
+                if isinstance(warn.message, UserWarning) \
+                        and str(warn.message).startswith("Heal not fully covered field"):
+                    continue
+                print(f"FrameInspector {WARNING}Warning{ENDC}:", warn.message)
+
+        return self.frames
+
+    def createDissectedMessages(self) -> List[DissectedMessage]:
+        dissectedMessages = list()
+        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.getCompatibleConstants()
+
+        with (warnings.catch_warnings(record=True) as allWarns):
+            warnings.simplefilter("always")
+
+            for frame, message in zip(self.frames, self.specimens.messagePool.values()):
+                dissection = DissectedMessage(frame, message, self.specimens.layer)
+
+                # fix broken dissections, e.g., 'dhcp.option.value'
+                layercopy = dissection.flattendLayers.copy()
+                for field in layercopy:
+                    if field.name in CONSTANTS_CLASS.hooks:
+                        hook = CONSTANTS_CLASS.hooks[field.name]
+                        fieldindex = dissection.flattendLayers.index(field)
+                        dissection.flattendLayers.pop(fieldindex)
+                        for hookfield in reversed(hook(field)):
+                            dissection.flattendLayers.insert(fieldindex, hookfield)
+
+                # Check consistency
+                dissectedBytes = "".join(field.raw for field in dissection.flattendLayers)
+                if not dissectedBytes == dissection.protocolbytes:
+                    # Search for fields healed by hooks:
+                    #   filteredMsgs = list(
+                    #       filter(lambda d: any(sf.name == 'unknown' for sf in d.flattendLayers), dissectedMessages))
+
+                    errormessage = f"""
+The byte values of the dissected frame {frame.number} do not match the raw message.
+
+--- Dissected vs. raw protocol bytes for {dissection.protocolname}:
+"""
+                    errormessage += "\n---\n".join(coloreDiff(dissectedBytes, dissection.protocolbytes))
+                    print(errormessage)
+                    IPython.embed()
+                    raise DissectionInvalidError(errormessage)
+
+                dissectedMessages.append(dissection)
+
+        return dissectedMessages

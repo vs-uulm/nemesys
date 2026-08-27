@@ -1,0 +1,156 @@
+from abc import ABC, abstractmethod
+from types import MethodType
+from typing import Union, List, Tuple, TYPE_CHECKING
+
+from nemere.validation.tsharkConnector import TsharkConnector, TsharkOneshot
+from nemere.validation.parsingConstants import ParsingConstants
+from nemere.core.message import RawMessage
+
+
+class _restricted_classmethod:
+    """
+    Custom `classmethod` that raises a TypeError when the decorated method
+    is called on an instance instead of the class type.
+    """
+
+    def __init__(self, method):
+        self.method = method
+
+    def __get__(self, instance, cls):
+        if instance is not None:
+            raise TypeError(
+                f"The classmethod `{cls.__name__}.{self.method.__name__}` cannot be called on an instance. "
+                f"Please call it on the class type and make sure the return value is used."
+            )
+        return MethodType(self.method, cls)
+
+# currently all static type checkers (pyright, mypy, ...) hard codes `@classmethod` and `@staticmethod`,
+# so even with the above decorator, the first argument to the method would be inferred as `Self@T`
+# and not `type[T]`, so this is only to make the static type checker happy.
+restricted_classmethod = classmethod if TYPE_CHECKING else _restricted_classmethod
+
+
+class ParsedMessage(ABC):
+    """
+    Representation of the tshark dissection of a message parsed to be accessible in python.
+    pyshark is not sufficient here, since it does not allow access to the original raw data.
+    """
+
+    _tshark = None  # type: Union[TsharkConnector, TsharkOneshot]
+    """Cache the last used tsharkConnector for reuse."""
+
+    _constants = None
+
+    def __init__(self, message: Union[RawMessage, None], layernumber: int=2):
+        if message is not None and not isinstance(message, RawMessage):
+            raise TypeError( "The message need to be of type nemere.core.message.RawMessage. "
+                             "Type of provided message was {} from {}".format(
+                message.__class__.__name__, message.__class__.__module__) )
+
+        self.message = message  # entire Netzob RawMessage
+        self.layernumber = layernumber
+        # TODO fix properties in subclass
+        self.protocols = None
+        self.protocolname = None
+        self.protocolbytes = None
+        self.framebytes = None
+
+    @abstractmethod
+    def getFieldNames(self) -> List[str]:
+        """
+        :return: The list of field names of this ParsedMessage.
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def getFieldSequence(self) -> List[Tuple[str, int]]:
+        """
+        :return: The list of field names and their field lengths of this ParsedMessage.
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def getTypeSequence(self) -> Tuple[Tuple[str, int], ...]:
+        """
+        :return: The list of field types and their field lengths of this ParsedMessage.
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def getValuesByName(self, fieldname) -> List[str]:
+        """
+        Retrieve values of a given field name in this message.
+
+        :param fieldname: The field name to look for in the dissection.
+        :return: list of values for all fields with the given fieldname, empty list if none found.
+        """
+        raise NotImplementedError
+
+    @property
+    def messagetype(self) -> str:
+        """Retrieve the type of this message as defined by MessageTypeIdentifiers."""
+        return type(self).getCompatibleConstants().MESSAGE_TYPE_IDS.typeOfMessage(self)
+
+    @abstractmethod
+    def printUnknownTypes(self) -> None:
+        """
+        Utility method to find which new protocols field types need to be added.
+        Prints to the console.
+        """
+        raise NotImplementedError
+
+    @property
+    def _absoluteLayerNumber(self):
+        # Handle raw frame (layer 1)
+        if self.layernumber == 1:
+            return 0
+        else:
+            baselayer = 0 if 'radiotap' not in self.protocols else self.protocols.index('radiotap') + 1
+            return (baselayer + self.layernumber) if self.layernumber >= 0 else len(self.protocols) - 1
+
+    ###  #############################################
+    ###  Management stuff
+    ###  #############################################
+
+    @staticmethod
+    def closetshark():
+        if isinstance(ParsedMessage._tshark, TsharkConnector):
+            ParsedMessage._tshark.terminate(2)
+
+    def __getstate__(self):
+        """
+        Include required class arribute in pickling.
+
+        :return: The dict of this object for use in pickle.dump()
+        """
+        statecopy = self.__dict__.copy()
+        statecopy["_ParsedMessage_CLASS__tshark"] = ParsedMessage._tshark
+        return statecopy
+
+    def __setstate__(self, state):
+        """
+        Include required class arribute in pickling.
+
+        :param state: The dict of this object got from pickle.load()
+        """
+        # TODO This could be made more efficient by just referencing the class variable once for all instances
+        #  by some external wrapper method/class managed by utils.evaluationHelpers.cacheAndLoadDC for pickling
+        ParsedMessage._tshark = state["_ParsedMessage_CLASS__tshark"]
+        del state["_ParsedMessage_CLASS__tshark"]
+        self.__dict__.update(state)
+
+    # noinspection PyMethodParameters
+    @restricted_classmethod
+    def getCompatibleConstants(cls) -> ParsingConstants:
+        """
+        Retrieve the ParsingConstants compatible to specific versions of tshark.
+
+        :return: Appropriate ParsingConstants instance
+        :return ParsingConstants: ParsingConstants
+        """
+        if not isinstance(cls._constants, ParsingConstants):
+            tsharkVersion = TsharkConnector.checkTsharkCompatibility()[0] if not cls._tshark else cls._tshark.version
+            cls._constants = ParsingConstants.getCompatibleConstants(tsharkVersion)
+        # logging.getLogger(__name__).debug(cls.__constants.__class__.__name__)
+        return cls._constants
+
