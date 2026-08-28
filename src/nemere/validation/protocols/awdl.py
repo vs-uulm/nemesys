@@ -156,7 +156,7 @@ class AWDL(ParsingConstants):
         :param siblings: subfields that we know of by now
         :return: tuple of field name and value to add as new field
         """
-        from ..messageParser import DirectParsedMessage
+        from nemere.validation.legacy.messageParser import DirectParsedMessage
 
         # retrieve the tag type ("number"), we are interested only in "Service Response (2)"
         tagnumbers = [tag[1] for tag in value if tag[0] == 'awdl.tag.number']

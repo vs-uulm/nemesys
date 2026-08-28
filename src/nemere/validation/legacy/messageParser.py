@@ -1,8 +1,39 @@
 """
-Parsing of the JSON-format tshark dissectors.
-Interpret fields and data types for comparison to an inference result.
-"""
+Legacy Message Parser Module {protocolSchemas|messageInterpretation} Implementation.
+DEPRECATED! For reference only! Used in scripts/check_parse-compare.py
 
+This module contains parser implementations for network protocol messages within the nemere validation framework.
+It provides concrete implementations of the ParsedMessage interface to interpret tshark-dissected frames according to
+specific protocol schemas (message types defined in parsingConstants).
+
+Core Responsibilities:
+    - Parse PCAP files using tshark via streaming or oneshot modes
+    - Convert raw dissection JSON into validated ParsedMessage objects
+    - Support comparison between legacy parsers and hierarchical parsers for compatibility testing
+    - Handle dissection errors with specialized exception types (Insufficient, TemporaryFailure, Incomplete)
+
+Key Features:
+    - DirectParsedMessage: Legacy parser implementation using pyshark-like parsing pattern
+    - parseMultiple(): Process multiple packets through a persistent tshark connection
+    - parseOneshot(): Single-file or batch parsing without stateful connections
+    - Protocol-specific hooks for post-processing field values
+
+Integration Points:
+    Works with SpecimenLoader to load PCAP files and feeds DissectionHandler for validation pipelines.
+    Supports message type identification via MessageTypeIdentifiers and provides consistent interfaces
+    regardless of the underlying dissection process used (streaming vs file-based).
+
+Usage in Validation Workflow:
+    1. Create SpecimenLoader from PCAP filename
+    2. Call parseMultiple() or parseOneshot() to generate validated message objects
+    3. Compare results against expected schemas using getTypeSequence/getFieldSequence methods
+
+See Also:
+    nemere.validation.DissectedMessage - Current implementation with flattened layer support
+    nemere.validation.ParsedMessage - Abstract base interface all parsers implement
+    nemere.validation.DissectionHandler - High-level orchestrator using parser outputs
+"""
+import os
 import json, logging
 import warnings
 from typing import List, Tuple, Dict, Set, Union, Any
@@ -22,7 +53,7 @@ logging.getLogger(__name__).setLevel(logging.DEBUG)
 
 class DissectionInsufficient(DissectionInvalidError):
     """
-    The dissection worked, but the dissector worked insufficient for the message.
+    The dissection worked, but the dissector worked insufficiently for the message.
     """
     pass
 
@@ -48,6 +79,30 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
     """
     NOTE: This is a deprecated legacy parser. Use nemere.validation.dissectedMessage.DissectedMessage instead!
 
+    Transition from DirectParsedMessage to ParsedMessage Architecture
+
+    The refactoring moved the package from a monolithic parser implementation toward a modular, extensible design:
+
+    Architecture Before (DirectParsedMessage):
+        - Single concrete implementation bundled all parsing logic
+        - Mixed concerns: interface definition AND tshark dissection details in one class
+        - Harder to add new protocol handlers without duplicating shared behavior
+
+    Architecture After (ParsedMessage ABC + DissectedMessage):
+        1. ParsedMessage (Abstract Base Class)
+           - Defines the pure interface contract for all message representations
+           - Implements common utilities like getCompatibleConstants(), closetshark()
+           - Provides base attributes: _tshark, _constants, message, protocolname, etc.
+
+        2. DissectedMessage (Concrete Implementation)
+           - Implements interface using tsharkParser.Frame/Field data structures
+           - Uses flattened layers for efficient field access
+           - Handles hierarchical dissection results with proper offset management
+
+        3. DirectParsedMessage (Legacy Compatibility)
+           - Retained only for baseline comparison during validation (check_parse-compare.py)
+           - Acts as reference implementation, not production target
+
     The static methods are not thread-safe! Do only use them in a single thread implementation!
     """
 
@@ -64,7 +119,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         """
         warnings.warn("This method uses a legacy implementation of ground truth parsing from tshark.\n"
                       "Consider whether this is really what you want.\n"
-                      "Test the new parser with src/check_parse-json.py")
+                      "Test the new parser with scripts/check_parse-json.py")
 
         super().__init__(message, layernumber)
         self._fieldsflat = None
@@ -83,7 +138,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>> sys.path.append('../tests/resources')
         >>> # noinspection PyUnresolvedReferences
         >>> from json_listoftuples_testcases import testjsons
-        >>> from nemere.validation.messageParser import DirectParsedMessage
+        >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>> for tjson in testjsons:
         ...     elements = DirectParsedMessage._getElementByName(tjson, "smb.cmd")
         ...     if elements:
@@ -168,7 +223,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
 
         >> # noinspection PyUnresolvedReferences
         >> from netzob.all import PCAPImporter
-        >> from nemere.validation.messageParser import DirectParsedMessage
+        >> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>
         >> pkt = PCAPImporter.readFile("../input/deduped-orig/dns_ictf2010_deduped-100.pcap", importLayer=1).values()
         >> pms = DirectParsedMessage.parseMultiple(pkt)
@@ -275,7 +330,8 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
             if retryCounter == 0:
                 print("Parsing failed for multiple messages for JSON:\n" + tjson if tjson else "[none]")
                 # There is no typical reason known, when this happens, so handle it manually.
-                IPython.embed()
+                if "PYTEST_CURRENT_TEST" not in os.environ:
+                    IPython.embed()
 
         return prsdmsgs  # type: Dict[AbstractMessage, DirectParsedMessage]
 
@@ -321,14 +377,14 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         * self._dissectfull
         * self._fieldsflat
 
-        Afterwards do some postprocessing (see :func:`_reassemblePostProcessing()`)
+        Afterward do some postprocessing (see :func:`_reassemblePostProcessing()`)
 
         >>> import sys
         >>> from nemere.validation import DissectionInvalidError
         >>> sys.path.append('../tests/resources')
         >>> # noinspection PyUnresolvedReferences
         >>> from json_listoftuples_testcases import testjsons
-        >>> from nemere.validation.messageParser import DirectParsedMessage
+        >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>> for tjson in testjsons[6:11]:
         ...     pm = DirectParsedMessage(None)
         ...     try:
@@ -375,7 +431,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                             self.protocols += missingLayers
                         break
 
-                # Only 'frame_raw' is guaranteed to contain all the bytes. Thus should we use this value??
+                # Only 'frame_raw' is guaranteed to contain all the bytes. Thus, should we use this value??
                 self.protocolbytes = DirectParsedMessage._getElementByName(layersvalue,
                                                                            self.protocolname + RAW_KEY)  # tshark 2.2.6
                 if self.protocolbytes:   # tshark 2.6.3
@@ -394,7 +450,8 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                 if not self._dissectfull:
                     print ("Undifferentiated protocol content for protocol ", self.protocolname,
                            "\nDissector JSON is: ", self._dissectfull)
-                    IPython.embed()  # TODO how to handle this in general without the need for interaction?
+                    if "PYTEST_CURRENT_TEST" not in os.environ:
+                        IPython.embed()  # TODO how to handle this in general without the need for interaction?
                     raise DissectionInsufficient("Undifferentiated protocol content for protocol ", self.protocolname,
                            "\nDissector JSON is: ", self._dissectfull)
                 if 'tcp.analysis' in [k for k, v in self._dissectfull]:
@@ -437,7 +494,8 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                     )
                     print('self is of type DirectParsedMessage\n'
                           'self._fieldsflat or self._dissectfull are interesting sometimes\n')
-                    IPython.embed()
+                    if "PYTEST_CURRENT_TEST" not in os.environ:
+                        IPython.embed()
 
                     raise DissectionIncomplete('Dissection is incomplete:\nDissector result: {}\n'
                                                'Original  packet: {}'.format("".join(self.getFieldValues()),
@@ -611,7 +669,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>> import sys
         >>> sys.path.append('../tests/resources')
         >>> from json_listoftuples_testcases import testjsons
-        >>> from nemere.validation.messageParser import DirectParsedMessage
+        >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>> DirectParsedMessage.walkSubTree(DirectParsedMessage._getElementByName(DirectParsedMessage._getElementByName(
         ...     DirectParsedMessage._getElementByName(testjsons[7], '_source'), 'layers'), 'dns'), True)
         [('dns.id', '6613'), ('dns.flags', '0100'), ('dns.flags.response', '00'), ('dns.flags.opcode', '00'), ('dns.flags.truncated', '00'), ('dns.flags.recdesired', '01'), ('dns.flags.z', '00'), ('dns.flags.checkdisable', '00'), ('dns.count.queries', '0001'), ('dns.count.answers', '0000'), ('dns.count.auth_rr', '0000'), ('dns.count.add_rr', '0000'), ('dns.qry.name', '0173057477696d6703636f6d00'), ('dns.qry.type', '0001'), ('dns.qry.class', '0001')]
@@ -714,7 +772,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         Example:
         >> # noinspection PyUnresolvedReferences
         >> from netzob.all import PCAPImporter
-        >> from nemere.validation.messageParser import DirectParsedMessage
+        >> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>
         >> dhcp = PCAPImporter.readFile("../input/deduped-orig/dhcp_SMIA2011101X_deduped-100.pcap",
         ..                              importLayer=1).values()

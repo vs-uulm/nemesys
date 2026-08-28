@@ -1,3 +1,21 @@
+"""
+TSHARK Parser Module.
+
+This module parses tshark-dissected packet frames from tshark JSON output (-T json -x)
+to extract hierarchical protocol layer information, raw bytes, offsets,
+and field names for network protocol analysis and validation within the nemere framework.
+
+Typical Workflow:
+    1. Create TsharkConnector instance from tshark module
+    2. Write raw packet bytes via connector.writePacket()
+    3. Read dissected JSON output via connector.readPacket()
+    4. Parse JSON into Frame objects using this module's parser functions
+
+See Also:
+    nemere.validation.tsharkConnector - Manages tshark process communication
+    nemere.validation.parsedMessage - Base parsed message interface
+"""
+
 import json
 import pprint
 from copy import copy
@@ -32,7 +50,7 @@ class TsharkParser:
         self.tshark = TsharkOneshot()
         self.jsontext = self.tshark.readfile(specimens.pcapFileName)
         # noinspection PyTypeChecker
-        self.dissectjson = json.loads(self.jsontext, object_pairs_hook=list)
+        self.dissectjson: List[List] = json.loads(self.jsontext, object_pairs_hook=list)
         self.frames: List[Frame] = list()
         self.parsingConstants = ParsingConstants.getCompatibleConstants(self.tshark.version)
 
@@ -172,7 +190,7 @@ class TsharkParser:
             and len(layer) == len(currentLayerRaw) > 1 and int(layer[1]) > int(currentLayerRaw[1]))
 
     @staticmethod
-    def _groupLayerStructure(layersInFrame: List[Tuple[Any,Any]]) -> Optional[List[List[Tuple[str, Any]]]]:
+    def _groupLayerStructure(layersInFrame: Optional[List[Tuple[Any,Any]]]) -> Optional[List[List[Tuple[str, Any]]]]:
         if layersInFrame is None:
             return None
 
@@ -400,6 +418,7 @@ class TsharkParser:
 
 @dataclass
 class Frame:
+    """Represents a parsed network packet frame with access to layers, protocols, and raw data"""
     raw: str
     protocolStack: List[str]
     metadata: Dict
@@ -609,7 +628,7 @@ class DissectionBroken(UserWarning):
 
 class FrameInspector:
     """
-    Object to validate offset and lengths for consistency, search for protocol layers and extract information from
+    Class to validate offset and lengths for consistency, search for protocol layers and extract information from
     their dissection, and retrieving overall information about the raw content of the fields in the frame.
     """
 

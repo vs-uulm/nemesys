@@ -1,9 +1,18 @@
+"""
+TSHARK Parser Module {frame|field} Data Structures.
+
+This module provides data structures for representing tshark-dissected packet frames and their constituent fields.
+It parses tshark JSON output (-T json -x) to extract hierarchical protocol layer information, raw bytes, offsets,
+and field names for network protocol analysis and validation within the nemere framework.
+"""
+
 from dataclasses import dataclass, field
 from typing import List, Dict, Tuple, Generator, Iterable, Any, Optional, Union, Sized
 
 
 @dataclass
 class Layer:
+    """Represents one layer within a frame's protocol hierarchy"""
     name: str
     interpretation: Optional[str]
     subfields: Optional[List['Layer']]
@@ -13,6 +22,7 @@ class Layer:
 
 @dataclass
 class Field(Layer):
+    """Represents individual fields within a frame's protocol hierarchy"""
     raw: str
     offset: int
     length: int

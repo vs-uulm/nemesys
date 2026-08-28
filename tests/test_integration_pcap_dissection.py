@@ -99,7 +99,7 @@ class TestPCAPImporterIntegration:
 class TestDissectionIntegration:
     """Verifies alignment between PCAP-imported Messages and tshark Ground Truth."""
 
-    def test_dissection_field_extraction_and_metrics(
+    def test_dissection_field_extraction(
             self, dummy_pcap_path: Path
     ) -> None:
         # Step 1: Parse Raw and L4 Payload via our new PCAPImporter
@@ -199,7 +199,15 @@ class TestDissectionIntegration:
             NemereField(start=4, end=23),
         ]
 
-        # metrics = calculate_boundary_metrics(pred_fields, gt_nemere_fields)
-        # assert metrics["precision"] == 1.0
-        # assert metrics["recall"] == 1.0
-        # assert metrics["f1_score"] == 1.0
+        # Assert each predicted field has valid boundaries within message length
+        assert all(0 <= f.start and f.end <= len(l4_msg.data) for f in pred_fields)
+        assert all(f.end >= f.start for f in pred_fields)
+
+        # Assert there are no overlapping fields (each field ends at or before next starts)
+        if len(pred_fields) > 1:
+            for i in range(len(pred_fields) - 1):
+                assert pred_fields[i].end <= pred_fields[i + 1].start, \
+                    f"Field {i} ({pred_fields[i]}) overlaps with field {i + 1} ({pred_fields[i + 1]})"
+
+        # Assert each field has a non-empty length (except possibly padding fields)
+        assert all(f.length > 0 or f.name is None for f in pred_fields)

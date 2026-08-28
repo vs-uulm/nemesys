@@ -307,7 +307,7 @@ class WLAN(ParsingConstants):
         :param siblings: subfields that we know of by now
         :return: tuple of field name and value to add as new field
         """
-        from ..messageParser import DirectParsedMessage
+        from nemere.validation.legacy.messageParser import DirectParsedMessage
 
         # retrieve the tag type ("number"), we are interested only in 'Tag Number: Vendor Specific (221)'
         tagnumbers = [tag[1] for tag in value if tag[0] == 'wlan.tag.number']

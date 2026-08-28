@@ -1,3 +1,38 @@
+"""
+DissectedMessage - Container for parsed network protocol frame data
+
+This module defines the DissectedMessage class, which serves as a structured representation of
+network protocol information extracted from raw packet traces. Each instance holds dissected
+protocol layer data including field names, values, and type information organized according to
+the protocol's logical hierarchy.
+
+The primary role within the nemere package is to encapsulate the results of network trace
+dissection operations performed by Tshark and associated parsers. It provides a uniform interface
+for accessing parsed fields across different protocol types, abstracting away the underlying JSON
+structure returned by packet analysis tools.
+
+Key responsibilities:
+    - Stores raw frame bytes alongside extracted protocol layer information
+    - Maintains metadata about protocol name, layer position, and protocol stack hierarchy
+    - Provides accessors for retrieving field names in sequence or by name lookup
+    - Returns type information sequences for schema validation and documentation
+    - Supports identification of unknown/unsupported field types
+
+Integration:
+    Instances are created by DissectionHandler when processing packet traces. Each message object
+    represents a single protocol layer's parsed content from the corresponding frame in the input
+    capture file. Multiple dissected messages may be associated with one original network frame,
+    representing its multi-layer protocol stack structure.
+
+Usage:
+    result = dissectionHandler.createDissectedMessages(frames)
+    for msg in result:
+        print(msg.protocolname)      # e.g., "SMB"
+        print(msg.getValuesByName())  # all field values as dict
+        print(msg.getTypeSequence())  # type sequence for schema inspection
+
+"""
+
 from typing import Union, List, Tuple
 
 from nemere.validation.parsedMessage import ParsedMessage

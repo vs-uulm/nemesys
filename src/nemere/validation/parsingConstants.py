@@ -1,3 +1,27 @@
+"""
+Parsing Constants Module {messageTypes|fieldDefinitions} Registry.
+
+This module defines the schema and constant mappings for network protocol message validation within the nemere framework.
+It maintains type definitions, compatible tshark versions, and field lookup tables used during message dissection and
+validation processes throughout the package.
+
+Core Responsibilities:
+    - Define MESSAGE_TYPE_IDS that identify specific protocol message formats (AWDL_PD, etc.)
+    - Provide TYPELOOKUP mappings for field name to value type conversions (int, bytes, enum, flags)
+    - Store COMPATIBLE_TO versions indicating which tshark/pyshark versions support each schema
+    - Configure IGNORE_FIELDS and EXCLUDE_SUB_FIELDS to filter irrelevant data from dissections
+    - Register hooks (prehooks/posthooks) for processing fields that require special handling
+
+Usage in Validation Pipeline:
+    The ParsingConstants instances are retrieved via ParsedMessage.getCompatibleConstants() method,
+    which automatically selects the appropriate schema based on the running tshark version. These constants
+    guide how dissected frame data should be interpreted and validated against known protocol structures.
+
+See Also:
+    nemere.validation.tsharkParser - tshark Parser Module automatically using the constants
+            compatible with the used tshark version.
+"""
+
 import inspect, re
 from itertools import chain
 from typing import Sequence, Type, Dict, Any, Union, List, Callable, Generator, Tuple
@@ -399,7 +423,7 @@ class ParsingConstants(object):
         >>> ParsingConstants325._collect_attribute("INCLUDE_SUBFIELDS_RE")
         []
         >>> ParsingConstants325._collect_attribute("RECORD_STRUCTURE")
-        ['Queries', 'Answers', 'Additional records', 'Unlocks', 'Locks', 'Queries', 'Answers', 'Additional records', 'Unlocks', 'Locks']
+        ['Queries', 'Answers', 'Additional records', 'Unlocks', 'Locks']
         >>> ParsingConstants325._collect_attribute("TYPELOOKUP")
         {'dhcp.type': 'flags', 'dhcp.hw.type': 'flags', 'dhcp.hw.len': 'int', 'dhcp.hops': 'int', 'dhcp.id': 'id', ...
         >>> ParsingConstants325._collect_attribute("prehooks")
@@ -997,7 +1021,7 @@ class ParsingConstants422(ParsingConstants325):
     MESSAGE_TYPE_IDS = MessageTypeIdentifiers325
 
     IGNORE_FIELDS = []
-    EXCLUDE_SUB_FIELDS = []
+    EXCLUDE_SUB_FIELDS = ['Timestamps',]
     INCLUDE_SUBFIELDS = []
     RECORD_STRUCTURE = []
 

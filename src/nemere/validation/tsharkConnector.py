@@ -1,3 +1,34 @@
+"""
+TSHARK Connector Module {process|pipeline} Management.
+
+This module provides classes for managing tshark subprocess communication during network packet dissection and validation.
+It handles the lifecycle of running tshark processes to parse raw packet data into JSON format with protocol hierarchy
+information, enabling efficient multi-packet analysis without restarting the underlying dissection engine.
+
+Key Responsibilities:
+    - Initialize and maintain long-running tshark processes for high-throughput parsing
+    - Route raw packet bytes through stdin to receive dissected JSON output via pipes
+    - Handle process lifecycle (start, write packets, read results, terminate cleanly)
+    - Support both streaming mode (TsharkConnector) and oneshot file parsing (TsharkOneshot)
+
+Important Features:
+    - Prevents tshark from flagging repeated packets as retransmissions using tcp.analyze_sequence_numbers:FALSE
+    - Manages temporary files and pipes for stable JSON stream reading
+    - Validates tshark compatibility with required JSON output support
+    - Handles process termination and cleanup to avoid resource leaks
+
+Usage in Validation Workflow:
+    1. Instantiate TsharkConnector with appropriate linktype (e.g., ETHERNET, IEEE802_11)
+    2. Write packet bytes via writePacket() for real-time dissection
+    3. Collect dissected JSON results via readPacket() calls
+    4. For batch processing of PCAP files, use TsharkOneshot.readfile() instead
+
+See Also:
+    nemere.validation.tsharkParser - Parse tshark JSON into Frame objects
+    nemere.alignment.protocols - Protocol-specific field definitions and validation rules
+"""
+
+
 import subprocess, io, struct, time, logging
 from packaging.version import Version
 from queue import Queue

@@ -54,6 +54,8 @@ class PCAPImporter:
     """
     Legacy PCAPImporter interface compatible with Netzob function signatures,
     implemented via pcapy-ng.
+
+    To be integrated into SpecimenLoader in the future.
     """
 
     @staticmethod

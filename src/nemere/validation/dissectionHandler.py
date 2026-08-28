@@ -1,3 +1,38 @@
+"""
+Dissection Handler Module {orchestrator|validationPipeline} Coordination.
+
+This module provides the central orchestration logic for parsing PCAP files through tshark and converting dissection results into validated message objects within the nemere framework.
+
+Key Responsibilities:
+    - Initialize TsharkParser with specimen data (PCAP loader integration)
+    - Execute packet-level dissection across entire capture files
+    - Apply validation hooks to handle field replacements and post-processing needs
+    - Verify protocol stack completeness using FrameInspector coverage checks
+    - Generate DissectedMessage objects for each successfully dissected frame
+
+Core Workflow (_dissectTrace):
+    1. Load specimens (PCAP data)
+    2. Invoke TsharkParser.parse() to process all packets via streaming connection
+    3. Suppress warnings for known false positives (e.g., field replacements, overlaps)
+    4. Validate dissected frames against protocol stack expectations
+    5. Raise DissectionInvalidError when byte coverage mismatches detected
+
+Utility Methods:
+    hideWarning(): Filter non-critical tshark warnings (known field replacements, overlaps)
+    _dissectTrace(): Main orchestration entry point returning parsed Frame objects
+
+Integration Points:
+    - Works with SpecimenLoader for PCAP file ingestion
+    - Produces DissectedMessage list consumed by downstream inference modules
+    - Reports dissectionRuntime for performance monitoring
+    - Handles cleanup via parser termination after completion
+
+See Also:
+    nemere.validation.tsharkParser.TsharkParser - Low-level JSON parsing and Frame construction
+    nemere.validation.tsharkParser.FrameInspector - Validates protocol stack coverage completeness
+    nemere.validation.dissectedMessage.DissectedMessage - Concrete message representation produced
+"""
+
 import warnings
 from time import time
 from typing import List
@@ -297,6 +332,27 @@ class DissectionHandler:
         return self.frames
 
     def createDissectedMessages(self) -> List[DissectedMessage]:
+        """
+        Returns a list of dissected message objects representing parsed protocol data from network trace frames.
+
+        Each element in the returned list is an instance containing parsed fields extracted according to
+        the configured protocol parsers. The message objects include structured field values with appropriate
+        type annotations and may contain additional metadata about parsing status or frame information.
+
+        The order of items follows the sequence of processed input frames, preserving the original capture
+        timing relationships between related messages in a single trace session.
+
+        The functions workflow is:
+        - Iterate over parsed frames and associated RawMessage objects
+        - Construct DissectedMessage instances for each frame at specified layer depth
+        - Apply hook transformations to handle fields requiring special processing
+        - Validate dissectedBytes match protocolbytes via coloreDiff helper
+        - Collect errors in user-friendly format for debugging and adding hitherto unsupported protocols, message types, and fields
+
+        :return:
+            List[dissectedMessage]: Collection of parsed message objects where each object represents
+            a successfully dissected protocol frame with extracted fields mapped to their logical names
+        """
         dissectedMessages = list()
         CONSTANTS_CLASS: ParsingConstants = ParsedMessage.getCompatibleConstants()
 

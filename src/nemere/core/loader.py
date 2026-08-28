@@ -104,7 +104,7 @@ class SpecimenLoader(BaseLoader):
         Load the messages from the PCAP file of the given name.
 
         >>> from nemere.core.loader import SpecimenLoader
-        >>> sl = SpecimenLoader('../input/hide/random-100-continuous.pcap', layer=2)
+        >>> sl = SpecimenLoader('data/raw_pcaps/random-100-continuous.pcap', layer=2)
         >>> firstmessage = list(sl.messagePool.items())[0]
         >>> print(firstmessage[0].data.hex())  # the whole message
         450000780001000040007c837f0000017f000001da362a9b658bcc70d1a8323979e8fc0affda6f9fca9de16a3b051303601280f2c249abdd05f85ce98aebaf67626c07b4698a3c87abb95af87abf108735bac6ffd8823e80ac498622e7347852e0f2e7a8759911782b00a74b5744109b9fe59f5d311252a1

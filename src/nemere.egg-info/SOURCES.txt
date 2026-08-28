@@ -1,4 +1,6 @@
 pyproject.toml
+setup.cfg
+src/nemere/__init__.py
 src/nemere/py.typed
 src/nemere.egg-info/PKG-INFO
 src/nemere.egg-info/SOURCES.txt
@@ -8,7 +10,6 @@ src/nemere.egg-info/requires.txt
 src/nemere.egg-info/top_level.txt
 src/nemere/alignment/__init__.py
 src/nemere/core/__init__.py
-src/nemere/core/capture.py
 src/nemere/core/loader.py
 src/nemere/core/message.py
 src/nemere/core/pcap_importer.py
@@ -17,11 +18,12 @@ src/nemere/validation/__init__.py
 src/nemere/validation/dissectedMessage.py
 src/nemere/validation/dissection.py
 src/nemere/validation/dissectionHandler.py
-src/nemere/validation/messageParser.py
 src/nemere/validation/parsedMessage.py
 src/nemere/validation/parsingConstants.py
 src/nemere/validation/tsharkConnector.py
 src/nemere/validation/tsharkParser.py
+src/nemere/validation/legacy/__init__.py
+src/nemere/validation/legacy/messageParser.py
 src/nemere/validation/protocols/__init__.py
 src/nemere/validation/protocols/ari.py
 src/nemere/validation/protocols/autounlock.py
@@ -34,7 +36,7 @@ src/nemere/validation/protocols/wlan.py
 src/nemere/visualization/__init__.py
 src/nemere/visualization/bcolors.py
 src/nemere/visualization/coloreDiff.py
-tests/test_capture.py
+tests/test_integration_pcap_dissection.py
 tests/test_message.py
 tests/test_netzob_compat.py
 tests/test_pcap_importer.py

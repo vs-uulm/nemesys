@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from itertools import zip_longest
 from os.path import isfile
 from sys import exit
-from typing import List, Optional, Dict
+from typing import Optional, Dict
 
 from tabulate import tabulate
 import IPython
@@ -17,8 +17,8 @@ import IPython
 from nemere.core.loader import SpecimenLoader
 from nemere.validation.dissectedMessage import DissectedMessage
 from nemere.validation.dissectionHandler import DissectionHandler
-from nemere.validation.messageParser import DirectParsedMessage
-from nemere.visualization.bcolors import OKGREEN, ENDC, WARNING
+from nemere.validation.legacy.messageParser import DirectParsedMessage
+from nemere.visualization.bcolors import OKGREEN, ENDC
 from nemere.core.message import RawMessage
 
 
