@@ -172,7 +172,7 @@ class TestDissectionIntegration:
         dissected_msg = DissectedMessage(
             frame=dummy_frame,
             message=raw_msg,
-            layernumber=3,
+            layernumber=4,
         )
         assert dissected_msg.protocollayer == custom_udp_layer
 
