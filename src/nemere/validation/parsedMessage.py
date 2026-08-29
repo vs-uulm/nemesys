@@ -140,13 +140,20 @@ class ParsedMessage(ABC):
         raise NotImplementedError
 
     @property
-    def _absoluteLayerNumber(self):
-        # Handle raw frame (layer 1)
-        if self.layernumber == 1:
-            return 0
-        else:
-            baselayer = 0 if 'radiotap' not in self.protocols else self.protocols.index('radiotap') + 1
-            return (baselayer + self.layernumber) if self.layernumber >= 0 else len(self.protocols) - 1
+    def _absoluteLayerNumber(self) -> int:
+        if self.layernumber < 0:
+            # if layernumber negative, return topmost layer
+            return len(self.protocols) - 1
+        baselayer = 0 if 'radiotap' not in self.protocols else self.protocols.index('radiotap') + 1
+        cleanlayer = baselayer
+        if self.layernumber > 0:
+            cleanlayer = baselayer + self.layernumber - 1
+        if 'vlan' in self.protocols and self.protocols.index('vlan') < cleanlayer:
+            # vlan is a separate protocol layer in tshark, but we interpret eth+vlan as one layer,
+            #   so if a layer above vlan is requested, skip two absolute number ahead
+            #   because where a vlan there is an ethertype
+            cleanlayer + 2
+        return cleanlayer
 
     ###  #############################################
     ###  Management stuff

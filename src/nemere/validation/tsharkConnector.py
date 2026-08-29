@@ -78,7 +78,7 @@ class TsharkBase(object):
                             'Upgrade!\”'.format(versionnumber.decode()))
         if version not in (
                 Version('2.2.6'), Version('2.6.3'), Version('2.6.5'), Version('2.6.8'),
-                Version('3.2.3'), Version('3.2.5'), Version('4.2.2'),
+                Version('3.2.3'), Version('3.2.5'), Version('3.6.2'), Version('4.2.2'),
         ):
             print("WARNING: Unchecked version {} of tshark in use! Dissections may be misfunctioning or faulty. "
                   "Check compatibility of JSON output!\n".format(versionnumber.decode()))

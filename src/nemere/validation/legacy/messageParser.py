@@ -35,8 +35,9 @@ See Also:
 """
 import os
 import json, logging
+import string
 import warnings
-from typing import List, Tuple, Dict, Set, Union, Any
+from typing import List, Tuple, Dict, Set, Union, Any, Optional
 from pprint import pprint
 import IPython
 
@@ -70,9 +71,11 @@ class DissectionIncomplete(DissectionInvalidError):
     The parsing of the dissection was not complete.
     This typically happens if the parser does not know parts of the dissector which behave non-standard.
     """
-    def __init__(self, message, rest=None):
+    def __init__(self, message, rest: Optional[str] = None,
+                 invalidParsedMessage: Optional['DirectParsedMessage'] = None):
         super().__init__(message)
         self.rest = rest
+        self.invalidParsedMessage = invalidParsedMessage
 
 
 class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
@@ -386,7 +389,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>> from json_listoftuples_testcases import testjsons
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>> for tjson in testjsons[6:11]:
-        ...     pm = DirectParsedMessage(None)
+        ...     pm = DirectParsedMessage(None, layernumber=4)
         ...     try:
         ...         pm._parseJSON(tjson)
         ...         fields = pm.getFieldNames()
@@ -402,6 +405,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
 
         :param dissectjson: The output of json.loads(), with ``object_pairs_hook = list``
         """
+        CONSTANTS_CLASS = DirectParsedMessage.getCompatibleConstants()
         layersvalue = DirectParsedMessage._getElementByName(DirectParsedMessage._getElementByName(
             dissectjson, SOURCE_KEY), LAYERS_KEY)
         if layersvalue:
@@ -413,6 +417,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                 layersvalue, FRAME_KEY), PROTOCOLS_KEY)
             if len(protocolsvalue) == 1 and isinstance(protocolsvalue[0], str):
                 self.protocols = protocolsvalue[0].split(':')
+                self.protocols = list(filter(lambda protocol: protocol not in CONSTANTS_CLASS.IGNORE_IN_PROTOCOL_STACK, self.protocols))
                 absLayNum = self._absoluteLayerNumber
                 self._extractProtocolName(absLayNum, layersvalue)
 
@@ -431,11 +436,12 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                             self.protocols += missingLayers
                         break
 
-                # Only 'frame_raw' is guaranteed to contain all the bytes. Thus, should we use this value??
-                self.protocolbytes = DirectParsedMessage._getElementByName(layersvalue,
+                # TODO Only 'frame_raw' is guaranteed to contain all the bytes. Thus, should we use this value??
+                protocolbytes = DirectParsedMessage._getElementByName(layersvalue,
                                                                            self.protocolname + RAW_KEY)  # tshark 2.2.6
-                if self.protocolbytes:   # tshark 2.6.3
-                    self.protocolbytes = self.protocolbytes[0]
+                if protocolbytes:   # tshark 2.6.3
+                    protocoloffset = protocolbytes[1]
+                    self.protocolbytes = self.framebytes[protocoloffset*2:]
 
                 # what to do with layers after (embedded in) the target protocol
                 if absLayNum < len(self.protocols):
@@ -494,12 +500,13 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                     )
                     print('self is of type DirectParsedMessage\n'
                           'self._fieldsflat or self._dissectfull are interesting sometimes\n')
-                    if "PYTEST_CURRENT_TEST" not in os.environ:
+                    if False and "PYTEST_CURRENT_TEST" not in os.environ:
                         IPython.embed()
 
                     raise DissectionIncomplete('Dissection is incomplete:\nDissector result: {}\n'
                                                'Original  packet: {}'.format("".join(self.getFieldValues()),
-                                                                             self.protocolbytes))
+                                                                             self.protocolbytes),
+                                               invalidParsedMessage=self)
 
                 return  # everything worked out
 
@@ -671,8 +678,8 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>> from json_listoftuples_testcases import testjsons
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>> DirectParsedMessage.walkSubTree(DirectParsedMessage._getElementByName(DirectParsedMessage._getElementByName(
-        ...     DirectParsedMessage._getElementByName(testjsons[7], '_source'), 'layers'), 'dns'), True)
-        [('dns.id', '6613'), ('dns.flags', '0100'), ('dns.flags.response', '00'), ('dns.flags.opcode', '00'), ('dns.flags.truncated', '00'), ('dns.flags.recdesired', '01'), ('dns.flags.z', '00'), ('dns.flags.checkdisable', '00'), ('dns.count.queries', '0001'), ('dns.count.answers', '0000'), ('dns.count.auth_rr', '0000'), ('dns.count.add_rr', '0000'), ('dns.qry.name', '0173057477696d6703636f6d00'), ('dns.qry.type', '0001'), ('dns.qry.class', '0001')]
+        ...     DirectParsedMessage._getElementByName(testjsons[8], '_source'), 'layers'), 'udp'), allSubFields=False)
+        [('udp.srcport', '007b'), ('udp.dstport', '007b'), ('udp.length', '0038'), ('udp.checksum', 'be14')]
 
         :param root: A tree structure in "list of (fieldkey, subnode)" tuples.
         :param allSubFields: if True, descend into all sub nodes which are not leaves,
@@ -695,9 +702,11 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
             # append leaf data
             if fieldkey.endswith(RAW_KEY) and nodetype > 0:
                 if fieldkey not in CONSTANTS_CLASS.IGNORE_FIELDS:
-                    # fix faulty dissector outputs
-                    if len(nodevalue) % 2 != 0:
-                        nodevalue = '0' + nodevalue
+                    # we cannot reliably fix faulty dissector outputs
+                    if len(nodevalue) % 2 != 0 and all(char in string.hexdigits for char in nodevalue):
+                        # like this: nodevalue = '0' + nodevalue
+                        # so rather fail:
+                        raise DissectionInvalidError(f"The field {fieldkey} dissection received from tshark contains {nodevalue} instead of a valid hex string.\nSubnode: {subnode}.")
                     subfields.extend([(fieldkey[:-len(RAW_KEY)],
                                       nodevalue),])
 
