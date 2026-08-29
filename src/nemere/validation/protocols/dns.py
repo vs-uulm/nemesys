@@ -28,9 +28,22 @@ class MTID_DNS(MessageTypeIdentifiers):
         },
     }
 
+
 class DNS(ParsingConstants):
-    COMPATIBLE_TO = Version('3.2.5')
+    COMPATIBLE_TO = Version('2.2.6')
     MESSAGE_TYPE_IDS = MTID_DNS
+
+    INCLUDE_SUBFIELDS = [ 'Queries', 'Answers', 'Authoritative nameservers', ]
+    PSEUDOFIELDS = [
+
+    ]
+    INCOMPLETEFIELDS = [
+
+    ]
+
+
+class DNS325(DNS):
+    COMPATIBLE_TO = Version('3.2.5')
 
     # This means the full name including the '_raw' suffix, if desired
     IGNORE_FIELDS = [ 'dns.qry.name.len_raw', 'dns.count.labels_raw', ]
@@ -109,7 +122,7 @@ class DNS(ParsingConstants):
     TYPELOOKUP['dns.opt.data'] = 'bytes'  # has value: 6429df77dc6cf1a1
 
 
-class DNS422(DNS):
+class DNS422(DNS325):
     COMPATIBLE_TO = Version('4.2.2')
 
     PSEUDOFIELDS = [

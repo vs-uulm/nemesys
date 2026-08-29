@@ -594,7 +594,7 @@ class ParsingConstants226(ParsingConstants):
     INCLUDE_SUBFIELDS = [
         'bootp.option.type_tree',
 
-        'Queries', 'Answers', 'Additional records', 'Authoritative nameservers',
+        'Queries', 'Answers', 'Additional records', # in nbns
 
         'irc.request_tree', 'irc.response_tree', 'Command parameters', 'irc',
 
@@ -702,12 +702,6 @@ class ParsingConstants226(ParsingConstants):
     TYPELOOKUP['eth.dst'] = 'macaddr'
     TYPELOOKUP['eth.src'] = 'macaddr'
     TYPELOOKUP['eth.type'] = 'int' # unsigned integer, 2 bytes
-
-    # udp
-    TYPELOOKUP['udp.srcport'] = 'addr'  # has value: 0035
-    TYPELOOKUP['udp.dstport'] = 'addr'  # has value: 0e35
-    TYPELOOKUP['udp.length'] = 'int'  # has value: 019d
-    TYPELOOKUP['udp.checksum'] = 'checksum'  # has value: 82f6
 
     # irc
     TYPELOOKUP['irc.request.prefix'] = 'chars'
@@ -887,7 +881,7 @@ class ParsingConstants325(ParsingConstants263):
 
     # a convenience list for debugging: names of fields that need not give a warning if ignored.
     EXCLUDE_SUB_FIELDS = [
-        'dhcp.flags_tree', 'dhcp.fqdn.flags_tree', 'dhcp.secs_tree',
+        'dhcp.flags_tree', 'dhcp.fqdn.flags_tree', 'dhcp.secs_tree', 'eth.dst_tree', 'eth.src_tree',
     ]
 
     INCLUDE_SUBFIELDS = [
@@ -1028,8 +1022,6 @@ class ParsingConstants422(ParsingConstants325):
     PSEUDOFIELDS = [
         'eth.fcs.status',
 
-        'udp.checksum.status', 'udp.stream', 'udp.time_relative', 'udp.time_delta', 'udp.possible_traceroute',
-
         'tcp.stream', 'tcp.completeness', 'tcp.len', 'tcp.nxtseq', 'tcp.checksum.status', 'Timestamps',
         'tcp.time_relative', 'tcp.time_delta', 'tcp.seq', 'tcp.ack', 'tcp.completeness.syn', 'tcp.completeness.ack',
         'tcp.completeness.syn-ack', 'tcp.completeness.rst', 'tcp.completeness.fin', 'tcp.completeness.data',
@@ -1038,13 +1030,11 @@ class ParsingConstants422(ParsingConstants325):
         'dhcp.secs_le',
     ]
     IGNORE_WHEN_FLATTENING = [ 'data' ]
-    IGNORE_IN_PROTOCOL_STACK = ['ethertype', 'data']
+    IGNORE_IN_PROTOCOL_STACK = ['ethertype', 'data', 'vlan']
     INCOMPLETEFIELDS = [
         '_ws.expert.message', '_ws.expert.severity', '_ws.expert.group',
 
         'eth.fcs.status',
-
-        'udp.checksum.status', 'udp.stream', 'udp.time_relative', 'udp.time_delta', 'udp.possible_traceroute',
 
         'tcp.stream', 'tcp.completeness', 'tcp.len', 'tcp.nxtseq', 'tcp.checksum.status', 'tcp.time_relative',
         'tcp.time_delta', 'tcp.seq', 'tcp.ack', 'tcp.completeness.syn', 'tcp.completeness.ack',

@@ -1,0 +1,47 @@
+from typing import Dict
+from packaging.version import Version
+
+from ..parsingConstants import MessageTypeIdentifiers, ParsingConstants
+
+
+class MTID_UDP(MessageTypeIdentifiers):
+    FOR_PROTCOL = {
+        'udp': []
+    }
+    NAMED_TYPES = {}
+
+class UDP(ParsingConstants):
+    COMPATIBLE_TO = Version('3.2.5')
+    MESSAGE_TYPE_IDS = MTID_UDP
+
+    # This means the full name including the '_raw' suffix, if desired
+    IGNORE_FIELDS = [ 'udp.port_raw', ]
+
+    EXCLUDE_SUB_FIELDS = [ ]
+    INCLUDE_SUBFIELDS = []
+    RECORD_STRUCTURE = []
+
+    PSEUDOFIELDS = [ 'udp.checksum.status', 'udp.stream', 'udp.time_relative', 'udp.time_delta', 'udp.possible_traceroute', ]
+    IGNORE_WHEN_FLATTENING = []
+    IGNORE_IN_PROTOCOL_STACK = []
+    INCOMPLETEFIELDS = [ 'udp.checksum.status', 'udp.stream', 'udp.time_relative', 'udp.time_delta', 'udp.possible_traceroute', ]
+    KNOWNNONCOVERED = []
+    IGNORENONCOVERED = []
+
+    # mapping of field names to general value types.
+    TYPELOOKUP: Dict[str, str] = dict()
+
+    TYPELOOKUP['udp.srcport'] = 'addr'  # has value: 0035
+    TYPELOOKUP['udp.dstport'] = 'addr'  # has value: 0e35
+    TYPELOOKUP['udp.length'] = 'int'  # has value: 019d
+    TYPELOOKUP['udp.checksum'] = 'checksum'  # has value: 82f6
+
+    prehooks = dict()
+    posthooks = dict()
+
+
+class UDP422(UDP):
+    COMPATIBLE_TO = Version('4.2.2')
+
+    PSEUDOFIELDS = [  ]
+    INCOMPLETEFIELDS = [  ]

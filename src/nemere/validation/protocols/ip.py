@@ -15,8 +15,13 @@ class IP(ParsingConstants):
     MESSAGE_TYPE_IDS = MTID_IP
 
     # This means the full name including the '_raw' suffix, if desired
-    IGNORE_FIELDS = [ 'ip.hdr_len_raw', 'ip.addr_raw', 'ip.src_host_raw', 'ip.host_raw', 'ip.dst_host_raw' ]
-    # ip.hdr_len is the second half-byte of ip.version - tshark contains the full byte in both field raw values
+    IGNORE_FIELDS = [
+        'ip.hdr_len_raw', # ip.hdr_len is the second half-byte of ip.version - tshark contains the full byte in both field raw values
+        'ip.addr_raw', 'ip.src_host_raw', 'ip.host_raw', 'ip.dst_host_raw',
+        'ip.flags_raw', # 'ip.flags' is the first half-byte of 'ip.frag_offset' - tshark contains the full byte in both field raw values
+    ]
+
+
 
     EXCLUDE_SUB_FIELDS = [ 'ip.dsfield_tree', 'ip.flags_tree' ]
     INCLUDE_SUBFIELDS = []
