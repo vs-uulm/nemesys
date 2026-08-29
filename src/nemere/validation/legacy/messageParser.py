@@ -436,7 +436,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                             self.protocols += missingLayers
                         break
 
-                # TODO Only 'frame_raw' is guaranteed to contain all the bytes. Thus, should we use this value??
+                # Only 'frame_raw' is guaranteed to contain all the bytes.
                 protocolbytes = DirectParsedMessage._getElementByName(layersvalue,
                                                                            self.protocolname + RAW_KEY)  # tshark 2.2.6
                 if protocolbytes:   # tshark 2.6.3
