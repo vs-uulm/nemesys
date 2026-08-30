@@ -301,7 +301,8 @@ class TsharkParser:
                                                   currentLayerName, currentLayerRaw, currentLayerInterpreted,
                                                   currentLayerTree, currentLayerSupplement)
 
-        return fields if len(fields) > 0 else None
+        return sorted(fields, key=lambda f: f.offset) if len(fields) > 0 else None
+
 
     @staticmethod
     def _isTopLevelProtocolStructure(layer):
@@ -533,7 +534,8 @@ class Frame:
             to_yield.append(Frame._flattenFields(layer.subfields[0]))
             last_yield = layer.subfields[0]
             for subField in layer.subfields[1:]:
-                if subField.offset > last_yield.offset:
+                # a real subsequent field: offset strictly greater than last field's coverage
+                if subField.offset > last_yield.offset and subField.offset >= last_yield.offset + last_yield.length:
                     to_yield.append(Frame._flattenFields(subField))
                     last_yield = subField
                 elif subField.offset == last_yield.offset and subField.length > last_yield.length:
