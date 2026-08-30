@@ -1,5 +1,7 @@
 import unittest
 from unittest.mock import MagicMock, PropertyMock
+
+from nemere.validation import DissectionInvalidError
 from nemere.validation.parsedMessage import ParsedMessage
 
 
@@ -32,8 +34,8 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
         """Set up test fixtures with mock protocols."""
         protocols_empty                         = []
         protocols_with_radiotap                 = ['radiotap', 'ethertype', 'vlan', 'icmp']
-        protocols_with_radiotap_and_ethertype   = ['radiotap', 'ethertype', 'vlan']
-        protocols_radiotap_ethertype_vlan       = ['radiotap', 'ethertype', 'vlan', 'ethertype']
+        protocols_with_radiotap_and_ethertype   = ['radiotap', 'ethertype', 'ip']
+        protocols_radiotap_ethertype_vlan       = ['radiotap', 'ethertype', 'vlan', 'ethertype', 'ip']
         protocols_without_vlan                  = ['radiotap', 'ethertype', 'icmp']
         protocols_radiotap_ethertype_vlan_icmp  = ['radiotap', 'eth', 'vlan', 'ethertype', 'icmp']
         protocols_with_ethertype_only           = ['ethertype', 'ip', 'icmp']
@@ -54,28 +56,28 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
             return msg
 
         self.msg_normal_negative = create_message(protocols_empty, -1)
-        self.msg_empty = create_message(protocols_empty, 0)
+        self.msg_empty = create_message(protocols_empty, 1)
         self.msg_radiotap_n1 = create_message(protocols_with_radiotap, -1)
-        self.msg_radiotap_0 = create_message(protocols_with_radiotap, 0)
-        self.msg_radiotap_1 = create_message(protocols_with_radiotap, 1)
-        self.msg_radiotap_2 = create_message(protocols_with_radiotap, 2)
-        self.msg_ethertype_only = create_message(protocols_with_ethertype_only, 0)
-        self.msg_radiotap_and_ethertype = create_message(protocols_with_radiotap_and_ethertype, 0)
-        self.msg_radiotap_and_ethertype_2 = create_message(protocols_with_radiotap_and_ethertype, 2)
+        self.msg_radiotap_0 = create_message(protocols_with_radiotap, 1)
+        self.msg_radiotap_1 = create_message(protocols_with_radiotap, 2)
+        self.msg_radiotap_2 = create_message(protocols_with_radiotap, 3)
+        self.msg_ethertype_only = create_message(protocols_with_ethertype_only, 1)
+        self.msg_radiotap_and_ethertype = create_message(protocols_with_radiotap_and_ethertype, 1)
+        self.msg_radiotap_and_ethertype_2 = create_message(protocols_with_radiotap_and_ethertype, 3)
         self.msg_ethertype_and_vlan = create_message(protocols_ethertype_and_vlan, 3)
-        self.msg_ethertype_vlan_and_ethertype = create_message(protocols_ethertype_vlan_and_ethertype, 1)
-        self.msg_no_vlan_0 = create_message(protocols_without_vlan, 0)
-        self.msg_vlan_layer_skip_0 = create_message(protocols_with_vlan_only, 0)
-        self.msg_vlan_layer_skip_1 = create_message(protocols_with_vlan_only, 1)
-        self.msg_radiotap_ethertype_vlan = create_message(protocols_radiotap_ethertype_vlan, 2)
-        self.msg_ethertype_vlan_and_icmp_1 = create_message(protocols_ethertype_vlan_and_icmp, 1)
-        self.msg_ethertype_vlan_and_icmp_4 = create_message(protocols_ethertype_vlan_and_icmp, 4)
-        self.msg_vlan_without_ethertype_icmp_0 = create_message(protocols_vlan_without_ethertype_icmp, 0)
+        self.msg_ethertype_vlan_and_ethertype = create_message(protocols_ethertype_vlan_and_ethertype, 2)
+        self.msg_no_vlan_0 = create_message(protocols_without_vlan, 1)
+        self.msg_vlan_layer_skip_0 = create_message(protocols_with_vlan_only, 1)
+        self.msg_vlan_layer_skip_1 = create_message(protocols_with_vlan_only, 2)
+        self.msg_radiotap_ethertype_vlan = create_message(protocols_radiotap_ethertype_vlan, 3)
+        self.msg_ethertype_vlan_and_icmp_1 = create_message(protocols_ethertype_vlan_and_icmp, 2)
+        self.msg_ethertype_vlan_and_icmp_4 = create_message(protocols_ethertype_vlan_and_icmp, 3)
+        self.msg_vlan_without_ethertype_icmp_0 = create_message(protocols_vlan_without_ethertype_icmp, 1)
         self.msg_vlan_without_ethertype_icmp_2 = create_message(protocols_vlan_without_ethertype_icmp, 2)
-        self.msg_vlan_without_ethertype_ip_0 = create_message(protocols_vlan_without_ethertype_ip, 0)
+        self.msg_vlan_without_ethertype_ip_0 = create_message(protocols_vlan_without_ethertype_ip, 1)
         self.msg_vlan_without_ethertype_ip_2 = create_message(protocols_vlan_without_ethertype_ip, 2)
-        self.msg_radiotap_ethertype_vlan_icmp_0 = create_message(protocols_radiotap_ethertype_vlan_icmp, 0)
-        self.msg_radiotap_ethertype_vlan_icmp_3 = create_message(protocols_radiotap_ethertype_vlan_icmp, 3)
+        self.msg_radiotap_ethertype_vlan_icmp_0 = create_message(protocols_radiotap_ethertype_vlan_icmp, 1)
+        self.msg_radiotap_ethertype_vlan_icmp_2 = create_message(protocols_radiotap_ethertype_vlan_icmp, 2)
 
 
     def test_absolute_layer_negative_no_protocols(self):
@@ -108,37 +110,18 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
         self.assertEqual(expected, result)
 
     def test_absolute_layer_positive_offset(self):
-        """Test layernumber > 0 calculates baselayer + offset - 1."""
-        # baselayer = index('radiotap') + 1 = 0 + 1 = 1
-        # cleanlayer = baselayer + layernumber - 1 = 1 + 2 - 1 = 2
-        expected = 2
+        """Test no layer 2 present."""
 
         msg = self.msg_radiotap_2
-        result = msg._absoluteLayerNumber
-        self.assertEqual(expected, result)
+        with self.assertRaises(DissectionInvalidError):
+            _ = msg._absoluteLayerNumber
 
     def test_absolute_vlan_skip(self):
         """Test vlan layer skip when requesting layer above vlan."""
-        # protocols: ethertype(0), vlan(1)
-        # Request layernumber=0 with no radiotap
-        # baselayer = 0
-        # cleanlayer = 0
-        # vlan index (1) >= cleanlayer, so no skip initially
-
-        # But if we request layernumber=2:
-        # baselayer = 0
-        # cleanlayer = 0 + 2 - 1 = 1
-        # vlan index (1) == cleanlayer, check condition: vlan index < cleanlayer is False
-        # So no skip
 
         msg = self.msg_radiotap_and_ethertype_2
 
-        # baselayer = 1 (index of radiotap + 1)
-        # cleanlayer = 1 + 2 - 1 = 2
-        # vlan index = 2, cleanlayer = 2
-        # Condition: vlan index < cleanlayer → 2 < 2 = False, so no skip
-
-        expected = 2
+        expected = 3
         result = msg._absoluteLayerNumber
         self.assertEqual(expected, result)
 
@@ -164,23 +147,15 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
         """Test ethertype skip after vlan."""
         msg = self.msg_ethertype_vlan_and_ethertype
 
-        # baselayer = 0
-        # cleanlayer = 0 + 1 - 1 = 0
-        # vlan index (1) >= cleanlayer (0), no skip
-        expected = 0
-        result = msg._absoluteLayerNumber
-        self.assertEqual(expected, result)
+        with self.assertRaises(DissectionInvalidError):
+            _ = msg._absoluteLayerNumber
+
 
     def test_absolute_vlan_with_radiotap_and_ethertype_after_vlan(self):
         """Test radiotap + ethertype + vlan + another ethertype."""
         msg = self.msg_radiotap_ethertype_vlan
 
-        # baselayer = 0 + 1 = 1 (index of radiotap + 1)
-        # cleanlayer = 1 + 2 - 1 = 2
-        # vlan index = 2, cleanlayer = 2
-        # Condition: vlan index (2) < cleanlayer (2) → False, no skip
-
-        expected = 2
+        expected = 5
         result = msg._absoluteLayerNumber
         self.assertEqual(expected, result)
 
@@ -203,7 +178,7 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
         # baselayer = 0 (no radiotap)
         # cleanlayer = 0 + 1 - 1 = 0
         # vlan index = 2, cleanlayer = 0 → 2 < 0 = False, no skip
-        expected = 0
+        expected = 4
         result = msg._absoluteLayerNumber
         self.assertEqual(expected, result)
 
@@ -212,13 +187,8 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
         # Stack: eth(0), ethertype(1), vlan(2), ethertype(3), icmp(4)
         msg = self.msg_ethertype_vlan_and_icmp_4  # Request application layer
 
-        # baselayer = 0 (no radiotap)
-        # cleanlayer = 0 + 4 - 1 = 3
-        # vlan index = 2, cleanlayer = 3 → 2 < 3 = True, skip: cleanlayer += 1 → 4
-        # Check next after vlan: ethertype(3), is it ethertype? Yes! Skip again: cleanlayer += 1 → 5
-        expected = 5
-        result = msg._absoluteLayerNumber
-        self.assertEqual(expected, result)
+        with self.assertRaises(DissectionInvalidError):
+            _ = msg._absoluteLayerNumber
 
     def test_absolute_layer_only_eth_followed_by_vlan(self):
         """Test eth+vlan without intermediate ethertype."""
@@ -236,10 +206,8 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
         """Test protocol stack without any ethertype."""
         msg = self.msg_vlan_without_ethertype_ip_2
 
-        # baselayer = 0 (no radiotap)
-        # cleanlayer = 0 + 2 - 1 = 1
-        # vlan index = 1, cleanlayer = 1 → 1 < 1 = False
-        expected = 1
+        # skip vlan layer
+        expected = 2
         result = msg._absoluteLayerNumber
         self.assertEqual(expected, result)
 
@@ -258,13 +226,11 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
     def test_absolute_layer_radiotap_eth_vlan_high_layer(self):
         """Test radiotap+eth+vlan with high layer number."""
         # Stack: radiotap(0), eth(1), vlan(2), ethertype(3), icmp(4)
-        msg = self.msg_radiotap_ethertype_vlan_icmp_3
+        msg = self.msg_radiotap_ethertype_vlan_icmp_2
 
-        # baselayer = index('radiotap') + 1 = 0 + 1 = 1
-        # cleanlayer = 1 + 3 - 1 = 3
-        # vlan index = 2, cleanlayer = 3 → 2 < 3 = True, skip: cleanlayer += 1 → 4
-        # Check next after vlan: ethertype(3), is it ethertype? Yes! Skip again: cleanlayer += 1 → 5
-        expected = 5
+        # vlan index = 2
+        # Check next after vlan: ethertype. Skip again
+        expected = 4
         result = msg._absoluteLayerNumber
         self.assertEqual(expected, result)
 
@@ -273,10 +239,7 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
         # Stack: eth(0), vlan(1), icmp(2) - no ethertype after vlan
         msg = self.msg_vlan_without_ethertype_icmp_2
 
-        # baselayer = 0 (no radiotap)
-        # cleanlayer = 0 + 2 - 1 = 1
-        # vlan index = 1, cleanlayer = 1 → 1 < 1 = False
-        expected = 1
+        expected = 2
         result = msg._absoluteLayerNumber
         self.assertEqual(expected, result)
 

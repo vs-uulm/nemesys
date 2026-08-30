@@ -35,6 +35,7 @@ Usage:
 
 from typing import Union, List, Tuple
 
+from nemere.validation import DissectionInvalidError
 from nemere.validation.parsedMessage import ParsedMessage
 from nemere.validation.tsharkParser import Frame, Field
 from nemere.core.message import RawMessage
@@ -64,10 +65,16 @@ class DissectedMessage(ParsedMessage):
         self.protocolbytes = self._extractProtocolbytes()
 
     def _extractProtocolLayer(self) -> Field:
-        layer = self.frame.layers[self._absoluteLayerNumber]
-        if not isinstance(layer, Field):
-            raise ValueError(f"Layer {layer} has no offset and raw value.")
-        return layer
+        try:
+            layer = self.frame.layers[self._absoluteLayerNumber]
+            if not isinstance(layer, Field):
+                raise ValueError(f"Layer {layer} has no offset and raw value.")
+            return layer
+        except DissectionInvalidError:
+            # add some details to the exception
+            raise DissectionInvalidError(
+                f"Requested layer number {self.layernumber} is not present in frame {self.frame.number} of the protocol stack of the given trace.")
+
 
     def _extractProtocolName(self) -> str:
         """
@@ -75,11 +82,16 @@ class DissectedMessage(ParsedMessage):
         see nemere.validation.messageParser.DirectParsedMessage._extractProtocolName
         for a possible explanation and fix.
         """
-        absLayNum = self._absoluteLayerNumber
-        if len(self.protocols) > absLayNum:
-            return self.frame.protocols[absLayNum]
-        else:
-            raise IndexError(f"{absLayNum} missing in {self.protocols}")
+        try:
+            absLayNum = self._absoluteLayerNumber
+            if len(self.protocols) > absLayNum:
+                return self.frame.protocols[absLayNum]
+            else:
+                raise IndexError(f"{absLayNum} missing in {self.protocols}")
+        except DissectionInvalidError:
+            # add some details to the exception
+            raise DissectionInvalidError(
+                f"Requested layer number {self.layernumber} is not present in frame {self.frame.number} of the protocol stack of the given trace.")
 
     def _extractProtocolbytes(self) -> str:
         protocolHexOffset = self.protocollayer.offset * 2

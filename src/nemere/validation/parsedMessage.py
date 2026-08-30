@@ -42,6 +42,7 @@ from abc import ABC, abstractmethod
 from types import MethodType
 from typing import Union, List, Tuple, TYPE_CHECKING, Optional
 
+from nemere.validation import DissectionInvalidError
 from nemere.validation.tsharkConnector import TsharkConnector, TsharkOneshot
 from nemere.validation.parsingConstants import ParsingConstants
 from nemere.core.message import RawMessage
@@ -144,21 +145,46 @@ class ParsedMessage(ABC):
 
     @property
     def _absoluteLayerNumber(self) -> int:
+        """
+        Since all attempts of a dynamic derivation of the desired layer failed, we enumerate known layers
+        2, 3, and 4 protocols by name. The desired layer is the upmost one to dissect.
+
+        :raise: if there is no known layer matching the desired number in the protocol stack
+        :return: This function returns the layer number in the tshark protocol stack as an integer.
+        """
+        LAYERn_PROTOCOLS = {
+            2: {'eth', 'wlan'},
+            3: {'ip', 'ipv6'},
+            4: {'udp', 'tcp', 'icmp'},
+        }
+        SKIP_LAYERS = {'vlan', 'ethertype'}
+
         if self.layernumber < 0:
             # if layernumber negative, return topmost layer
             return len(self.protocols) - 1
-        baselayer = 0 if 'radiotap' not in self.protocols else self.protocols.index('radiotap') + 1
-        cleanlayer = baselayer
-        if self.layernumber > 0:
-            cleanlayer = baselayer + self.layernumber - 1
-        if 'vlan' in self.protocols and self.protocols.index('vlan') < cleanlayer:
-            # vlan is a separate protocol layer in tshark, but we interpret eth+vlan as one layer,
-            #   so if a layer above vlan is requested, skip one absolute number ahead
-            cleanlayer += 1
-            if self.protocols[self.protocols.index('vlan') + 1] == 'ethertype':
-                # if we did not already ignore another ethertype above vlan, skip it here
-                cleanlayer += 1
-        return cleanlayer
+
+        if self.layernumber == 0:
+            raise ValueError(
+                f"Requested layer number {self.layernumber} not allowed. See nemere/core/pcap_importer.py constants:"
+                f" RAW_LAYER, LINK_LAYER, NETWORK_LAYER, TRANSPORT_LAYER.")
+
+        # Raw frame data
+        if self.layernumber == 1:
+            return 0 if 'radiotap' not in self.protocols else self.protocols.index('radiotap') + 1
+
+        # payload of the respective layer
+        if self.layernumber in LAYERn_PROTOCOLS.keys():
+            first_index = next((i for i, val in enumerate(self.protocols)
+                                if val in LAYERn_PROTOCOLS[self.layernumber]), None)
+            if first_index is not None:
+                payload_index = first_index + 1
+                if payload_index < len(self.protocols):
+                    while self.protocols[payload_index] in SKIP_LAYERS:
+                        payload_index += 1
+                return payload_index
+
+        raise DissectionInvalidError(f"Requested layer number {self.layernumber} is not present in at least one message the protocol stack of the given trace.")
+
 
     ###  #############################################
     ###  Management stuff
