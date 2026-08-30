@@ -112,8 +112,8 @@ class TestDissectionIntegration:
         abs_base_offset = 42
         payload_hex = l4_msg.data.hex()
 
-        # Step 2: Construct the exact Dissection tree utilizing nemere.validation.dissection.Field[cite: 4]
-        # Field requires: name, interpretation, subfields, supplement, raw, offset, length, value3, value4[cite: 4]
+        # Step 2: Construct the exact Dissection tree utilizing nemere.validation.dissection.Field
+        # Field requires: name, interpretation, subfields, supplement, raw, offset, length, value3, value4
 
         # Subfield 1: Magic (2 bytes)
         f1 = TsharkField(
@@ -131,13 +131,13 @@ class TestDissectionIntegration:
             raw=payload_hex[8:], offset=abs_base_offset + 4, length=19, value3=0, value4=0
         )
 
-        # The parent Protocol Layer Field encapsulating the subfields[cite: 4]
+        # The parent Protocol Layer Field encapsulating the subfields
         custom_udp_layer = TsharkField(
             name="custom_udp", interpretation=None, subfields=[f1, f2, f3], supplement=None,
             raw=payload_hex, offset=abs_base_offset, length=23, value3=0, value4=0
         )
 
-        # Establish parent relationships manually as TsharkParser._assignParents would do[cite: 10]
+        # Establish parent relationships manually as TsharkParser._assignParents would do
         f1.parent = custom_udp_layer
         f2.parent = custom_udp_layer
         f3.parent = custom_udp_layer
@@ -147,8 +147,8 @@ class TestDissectionIntegration:
         dummy_ip = TsharkField("ip", None, None, None, "", 14, 20, 0, 0)
         dummy_udp = TsharkField("udp", None, None, None, "", 34, 8, 0, 0)
 
-        # Step 3: Construct the tsharkParser Frame[cite: 10]
-        # Frame requires: raw, protocolStack, metadata, layers, json[cite: 10]
+        # Step 3: Construct the tsharkParser Frame
+        # Frame requires: raw, protocolStack, metadata, layers, json
         dummy_frame = Frame(
             raw="00" * abs_base_offset + payload_hex,  # Fake full L2 frame hex string
             protocolStack=["eth", "ip", "udp", "custom_udp"],
@@ -161,13 +161,13 @@ class TestDissectionIntegration:
             json=[]
         )
 
-        # Connect layers to the frame[cite: 10]
+        # Connect layers to the frame
         dummy_eth.parent = dummy_frame
         dummy_ip.parent = dummy_frame
         dummy_udp.parent = dummy_frame
         custom_udp_layer.parent = dummy_frame
 
-        # Step 4: Instantiate DissectedMessage[cite: 3]
+        # Step 4: Instantiate DissectedMessage
         # Passing layernumber=3 means self.frame.layers[3] will extract custom_udp_layer[cite: 3, 7]
         dissected_msg = DissectedMessage(
             frame=dummy_frame,
@@ -178,13 +178,13 @@ class TestDissectionIntegration:
 
         # Verify that DissectedMessage successfully utilized Frame.flattenLayers()[cite: 3, 10]
         extracted_names = dissected_msg.getFieldNames()
-        assert extracted_names == ['eth', 'ip', 'udp', "custom_udp.magic", "custom_udp.len", "custom_udp.payload"]
+        assert extracted_names == ["custom_udp.magic", "custom_udp.len", "custom_udp.payload"]
 
         # Step 5: Map Ground Truth Fields to nemere.core.message.Field format
-        # Wireshark utilizes absolute L2 frame offsets[cite: 4], so we must subtract
-        # the protocol layer offset to map them to the L4 relative Message boundaries[cite: 3].
+        # Wireshark utilizes absolute L2 frame offsets, so we must subtract
+        # the protocol layer offset to map them to the L4 relative Message boundaries.
         gt_nemere_fields = []
-        for f in dissected_msg.flattendLayers[3:]:
+        for f in dissected_msg.flattendLayers:
             rel_start = f.offset - dissected_msg.protocollayer.offset
             rel_end = rel_start + f.length
             gt_nemere_fields.append(NemereField(start=rel_start, end=rel_end, name=f.name))
