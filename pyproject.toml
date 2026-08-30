@@ -25,6 +25,7 @@ dependencies = [
     "notebook>=7.6.2",
     "ipykernel>=7.3.0",
     "tqdm>=4.70.0",
+    "pandas>=2.3.3",
 ]
 
 [project.scripts]
