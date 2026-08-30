@@ -387,8 +387,9 @@ The byte values of the dissected frame {frame.number} do not match the raw messa
 """
                     errormessage += "\n---\n".join(coloreDiff(dissectedBytes, dissection.protocolbytes))
                     print(errormessage)
-                    IPython.embed()
-                    raise DissectionInvalidError(errormessage)
+                    if self.interactive:
+                        IPython.embed()
+                    raise DissectionInvalidError(errormessage, offending_frame=frame.number)
 
                 dissectedMessages.append(dissection)
 

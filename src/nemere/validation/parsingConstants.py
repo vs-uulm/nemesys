@@ -999,7 +999,8 @@ class ParsingConstants325(ParsingConstants263):
 
         if not field.raw == "".join(newfield.raw for newfield in newfields):
             DissectionInvalidError(
-                f"The byte values of the corrected field {field.name} do not match the dissected field.")
+                f"The byte values of the corrected field {field.name} do not match the dissected field."
+            )
 
         return newfields
 

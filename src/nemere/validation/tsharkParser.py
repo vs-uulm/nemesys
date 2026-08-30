@@ -75,7 +75,9 @@ class TsharkParser:
                 print("\n".join(coloreDiff(msg.data.hex(), frame.raw)))
                 print(f"Message Pool epoch: {msg.date},\n        JSON epoch: {frame.metadata['frame.time_epoch']}")
                 raise DissectionInvalidError(
-                    f"The byte values of the dissected frame {frame.number} do not match the raw message.")
+                    f"The byte values of the dissected frame {frame.number} do not match the raw message.",
+                    offending_frame=frame.number,
+                )
 
     @staticmethod
     def parseFrame(packetjson: List) -> 'Frame':

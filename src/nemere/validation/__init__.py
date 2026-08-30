@@ -1,8 +1,14 @@
+from typing import Optional
+
+
 class DissectionInvalidError(Exception):
     """
     Base Exception for all errors in dissections from tshark
     """
-    pass
+    def __init__(self, message, offending_frame:Optional[int]=None):
+        super().__init__(message)
+        self.offending_frame = offending_frame
+
 
 # tshark JSON keys
 SOURCE_KEY = '_source'
