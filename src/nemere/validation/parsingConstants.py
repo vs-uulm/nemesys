@@ -1022,19 +1022,13 @@ class ParsingConstants422(ParsingConstants325):
     COMPATIBLE_TO = Version('4.2.2')
     MESSAGE_TYPE_IDS = MessageTypeIdentifiers325
 
-    IGNORE_FIELDS = []
-    EXCLUDE_SUB_FIELDS = ['Timestamps',]
+    IGNORE_FIELDS = [  ]
+    EXCLUDE_SUB_FIELDS = ['Timestamps']
     INCLUDE_SUBFIELDS = []
     RECORD_STRUCTURE = []
 
     PSEUDOFIELDS = [
         'eth.fcs.status',
-
-        'tcp.stream', 'tcp.completeness', 'tcp.len', 'tcp.nxtseq', 'tcp.checksum.status', 'Timestamps',
-        'tcp.time_relative', 'tcp.time_delta', 'tcp.seq', 'tcp.ack', 'tcp.completeness.syn', 'tcp.completeness.ack',
-        'tcp.completeness.syn-ack', 'tcp.completeness.rst', 'tcp.completeness.fin', 'tcp.completeness.data',
-        'tcp.completeness.str', 'tcp.segment.count', 'tcp.reassembled.length',
-
         'dhcp.secs_le',
     ]
     IGNORE_WHEN_FLATTENING = [ 'data' ]
@@ -1043,12 +1037,6 @@ class ParsingConstants422(ParsingConstants325):
         '_ws.expert.message', '_ws.expert.severity', '_ws.expert.group',
 
         'eth.fcs.status',
-
-        'tcp.stream', 'tcp.completeness', 'tcp.len', 'tcp.nxtseq', 'tcp.checksum.status', 'tcp.time_relative',
-        'tcp.time_delta', 'tcp.seq', 'tcp.ack', 'tcp.completeness.syn', 'tcp.completeness.ack',
-        'tcp.completeness.syn-ack', 'tcp.completeness.rst', 'tcp.completeness.fin', 'tcp.completeness.data',
-        'tcp.completeness.str', 'tcp.segment.count', 'tcp.reassembled.length', 'tcp.segment.count',
-        'tcp.reassembled.length',
 
         'dhcp.secs_le',
     ]
