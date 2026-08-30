@@ -153,9 +153,11 @@ class ParsedMessage(ABC):
             cleanlayer = baselayer + self.layernumber - 1
         if 'vlan' in self.protocols and self.protocols.index('vlan') < cleanlayer:
             # vlan is a separate protocol layer in tshark, but we interpret eth+vlan as one layer,
-            #   so if a layer above vlan is requested, skip two absolute number ahead
-            #   because where a vlan there is an ethertype
-            cleanlayer + 2
+            #   so if a layer above vlan is requested, skip one absolute number ahead
+            cleanlayer += 1
+            if self.protocols[self.protocols.index('vlan') + 1] == 'ethertype':
+                # if we did not already ignore another ethertype above vlan, skip it here
+                cleanlayer += 1
         return cleanlayer
 
     ###  #############################################
@@ -169,7 +171,7 @@ class ParsedMessage(ABC):
 
     def __getstate__(self):
         """
-        Include required class arribute in pickling.
+        Include required class attribute in pickling.
 
         :return: The dict of this object for use in pickle.dump()
         """
@@ -179,7 +181,7 @@ class ParsedMessage(ABC):
 
     def __setstate__(self, state):
         """
-        Include required class arribute in pickling.
+        Include required class attribute in pickling.
 
         :param state: The dict of this object got from pickle.load()
         """

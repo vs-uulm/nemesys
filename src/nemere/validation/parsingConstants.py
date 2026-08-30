@@ -43,7 +43,14 @@ class MessageTypeIdentifiers(object):
         for p in compatibleProtocols:
             self.importProtocol(p.MESSAGE_TYPE_IDS)
 
-    FOR_PROTCOL: Dict[str, Union[List[str], Dict[str, Union[str, Callable]]]] = dict()
+    FOR_PROTCOL: Dict[str,  # the protocol name
+        List[  # the list of
+            Union[
+                str,  # field names
+                Dict[str, Union[str, Callable]]  # ...or... complex conditions (see below)
+            ]
+        ]
+    ] = dict()
     """        
     A message type discriminator may be a list of field name strings (from the tshark dissector) or a dict:
     
@@ -1030,7 +1037,7 @@ class ParsingConstants422(ParsingConstants325):
         'dhcp.secs_le',
     ]
     IGNORE_WHEN_FLATTENING = [ 'data' ]
-    IGNORE_IN_PROTOCOL_STACK = ['ethertype', 'data', 'vlan']
+    IGNORE_IN_PROTOCOL_STACK = ['ethertype', 'data']
     INCOMPLETEFIELDS = [
         '_ws.expert.message', '_ws.expert.severity', '_ws.expert.group',
 

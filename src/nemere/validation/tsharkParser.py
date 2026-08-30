@@ -639,7 +639,7 @@ class FrameInspector:
         self.frame = frame
 
         if not self.validateStack():
-            print(f"{FAIL}Stack invalid{ENDC} for frame {self.frame.number}")
+            print(f"{FAIL}Stack invalid{ENDC} for frame {self.frame.number} (parsed from tshark metadata vs. existing layers in tshark dissection):")
             print(f"{self.frame.protocols} vs. {[layer.name for layer in self.frame.layers]}")
         if not self._validateLayersCoverage():
             print(f"{FAIL}Invalid layer offsets and length{ENDC} for frame {self.frame.number}")

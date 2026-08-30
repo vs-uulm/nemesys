@@ -6,7 +6,11 @@ from ..parsingConstants import MessageTypeIdentifiers, ParsingConstants
 
 class MTID_UDP(MessageTypeIdentifiers):
     FOR_PROTCOL = {
-        'udp': []
+        'udp': [ {
+            'field': 'udp.srcport',
+            'filter': lambda x: True,
+            'select': lambda x: "00"
+        } ]  # return a constant 'select' value to denote a protocol with only one single message type
     }
     NAMED_TYPES = {}
 
@@ -40,8 +44,12 @@ class UDP(ParsingConstants):
     posthooks = dict()
 
 
-class UDP422(UDP):
+class UDP362(UDP):
+    COMPATIBLE_TO = Version('3.6.2')
+
+
+class UDP422(UDP362):
     COMPATIBLE_TO = Version('4.2.2')
 
-    PSEUDOFIELDS = [  ]
-    INCOMPLETEFIELDS = [  ]
+    # PSEUDOFIELDS = [  ]
+    # INCOMPLETEFIELDS = [  ]

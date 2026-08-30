@@ -417,7 +417,9 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                 layersvalue, FRAME_KEY), PROTOCOLS_KEY)
             if len(protocolsvalue) == 1 and isinstance(protocolsvalue[0], str):
                 self.protocols = protocolsvalue[0].split(':')
-                self.protocols = list(filter(lambda protocol: protocol not in CONSTANTS_CLASS.IGNORE_IN_PROTOCOL_STACK, self.protocols))
+                # we need to handle this differently than the new implementation
+                ignore_in_stack = CONSTANTS_CLASS.IGNORE_IN_PROTOCOL_STACK + ['vlan']
+                self.protocols = list(filter(lambda protocol: protocol not in ignore_in_stack, self.protocols))
                 absLayNum = self._absoluteLayerNumber
                 self._extractProtocolName(absLayNum, layersvalue)
 
