@@ -704,12 +704,6 @@ class ParsingConstants226(ParsingConstants):
     TYPELOOKUP['bootp.option.dhcp_auto_configuration'] = 'enum'  # has value: 01
     TYPELOOKUP['bootp.option.message'] = 'chars'
 
-    # eth
-    TYPELOOKUP['eth.addr'] = 'macaddr'
-    TYPELOOKUP['eth.dst'] = 'macaddr'
-    TYPELOOKUP['eth.src'] = 'macaddr'
-    TYPELOOKUP['eth.type'] = 'int' # unsigned integer, 2 bytes
-
     # irc
     TYPELOOKUP['irc.request.prefix'] = 'chars'
     TYPELOOKUP['irc.request.command'] = 'chars'
@@ -888,7 +882,7 @@ class ParsingConstants325(ParsingConstants263):
 
     # a convenience list for debugging: names of fields that need not give a warning if ignored.
     EXCLUDE_SUB_FIELDS = [
-        'dhcp.flags_tree', 'dhcp.fqdn.flags_tree', 'dhcp.secs_tree', 'eth.dst_tree', 'eth.src_tree',
+        'dhcp.flags_tree', 'dhcp.fqdn.flags_tree', 'dhcp.secs_tree',
     ]
 
     INCLUDE_SUBFIELDS = [
@@ -1028,15 +1022,13 @@ class ParsingConstants422(ParsingConstants325):
     RECORD_STRUCTURE = []
 
     PSEUDOFIELDS = [
-        'eth.fcs.status',
+
         'dhcp.secs_le',
     ]
     IGNORE_WHEN_FLATTENING = [ 'data' ]
-    IGNORE_IN_PROTOCOL_STACK = ['ethertype', 'data']
+    IGNORE_IN_PROTOCOL_STACK = ['data']
     INCOMPLETEFIELDS = [
         '_ws.expert.message', '_ws.expert.severity', '_ws.expert.group',
-
-        'eth.fcs.status',
 
         'dhcp.secs_le',
     ]

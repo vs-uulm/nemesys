@@ -26,7 +26,7 @@ class TCP(ParsingConstants):
     RECORD_STRUCTURE = [  ]
 
     PSEUDOFIELDS = [  ]
-    IGNORE_WHEN_FLATTENING = []  #, 'tcp.flags.str'
+    IGNORE_WHEN_FLATTENING = []
     IGNORE_IN_PROTOCOL_STACK = []
     INCOMPLETEFIELDS = [  ]
     KNOWNNONCOVERED = []
