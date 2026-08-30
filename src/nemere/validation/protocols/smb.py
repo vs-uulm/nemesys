@@ -496,6 +496,8 @@ class SMB(ParsingConstants):
     TYPELOOKUP['smb2.write.flags'] = '???'  # has value: 00000000
     TYPELOOKUP['smb2.write.remaining'] = '???'  # has value: 00000000
     TYPELOOKUP['smb2.write_length'] = '???'  # has value: 74000000
+    TYPELOOKUP['smb2.fsctl.range_offset'] = '???'  # has value: b000000000000000
+    TYPELOOKUP['smb2.fsctl.range_length'] = '???'  # has value: 001a000000000000
 
 
     # noinspection PyUnusedLocal
@@ -658,7 +660,7 @@ class SMB422(SMB):
         'smb2.create.chain_data', 'Pointer to Info (srvsvc_NetShareInfo)', 'smb2.notify.watch', 'smb2.find.infolevel',
         'smb2.fsctl.wait.name', 'gssapi.unknown_header',
         'smb.nt_transaction_setup.unknown', 'Unknown NT Transaction Setup (matching request not seen)',
-        'Unknown NT Transaction Parameters (matching request not seen)',
+        'Unknown NT Transaction Parameters (matching request not seen)', "NT IOCTL Data",
     ]
     INCOMPLETEFIELDS = [
         'smb.security_blob', 'smb.fid.opened_in', 'smb.fid.closed_in', 'smb.fid.mapped_in', 'smb.response_to',
@@ -674,7 +676,7 @@ class SMB422(SMB):
         'FIND_NEXT2 Data', 'NT CREATE Data', 'lanman.enumeration_domain', 'smb.cancel_to', 'smb.ea.data', 'smb.file_data',
         'smb.lock.length', 'smb.lock.offset', 'smb.pid', 'gssapi.unknown_header',
         'smb.nt_transaction_setup.unknown', 'Unknown NT Transaction Setup (matching request not seen)',
-        'Unknown NT Transaction Parameters (matching request not seen)',
+        'Unknown NT Transaction Parameters (matching request not seen)', "NT IOCTL Data",
 
         'smb2.time', 'smb2.share_type', 'smb2.tcon_frame', 'smb2.auth_frame', 'smb2.share_type', 'smb2.tcon_frame',
         'smb2.auth_frame', 'smb2.response_to', 'Pointer to Ctr (srvsvc_NetShareCtr)', 'smb2.notify.watch',

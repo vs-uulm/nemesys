@@ -40,34 +40,32 @@ See Also:
 
 from abc import ABC, abstractmethod
 from types import MethodType
-from typing import Union, List, Tuple, TYPE_CHECKING
+from typing import Union, List, Tuple, TYPE_CHECKING, Optional
 
 from nemere.validation.tsharkConnector import TsharkConnector, TsharkOneshot
 from nemere.validation.parsingConstants import ParsingConstants
 from nemere.core.message import RawMessage
 
 
-class _restricted_classmethod:
+class _restricted_classmethod(classmethod):
     """
     Custom `classmethod` that raises a TypeError when the decorated method
     is called on an instance instead of the class type.
     """
 
     def __init__(self, method):
+        super().__init__(method)
         self.method = method
 
-    def __get__(self, instance, cls):
+    def __get__(self, instance, owner=None):
         if instance is not None:
             raise TypeError(
-                f"The classmethod `{cls.__name__}.{self.method.__name__}` cannot be called on an instance. "
+                f"The classmethod `{owner.__name__}.{self.method.__name__}` cannot be called on an instance. "
                 f"Please call it on the class type and make sure the return value is used."
             )
-        return MethodType(self.method, cls)
+        return MethodType(self.method, owner)
 
-# currently all static type checkers (pyright, mypy, ...) hard codes `@classmethod` and `@staticmethod`,
-# so even with the above decorator, the first argument to the method would be inferred as `Self@T`
-# and not `type[T]`, so this is only to make the static type checker happy.
-restricted_classmethod = classmethod if TYPE_CHECKING else _restricted_classmethod
+restricted_classmethod = _restricted_classmethod
 
 
 class ParsedMessage(ABC):
@@ -76,10 +74,10 @@ class ParsedMessage(ABC):
     pyshark is not sufficient here, since it does not allow access to the original raw data.
     """
 
-    _tshark = None  # type: Union[TsharkConnector, TsharkOneshot]
+    _tshark: Optional[Union[TsharkConnector, TsharkOneshot]] = None
     """Cache the last used tsharkConnector for reuse."""
 
-    _constants = None
+    _constants: Optional[ParsingConstants] = None
 
     def __init__(self, message: Union[RawMessage, None], layernumber: int=2):
         if message is not None and not isinstance(message, RawMessage):
@@ -139,6 +137,11 @@ class ParsedMessage(ABC):
         """
         raise NotImplementedError
 
+    @staticmethod
+    def printKnownTypes():
+        CONSTANTS_CLASS = ParsedMessage.getCompatibleConstants()
+        print("Known types: " + repr(set(CONSTANTS_CLASS.TYPELOOKUP.values())))
+
     @property
     def _absoluteLayerNumber(self) -> int:
         if self.layernumber < 0:
@@ -186,7 +189,7 @@ class ParsedMessage(ABC):
         del state["_ParsedMessage_CLASS__tshark"]
         self.__dict__.update(state)
 
-    # noinspection PyMethodParameters
+    # noinspection method-parameters
     @restricted_classmethod
     def getCompatibleConstants(cls) -> ParsingConstants:
         """
@@ -199,5 +202,6 @@ class ParsedMessage(ABC):
             tsharkVersion = TsharkConnector.checkTsharkCompatibility()[0] if not cls._tshark else cls._tshark.version
             cls._constants = ParsingConstants.getCompatibleConstants(tsharkVersion)
         # logging.getLogger(__name__).debug(cls.__constants.__class__.__name__)
+        # noinspection bad-return
         return cls._constants
 

@@ -7,14 +7,16 @@ interpreted correctly to create a baseline to compare inferences to.
 from argparse import ArgumentParser
 from os.path import isfile
 from sys import exit
-from tabulate import tabulate
+from typing import List
+
+from tqdm import tqdm
 
 import IPython
 
 from nemere.core.loader import SpecimenLoader
 from nemere.validation.dissectedMessage import DissectedMessage
 from nemere.validation.dissectionHandler import DissectionHandler
-from nemere.visualization.bcolors import OKGREEN, ENDC, WARNING
+from nemere.visualization.bcolors import OKGREEN, ENDC
 
 # logging.basicConfig(level=logging.DEBUG)
 # logging.getLogger().setLevel(logging.DEBUG)
@@ -38,14 +40,15 @@ if __name__ == '__main__':
     print('Loaded PCAP file:', specimens.pcapFileName)
     pkt = list(specimens.messagePool.values())
 
-    dissectionHandler = DissectionHandler(specimens)
+    dissectionHandler = DissectionHandler(specimens, True)
     print(f"Dissection ran in {dissectionHandler.dissectionRuntime:3.2f} seconds.")
     dissectedMessages = dissectionHandler.createDissectedMessages()
     print(f'\nLoaded PCAP in: {OKGREEN}specimens{ENDC}, messages in: {OKGREEN}pkt{ENDC}')
     print(f'Parsed messages in: {OKGREEN}dissectedMessages{ENDC}\n')
 
     # Validate that everything checks out
-    for idx, parsed in enumerate(dissectedMessages):
+    messagesWithUnknownTypes: List[DissectedMessage] = []
+    for idx, parsed in tqdm(enumerate(dissectedMessages), desc='Validate dissections', total=len(dissectedMessages)):
         parsed: DissectedMessage
         parsed.getFieldNames()
         parsed.getFieldSequence()
@@ -53,9 +56,16 @@ if __name__ == '__main__':
             parsed.getTypeSequence()
         except NotImplementedError as nie:
             print(nie)
-            parsed.printUnknownTypes()
-            print()
+            messagesWithUnknownTypes.append(parsed)
+        # Also check that a message type is defined (raises an Exception if not)
         _ = parsed.messagetype
+    if messagesWithUnknownTypes:
+        DissectedMessage.printKnownTypes()
+        print()
+        for message in messagesWithUnknownTypes:
+            print(f"# In frame number {message.frame.number}:")
+            message.printUnknownTypes()
+        print("Add these definitions to the corresponding subclass of ParsingConstants.")
 
     # with warnings.catch_warnings(record=True):
     IPython.embed()

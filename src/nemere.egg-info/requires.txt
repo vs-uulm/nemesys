@@ -13,3 +13,4 @@ jupyterlab>=4.6.3
 jupyter>=1.1.1
 notebook>=7.6.2
 ipykernel>=7.3.0
+tqdm>=4.70.0

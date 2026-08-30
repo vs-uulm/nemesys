@@ -32,6 +32,7 @@ src/nemere/validation/protocols/dns.py
 src/nemere/validation/protocols/icmp.py
 src/nemere/validation/protocols/ip.py
 src/nemere/validation/protocols/smb.py
+src/nemere/validation/protocols/udp.py
 src/nemere/validation/protocols/wlan.py
 src/nemere/visualization/__init__.py
 src/nemere/visualization/bcolors.py

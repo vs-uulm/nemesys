@@ -22,6 +22,7 @@ from copy import copy
 from dataclasses import dataclass
 from typing import List, Tuple, Dict, Optional, Union, Iterable, Sequence, Any, Generator
 import warnings
+from tqdm import tqdm
 
 from nemere.validation import DissectionInvalidError, SOURCE_KEY, LAYERS_KEY, FRAME_KEY, PROTOCOLS_KEY, RAW_KEY, SUB_KEY
 from nemere.validation.dissection import Field, Layer, OffsetMap
@@ -40,12 +41,13 @@ class TsharkParser:
     """
 
     # specimens: SpecimenLoader
-    def __init__(self, specimens):
+    def __init__(self, specimens, interactive=False):
         """
         Create an instance of the TsharkParser using TsharkOneshot with the trace given by specimens.
         Calls tshark and retrieves the dissection in JSON format.
-        The actial parsing of the JSON dissection is triggered with the method TsharkParser.parse().
+        The actual parsing of the JSON dissection is triggered with the method TsharkParser.parse().
         """
+        self.interactive = interactive
         self.specimens = specimens
         self.tshark = TsharkOneshot()
         self.jsontext = self.tshark.readfile(specimens.pcapFileName)
@@ -61,7 +63,8 @@ class TsharkParser:
         """
         epochsAndDataHex = {(float(msg.date), msg.data.hex()): msg for msg in self.specimens.messagePool.values()}
 
-        for packetjson in self.dissectjson:
+        for packetjson in tqdm(self.dissectjson, disable=not self.interactive,
+                               desc='Parsing dissections from tshark', total=len(self.dissectjson)):
             frame = TsharkParser.parseFrame(packetjson)
             msgkey = (float(frame.metadata['frame.time_epoch']), frame.raw)
             if not msgkey in epochsAndDataHex:

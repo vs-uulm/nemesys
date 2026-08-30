@@ -51,9 +51,10 @@ from nemere.visualization.coloreDiff import coloreDiff
 
 class DissectionHandler:
 
-    def __init__(self, specimens: SpecimenLoader):
+    def __init__(self, specimens: SpecimenLoader, interactive=False):
+        self.interactive = interactive
         self.inspectors = None
-        self.dissectionRuntime = None
+        self.dissectionRuntime: float | int = -1
         self.frames = None
         self.specimens = specimens
         self._dissectTrace()
@@ -296,7 +297,7 @@ class DissectionHandler:
 
     def _dissectTrace(self) -> List[Frame]:
         st = time()
-        tsharkparser = TsharkParser(self.specimens)
+        tsharkparser = TsharkParser(self.specimens, self.interactive)
         self.dissectionRuntime = time() - st
 
         # parsingConstants: ParsingConstants = ParsedMessage.getCompatibleConstants()

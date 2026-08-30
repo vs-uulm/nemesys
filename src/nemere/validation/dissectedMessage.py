@@ -118,12 +118,10 @@ class DissectedMessage(ParsedMessage):
             retVal.append((CONSTANTS_CLASS.TYPELOOKUP[field.name], field.length))
         return tuple(retVal)
 
-    def printUnknownTypes(self) -> None:
+    def getUnknownTypeFields(self) -> List[Field]:
         CONSTANTS_CLASS = ParsedMessage.getCompatibleConstants()
-        headerprinted = False
-        for field in self.flattendLayers:
-            if not field.name in CONSTANTS_CLASS.TYPELOOKUP:
-                if not headerprinted:  # print if any output before first line
-                    print("Known types: " + repr(set(CONSTANTS_CLASS.TYPELOOKUP.values())))
-                    headerprinted = True
-                print(f"TYPELOOKUP['{field.name:s}'] = '???'  # has value: {field.raw:s}")
+        return [field for field in self.flattendLayers if not field.name in CONSTANTS_CLASS.TYPELOOKUP]
+
+    def printUnknownTypes(self) -> None:
+        for field in self.getUnknownTypeFields():
+            print(f"TYPELOOKUP['{field.name:s}'] = '???'  # has value: {field.raw:s}")
