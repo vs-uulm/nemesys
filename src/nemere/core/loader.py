@@ -125,8 +125,8 @@ class SpecimenLoader(BaseLoader):
 
         try:
             if layer < 0:
-                # read messages at layer 4
-                l5msgs = PCAPImporter.readFile(pcap, importLayer=TRANSPORT_LAYER).values()  # type: List[L4NetworkMessage]
+                # read messages at topmost
+                l5msgs = PCAPImporter.readFile(pcap, importLayer=-1).values()  # type: List[L4NetworkMessage]
             else:
                 # read messages at given layer
                 l5msgs = PCAPImporter.readFile(pcap, importLayer=layer).values()  # type: List[AbstractMessage]

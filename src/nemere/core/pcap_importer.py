@@ -114,6 +114,16 @@ class PCAPImporter:
                     src_port, dst_port = pkt[UDP].sport, pkt[UDP].dport
                     stack_info["l4"] = {"sport": src_port, "dport": dst_port, "proto": "UDP"}
 
+                if importLayer == -1:
+                    if "l4" in stack_info:
+                        importLayer = TRANSPORT_LAYER
+                    elif "l3" in stack_info:
+                        importLayer = NETWORK_LAYER
+                    elif "l2" in stack_info:
+                        importLayer = LINK_LAYER
+                    else:
+                        importLayer = RAW_LAYER
+
                 # Extract payload & create specific Message subclass
                 if importLayer == RAW_LAYER:
                     msg = RawMessage(bytes(pkt), date=ts)
