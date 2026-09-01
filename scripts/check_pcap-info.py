@@ -43,14 +43,15 @@ if __name__ == '__main__':
 
     print("Filename:", basename(args.pcapfilename))
     print("PCAP base layer is:", specimens.getBaseLayerOfPCAP())
+    print(f"Number of messages: {len(specimens.messagePool):,}")
     print("Longest message without its encapsulation:", specimens.maximumMessageLength)
-    print("Sum of message payload bytes:", specimens.cumulatedMessageLength)
+    print(f"Sum of message payload: {specimens.cumulatedMessageLength:,} bytes")
     print("Most frequent byte values:")
     print(tabulate(
         ((hex(b), o) for b, o in countByteFrequency()[:10])
         , headers=["byte value", "occurrences"]))
-    print("Mean difference between bytes per message:",
-          numpy.mean(list(chain.from_iterable(meanByteDiff(specimens.messagePool.keys())))))
+    print("Mean difference between bytes per message: "
+          f"{numpy.mean(list(chain.from_iterable(meanByteDiff(specimens.messagePool.keys())))):.3f}")
     # print(tabulate(meanByteDiff(specimens.messagePool.keys())))
     print()
 
