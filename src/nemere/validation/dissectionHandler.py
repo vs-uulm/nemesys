@@ -310,7 +310,7 @@ class DissectionHandler:
                 # check which warnings should be suppressed
                 if isinstance(warn.message, nemere.validation.tsharkParser.DissectionBroken):
                     fieldName = str(warn.message).rsplit(sep=": ", maxsplit=1)[-1][:-1]
-                    if fieldName not in parsingConstants.PSEUDOFIELDS and not fieldName.startswith('_ws.expert.'):
+                    if fieldName not in parsingConstants.PSEUDOFIELDS and not fieldName.startswith('_ws.'):  # '_ws.expert.'
                         print(warn.message)
                 elif not DissectionHandler.hideWarning(warn.message):
                     print(warn.message)

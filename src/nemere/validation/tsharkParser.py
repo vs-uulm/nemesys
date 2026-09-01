@@ -328,7 +328,7 @@ class TsharkParser:
     @staticmethod
     def _isIgnoreField(layerName: str):
         return (
-            layerName.startswith('dns.opt.ext_error.') or layerName.startswith('_ws.expert.')
+            layerName.startswith('dns.opt.ext_error.') or layerName.startswith('_ws.')  # '_ws.expert.'
             or layerName.startswith('dcerpc.')  # examples: 'dcerpc.nt.open_frame', 'dcerpc.nt.close_frame',
             or layerName.startswith('tcp.options.sack.dsack')
         )
