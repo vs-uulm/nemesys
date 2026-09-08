@@ -11,6 +11,7 @@ from scapy.all import PcapReader, Ether, Dot3, Dot11, IP, IPv6, TCP, UDP, Raw
 
 from nemere.core.message import AbstractMessage, RawMessage, L2NetworkMessage, L3NetworkMessage, L4NetworkMessage
 
+TOP_LAYER = -1
 RAW_LAYER = 1
 LINK_LAYER = 2
 NETWORK_LAYER = 3
@@ -114,7 +115,7 @@ class PCAPImporter:
                     src_port, dst_port = pkt[UDP].sport, pkt[UDP].dport
                     stack_info["l4"] = {"sport": src_port, "dport": dst_port, "proto": "UDP"}
 
-                if importLayer == -1:
+                if importLayer == TOP_LAYER:
                     if "l4" in stack_info:
                         importLayer = TRANSPORT_LAYER
                     elif "l3" in stack_info:
