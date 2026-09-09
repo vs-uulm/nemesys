@@ -51,6 +51,8 @@ class TCP422(TCP362):
     """
     COMPATIBLE_TO = Version('4.2.2')
 
+    IGNORE_WHEN_FLATTENING = [ 'tcp.payload' ]
+
     PSEUDOFIELDS = [
         'tcp.seq', 'tcp.ack',
         'tcp.stream', 'tcp.completeness', 'tcp.len', 'tcp.nxtseq', 'tcp.checksum.status', 'Timestamps',
@@ -78,4 +80,9 @@ class TCP422(TCP362):
     TYPELOOKUP['tcp.window_size_value'] = 'int'  # has value: 1e03
     TYPELOOKUP['tcp.checksum'] = 'checksum'  # has value: d7df
     TYPELOOKUP['tcp.urgent_pointer'] = 'int'  # has value: 0000
-
+    TYPELOOKUP['tcp.options.nop'] = 'pad'  # has value: 01
+    TYPELOOKUP['tcp.option_kind'] = 'enum'  # has value: 08
+    TYPELOOKUP['tcp.option_len'] = 'len'  # has value: 0a
+    TYPELOOKUP['tcp.options.timestamp.tsval'] = 'timestamp'  # has value: 00c0b0ff
+    TYPELOOKUP['tcp.options.timestamp.tsecr'] = 'timestamp'  # has value: 06b3e6f0
+    TYPELOOKUP['tcp.segment_data'] = 'unknown'

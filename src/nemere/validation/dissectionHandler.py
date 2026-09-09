@@ -324,7 +324,7 @@ class DissectionHandler:
                 knownOverlaps = (f"End of subfield {field} is after layer {layer} end" in str(warn.message)
                                  for field, layer in overlappingFields)
                 if any(knownOverlaps):
-                   continue
+                    continue
                 if isinstance(warn.message, UserWarning) \
                         and str(warn.message).startswith("Heal not fully covered field"):
                     continue

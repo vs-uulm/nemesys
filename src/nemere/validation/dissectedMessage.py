@@ -98,7 +98,8 @@ class DissectedMessage(ParsedMessage):
         protocolHexEnd = None
         for lastLayer in self.frame.layers[-1::-1]:
             if isinstance(lastLayer, Field):
-                protocolHexEnd = (lastLayer.offset + lastLayer.length) * 2
+                # handle broken frames, i.e., containing tcp.segment_data
+                protocolHexEnd = DissectedMessage._handleBrokenFrame(lastLayer)
                 break
             if lastLayer == self.protocollayer:
                 break
@@ -106,6 +107,20 @@ class DissectedMessage(ParsedMessage):
             raise ValueError(f"No layer has an offset and raw value.")
         return self.frame.raw[protocolHexOffset:protocolHexEnd]
         # return self.protocollayer.raw
+
+    @staticmethod
+    def _handleBrokenFrame(lastLayer: Field) -> int:
+        # In case of a missing previous TCP segment, Wireshark does not try to parse the application protocol,
+        #   but keep the payload only as 'tcp.segment_data'. However, it does not include this field in the
+        #   TCP layer's length value, and also the raw bytes are not accounted for in tcp_raw. So it creates a
+        #   mismatch of the dissected vs. raw protocol bytes for tcp. We fix this here, specifically.
+        #   see also `FrameInspector._layerCoverageSpecialTreatmentPostHook()` and `Frame.flattenLayers()`
+        segment_data = Frame.checkForBrokenFrame(lastLayer)
+        if segment_data:
+            # yield the segment_data as its own "protocol layer"
+            protocolHexEnd = (segment_data.offset + segment_data.length) * 2
+            return protocolHexEnd
+        return (lastLayer.offset + lastLayer.length) * 2
 
     def getFieldNames(self) -> List[str]:
         return [field.name for field in self.flattendLayers]

@@ -16,12 +16,10 @@ See Also:
     nemere.validation.parsedMessage - Base parsed message interface
 """
 
-import json
-import pprint
+import json, logging, pprint, warnings
 from copy import copy
 from dataclasses import dataclass
 from typing import List, Tuple, Dict, Optional, Union, Iterable, Sequence, Any, Generator
-import warnings
 from tqdm import tqdm
 
 from nemere.validation import DissectionInvalidError, SOURCE_KEY, LAYERS_KEY, FRAME_KEY, PROTOCOLS_KEY, RAW_KEY, SUB_KEY
@@ -31,6 +29,9 @@ from nemere.validation.tsharkConnector import TsharkOneshot
 from nemere.visualization.bcolors import FAIL, ENDC, WARNING
 from nemere.visualization.coloreDiff import coloreDiff
 
+import logging
+logging.getLogger(__name__).setLevel(level=logging.DEBUG)
+logging.getLogger(__name__).debug(f"Log level: {logging.getLevelName(logging.getLogger(__name__).getEffectiveLevel())}")
 
 parsingConstants = ParsingConstants.getCompatibleConstants(TsharkOneshot.checkTsharkCompatibility()[0])
 
@@ -530,7 +531,7 @@ class Frame:
                     )):
                 yield layer
                 return
-            to_yield = list()
+            to_yield: List[Generator] = list()
             to_yield.append(Frame._flattenFields(layer.subfields[0]))
             last_yield = layer.subfields[0]
             for subField in layer.subfields[1:]:
@@ -540,7 +541,11 @@ class Frame:
                     last_yield = subField
                 elif subField.offset == last_yield.offset and subField.length > last_yield.length:
                     # replace the last entry by the longer one that just came up
+                    # replaced_names = ", ".join([f.name for f in to_yield[-1]])
+                    # logging.getLogger(__name__).debug(f"Replace fields {replaced_names} by subfields of {subField.name} at offset {subField.offset}")
                     to_yield[-1] = Frame._flattenFields(subField)
+                    logging.getLogger(__name__).debug(
+                        f"Preparing to replace fields by subfields of {subField.name} at offset {subField.offset}")
                     last_yield = subField
                 # else:
                 #     print(f"Ignoring field {field.name} with offset {field.offset}")
@@ -552,16 +557,22 @@ class Frame:
                     for subfield in subField:
                         offsetmapGenerator.removeOffset(subfield)
                         flatFields.append(subfield)
+                        logging.getLogger(__name__).debug(f"Add to flattened fields: {subfield.name} with offset {subfield.offset}")
                 # heal uncovered fields/subfields with gaps
                 if offsetmapGenerator.hasGaps() and layer.name in parsingConstants.KNOWNNONCOVERED:
                     dummyFields = offsetmapGenerator.healUncoveredFields()
                     # if layer.name not in KNOWNNONCOVERED:
                     warnings.warn(f"Heal not fully covered field {layer.name} by {pprint.pformat(dummyFields)}")
+                    dummy_offsets = [df.offset for df in dummyFields]
+                    logging.getLogger(__name__).debug(f"Add dummies to flattened fields at offsets: {dummy_offsets}")
                     flatFields.extend(dummyFields)
                     flatFields.sort(key=lambda f: f.offset)
                     offsetmapGenerator.clearOffsetMap()
                 if not offsetmapGenerator.hasGaps() or layer.name in ['nbss']:
                     for subField in flatFields:
+                        if subField.name in parsingConstants.IGNORE_WHEN_FLATTENING:
+                            # completely ignore
+                            continue
                         yield subField
                 else:
                     if layer.name not in parsingConstants.IGNORENONCOVERED:
@@ -580,6 +591,7 @@ class Frame:
         :return: a list of the deepest unambiguous protocol/field layers.
             Ensures that only one assignment of an offset to a subfield exists within one super-field.
         """
+        logging.getLogger(__name__).debug(f"Flattening layers of frame #{self.number}")
         for layer, nextlayer in zip(self.layers[:-1], self.layers[1:]):
             # for handling the special cases:
             #   * udp.payload: last of layer's field.offset + .length == next layer .offset + .length
@@ -605,10 +617,31 @@ class Frame:
                 layer.subfields = subfieldsCopy
                 warnings.warn(UserWarning(f"Remove payload duplicate {layer.subfields[-1].name} from {layer.name}."))
             yield from Frame._flattenFields(layer)
-        # handle final field
-        if self.layers[-1].name not in parsingConstants.IGNORE_WHEN_FLATTENING:
-            # completely ignore
+        # handle final field / completely ignore if in IGNORE_WHEN_FLATTENING
+        upmost: Field = self.layers[-1]
+        if upmost.name not in parsingConstants.IGNORE_WHEN_FLATTENING:
             yield from Frame._flattenFields(self.layers[-1])
+
+            # handle broken frames, i.e., containing tcp.segment_data
+            segment_data = Frame.checkForBrokenFrame(upmost)
+            if segment_data:
+                # yield the segment_data as its own "protocol layer"
+                yield segment_data
+
+    @staticmethod
+    def checkForBrokenFrame(upmost: Layer) -> Union[Field,bool]:
+        # In case of a missing previous TCP segment, Wireshark does not try to parse the application protocol,
+        #   but keep the payload only as 'tcp.segment_data'. However, it does not include this field in the
+        #   TCP layer's length value, and also the raw bytes are not accounted for in tcp_raw. So it creates a
+        #   mismatch of the dissected vs. raw protocol bytes for tcp. We fix this here, specifically.
+        #   see also `FrameInspector._layerCoverageSpecialTreatmentPostHook()`
+        if upmost.name == 'tcp':
+            segment_data = next(
+                filter(lambda framelayer: framelayer.name == 'tcp.segment_data', upmost.subfields),
+                False
+            )
+            return segment_data
+        return False
 
 
 class DissectionInconclusive(UserWarning):
@@ -719,6 +752,7 @@ class FrameInspector:
         return [(offset, self.fieldMap(offset)) for offset in range(self.frame.length)]
 
     def _layerCoverageSpecialTreatmentPostHook(self, last_offset) -> int:
+
         # Ethernet Frame Check Sequence (eth.fcs) at the end of the frame
         ethLayers = filter(lambda framelayer: framelayer.name == "eth", self.frame.layers)
         for eth in ethLayers:  # type: Layer
@@ -727,6 +761,16 @@ class FrameInspector:
                 if fcsField.offset == last_offset:
                     # in all likelihood this matches only once:
                     last_offset += fcsField.length
+
+        # TCP with undissected payload, see also Frame.flattenLayers()
+        upmost: Layer = self.frame.layers[-1]
+        segment_data = Frame.checkForBrokenFrame(upmost)
+        # there exists no layer above tcp in the dissection
+        if segment_data:
+            segment_data: Field = upmost.subfields[-1]
+            if segment_data.offset == last_offset:
+                last_offset += segment_data.length
+
         return last_offset
 
     def _validateLayersCoverage(self) -> bool:
@@ -743,8 +787,14 @@ class FrameInspector:
             if not isinstance(layer, Field):
                 continue
             if layer.offset > current_offset:
+                # Get the frame and its number
+                parent = layer.parent
+                while isinstance(parent, Layer):
+                    parent = parent.parent
+                framenumber = parent.number if isinstance(parent, Frame) else 'unknown'
+
                 raise ValueError(
-                    f"Layer '{layer.name}' has an inconsistent offset {layer.offset}. "
+                    f"Layer '{layer.name}' in frame #{framenumber} has an inconsistent offset {layer.offset}. "
                     f"Expected at most: {current_offset} after {lastLayerName}.")
             current_offset = max(current_offset, layer.offset + layer.length)
             lastLayerName = layer.name
