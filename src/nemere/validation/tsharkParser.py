@@ -541,11 +541,10 @@ class Frame:
                     last_yield = subField
                 elif subField.offset == last_yield.offset and subField.length > last_yield.length:
                     # replace the last entry by the longer one that just came up
-                    # replaced_names = ", ".join([f.name for f in to_yield[-1]])
-                    # logging.getLogger(__name__).debug(f"Replace fields {replaced_names} by subfields of {subField.name} at offset {subField.offset}")
-                    to_yield[-1] = Frame._flattenFields(subField)
+                    replaced_names = ", ".join([f.name for f in to_yield[-1]])
                     logging.getLogger(__name__).debug(
-                        f"Preparing to replace fields by subfields of {subField.name} at offset {subField.offset}")
+                        f"Replace fields {replaced_names} by subfields of {subField.name} at offset {subField.offset}")
+                    to_yield[-1] = Frame._flattenFields(subField)
                     last_yield = subField
                 # else:
                 #     print(f"Ignoring field {field.name} with offset {field.offset}")
