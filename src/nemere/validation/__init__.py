@@ -1,11 +1,13 @@
-from typing import Optional
+from typing import Optional, Any
 
 
 class DissectionInvalidError(Exception):
     """
     Base Exception for all errors in dissections from tshark
+
+    :param: offending_frame nemere.validation.tsharkParser.Frame
     """
-    def __init__(self, message, offending_frame:Optional[int]=None):
+    def __init__(self, message, offending_frame:Optional[Any]=None):
         super().__init__(message)
         self.offending_frame = offending_frame
 

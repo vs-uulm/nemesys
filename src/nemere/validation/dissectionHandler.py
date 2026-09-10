@@ -389,7 +389,7 @@ The byte values of the dissected frame {frame.number} do not match the raw messa
                     print(errormessage)
                     if self.interactive:
                         IPython.embed()
-                    raise DissectionInvalidError(errormessage, offending_frame=frame.number)
+                    raise DissectionInvalidError(errormessage, offending_frame=frame)
 
                 dissectedMessages.append(dissection)
 

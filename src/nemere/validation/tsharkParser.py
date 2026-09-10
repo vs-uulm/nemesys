@@ -77,7 +77,7 @@ class TsharkParser:
                 print(f"Message Pool epoch: {msg.date},\n        JSON epoch: {frame.metadata['frame.time_epoch']}")
                 raise DissectionInvalidError(
                     f"The byte values of the dissected frame {frame.number} do not match the raw message.",
-                    offending_frame=frame.number,
+                    offending_frame=frame,
                 )
 
     @staticmethod
@@ -95,8 +95,8 @@ class TsharkParser:
 
         # Extract meta to validate essential fields
         framemeta = TsharkParser._extractFrameMeta(layersvalue)
-        if 'frame.time_epoch' not in framemeta or 'frame.len' not in framemeta:
-            raise DissectionInvalidError('JSON invalid: essential frame metadata (time_epoch/len) missing.')
+        if 'frame.time_epoch' not in framemeta or 'frame.len' not in framemeta or 'frame.number' not in framemeta:
+            raise DissectionInvalidError('JSON invalid: essential frame metadata (time_epoch/len/number) missing.')
 
         extracedLayers = TsharkParser._extractLayers(layersvalue)
         parsedFrame = Frame(

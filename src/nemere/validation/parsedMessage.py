@@ -186,6 +186,7 @@ class ParsedMessage(ABC):
         raise DissectionInvalidError(f"Requested layer number {self.layernumber} is not present in at least one message the protocol stack of the given trace.")
 
 
+
     ###  #############################################
     ###  Management stuff
     ###  #############################################

@@ -73,7 +73,10 @@ class DissectedMessage(ParsedMessage):
         except DissectionInvalidError:
             # add some details to the exception
             raise DissectionInvalidError(
-                f"Requested layer number {self.layernumber} is not present in frame {self.frame.number} of the protocol stack of the given trace.")
+                f"Requested layer number {self.layernumber} is not present "
+                f"in frame {self.frame.number} of the protocol stack of the given trace.",
+                offending_frame=self.frame,
+            )
 
 
     def _extractProtocolName(self) -> str:
@@ -91,7 +94,10 @@ class DissectedMessage(ParsedMessage):
         except DissectionInvalidError:
             # add some details to the exception
             raise DissectionInvalidError(
-                f"Requested layer number {self.layernumber} is not present in frame {self.frame.number} of the protocol stack of the given trace.")
+                f"Requested layer number {self.layernumber} is not present "
+                f"in frame {self.frame.number} of the protocol stack of the given trace.",
+                offending_frame=self.frame
+            )
 
     def _extractProtocolbytes(self) -> str:
         protocolHexOffset = self.protocollayer.offset * 2
