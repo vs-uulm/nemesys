@@ -91,13 +91,18 @@ class TsharkParser:
         sourcevalue = TsharkParser._getElementByName(packetjson, SOURCE_KEY)
         layersvalue = TsharkParser._getElementByName(sourcevalue, LAYERS_KEY)
         if not layersvalue:
-            raise DissectionInvalidError('JSON invalid.')
+            raise DissectionInvalidError('JSON invalid: layers missing.')
+
+        # Extract meta to validate essential fields
+        framemeta = TsharkParser._extractFrameMeta(layersvalue)
+        if 'frame.time_epoch' not in framemeta or 'frame.len' not in framemeta:
+            raise DissectionInvalidError('JSON invalid: essential frame metadata (time_epoch/len) missing.')
 
         extracedLayers = TsharkParser._extractLayers(layersvalue)
         parsedFrame = Frame(
             raw=TsharkParser._extractFrameRaw(layersvalue),
             protocolStack=TsharkParser._extractProtocolStack(layersvalue),
-            metadata=TsharkParser._extractFrameMeta(layersvalue),
+            metadata=framemeta,
             layers=TsharkParser._parseLayerStructure(extracedLayers),
             json=extracedLayers
         )
@@ -152,7 +157,7 @@ class TsharkParser:
     @staticmethod
     def _unwrapListOfSingleList(listoflist):
         """
-        Remove 'list of single list' (as this might appear as a result of tshark's json output)
+        Remove 'list of single list' (as this might appear as a result of tshark's JSON output)
         """
         while isinstance(listoflist, list) and \
                 len(listoflist) == 1 and \
@@ -373,20 +378,26 @@ class TsharkParser:
                 return f"Field {currentLayerName} with tree ignored:\n {pprint.pformat(currentLayerTree)}"
 
     @staticmethod
-    def _assignParents(frameLayer: Union['Frame', 'Layer']):
+    def _assignParents(frameLayer: Union['Frame', 'Layer'], depth: int = 0, max_depth: int = 100):
+        if depth > max_depth:
+            raise RecursionError(f"Maximum recursion depth {max_depth} reached in _assignParents.")
+
         if isinstance(frameLayer, Layer):
             if frameLayer.subfields:
                 for subfield in frameLayer.subfields:
                     subfield.parent = frameLayer
-                    TsharkParser._assignParents(subfield)
+                    TsharkParser._assignParents(subfield, depth + 1, max_depth)
         elif isinstance(frameLayer, Frame):
             if frameLayer.layers:
                 for layer in frameLayer.layers:
                     layer.parent = frameLayer
-                    TsharkParser._assignParents(layer)
+                    TsharkParser._assignParents(layer, depth + 1, max_depth)
 
     @staticmethod
-    def _superRaw(frameLayer: Union['Frame', 'Layer']) -> Union['Frame', 'Layer']:
+    def _superRaw(frameLayer: Union['Frame', 'Layer'], depth: int = 0, max_depth: int = 100) -> Union['Frame', 'Layer']:
+        if depth > max_depth:
+            raise RecursionError(f"Maximum recursion depth {max_depth} reached in _superRaw.")
+
         if isinstance(frameLayer, Frame):
             if not frameLayer.raw:
                 raise ValueError(f"No raw value present in frame {frameLayer.number}.")
@@ -395,7 +406,7 @@ class TsharkParser:
             if isinstance(frameLayer, Field) and frameLayer.raw:
                 return frameLayer
             if frameLayer.parent:
-                return TsharkParser._superRaw(frameLayer.parent)
+                return TsharkParser._superRaw(frameLayer.parent, depth + 1, max_depth)
         raise ValueError(f"No raw value found for layer {frameLayer.name}.")
 
     @staticmethod
@@ -557,16 +568,22 @@ class Frame:
                         offsetmapGenerator.removeOffset(subfield)
                         flatFields.append(subfield)
                         logging.getLogger(__name__).debug(f"Add to flattened fields: {subfield.name} with offset {subfield.offset}")
-                # heal uncovered fields/subfields with gaps
-                if offsetmapGenerator.hasGaps() and layer.name in parsingConstants.KNOWNNONCOVERED:
-                    dummyFields = offsetmapGenerator.healUncoveredFields()
-                    # if layer.name not in KNOWNNONCOVERED:
-                    warnings.warn(f"Heal not fully covered field {layer.name} by {pprint.pformat(dummyFields)}")
-                    dummy_offsets = [df.offset for df in dummyFields]
-                    logging.getLogger(__name__).debug(f"Add dummies to flattened fields at offsets: {dummy_offsets}")
-                    flatFields.extend(dummyFields)
-                    flatFields.sort(key=lambda f: f.offset)
-                    offsetmapGenerator.clearOffsetMap()
+                
+                # Enhanced gap healing: more aggressive/transparent handling
+                if offsetmapGenerator.hasGaps():
+                    if layer.name in parsingConstants.KNOWNNONCOVERED:
+                        dummyFields = offsetmapGenerator.healUncoveredFields()
+                        warnings.warn(f"Healed gaps in {layer.name} by adding {len(dummyFields)} dummy fields.")
+                        flatFields.extend(dummyFields)
+                        flatFields.sort(key=lambda f: f.offset)
+                        offsetmapGenerator.clearOffsetMap()
+                    else:
+                        logging.getLogger(__name__).warning(
+                            f"Dissection gaps found in {layer.name} at offsets {offsetmapGenerator.offsetmap}. "
+                            "Consider adding this layer to KNOWNNONCOVERED if gaps are expected."
+                        )
+                        # Optionally: we could still choose to return the layer itself if gaps are critical
+                
                 if not offsetmapGenerator.hasGaps() or layer.name in ['nbss']:
                     for subField in flatFields:
                         if subField.name in parsingConstants.IGNORE_WHEN_FLATTENING:
