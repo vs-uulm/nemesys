@@ -99,6 +99,7 @@ class TestTsharkParser(unittest.TestCase):
                                             ('frame.protocols', 'raw:ip:udp:nbns'),
                                             ('frame.len', dummy_length),
                                             ('frame.number', '1'),
+                                            ('frame.time_epoch', '1445428800.0'),
                                         ],),
                                         ('raw_raw', [self.dummy_hex_bytes, 0, dummy_length, 0, 0]),
                                         ('raw', 'Raw packet data'),
