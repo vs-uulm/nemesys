@@ -6,7 +6,7 @@ import sys
 # logging.basicConfig(level=logging.DEBUG)
 logging.getLogger(__name__).debug(f"Log level: {logging.getLevelName(logging.getLogger(__name__).getEffectiveLevel())}")
 
-from typing import List
+from typing import List, Tuple
 from tqdm import tqdm
 from tabulate import tabulate
 
@@ -74,6 +74,8 @@ def main():
     parser.add_argument("--file", type=str, help="Specific pcap file to process (path relative to project root)")
     args = parser.parse_args()
 
+    filenames_to_process: List[Tuple[str, str]]
+
     if args.file:
         filenames_to_process = [(os.path.dirname(args.file) + "/", [os.path.basename(args.file)])]
     elif args.folder:
@@ -99,7 +101,7 @@ def main():
         print(f"Available PCAPs: {len(filenames)}")
         for filename in filenames:
             # pcapfilename = datafolder + filenames[9]
-            pcapfilename = datafolder + filename
+            pcapfilename = os.path.join(datafolder, filename)
             print("\n", "="*(len(pcapfilename)+23), "\nStarting PCAP parsing: ", pcapfilename, sep="")
 
             try:
