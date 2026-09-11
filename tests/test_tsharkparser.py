@@ -1,9 +1,13 @@
 import unittest
+import warnings
 from collections import OrderedDict
 from unittest.mock import Mock, patch, PropertyMock
 from packaging.version import Version
 
-from nemere.validation.tsharkParser import TsharkParser, TsharkOneshot, Frame, Layer, Field, OffsetMap
+from nemere.validation.tsharkParser import (
+    TsharkParser, TsharkOneshot, Frame, Layer, Field, OffsetMap,
+    DissectionHealed, DissectionInconclusive, DissectionBroken
+)
 from nemere.validation import DissectionInvalidError
 from nemere.core.message import AbstractMessage
 from nemere.core.message import RawMessage
@@ -475,6 +479,19 @@ class TestOffsetMap(unittest.TestCase):
             self.offsetmap.removeOffset(dummy)
         # Note: self.offsetmap changed!
         self.assertFalse(self.offsetmap.hasGaps())
+
+
+class TestDissectionWarnings(unittest.TestCase):
+    def test_dissection_healed_warning(self):
+        dummy_field = Field(
+            interpretation=None, subfields=None, supplement=None,
+            name="unknown", offset=1, length=1, raw="ab", value3=0, value4=0
+        )
+        warn = DissectionHealed("Healed gaps in test_layer by adding 1 dummy fields.", layer_name="test_layer", dummy_fields=[dummy_field])
+        self.assertIsInstance(warn, UserWarning)
+        self.assertEqual(warn.layer_name, "test_layer")
+        self.assertEqual(len(warn.dummy_fields), 1)
+        self.assertEqual(warn.dummy_fields[0].name, "unknown")
 
 
 if __name__ == '__main__':

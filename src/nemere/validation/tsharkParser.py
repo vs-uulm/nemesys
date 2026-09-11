@@ -603,7 +603,11 @@ class Frame:
                         if layer.name in parsingConstants.KNOWNNONCOVERED:
                             offsetmapGenerator.offsetmap = real_gaps
                             dummyFields = offsetmapGenerator.healUncoveredFields()
-                            warnings.warn(f"Healed gaps in {layer.name} by adding {len(dummyFields)} dummy fields.")
+                            warnings.warn(DissectionHealed(
+                                f"Healed gaps in {layer.name} by adding {len(dummyFields)} dummy fields.",
+                                layer_name=layer.name,
+                                dummy_fields=dummyFields,
+                            ))
                             flatFields.extend(dummyFields)
                             flatFields.sort(key=lambda f: f.offset)
                             offsetmapGenerator.clearOffsetMap()
@@ -713,6 +717,20 @@ class DissectionBroken(UserWarning):
         :param baseEntries: Fields in this layer with the same field (base) name.
         """
         self.baseEntries = baseEntries
+        super().__init__(message)
+
+
+class DissectionHealed(UserWarning):
+    def __init__(self, message, layer_name: Optional[str] = None, dummy_fields: Optional[List['Field']] = None):
+        """
+        Warning emitted when gaps in a layer are healed by adding dummy fields.
+
+        :param message: Warning message
+        :param layer_name: Name of the layer that had gaps healed
+        :param dummy_fields: List of dummy fields added to heal gaps
+        """
+        self.layer_name = layer_name
+        self.dummy_fields = dummy_fields
         super().__init__(message)
 
 
@@ -1013,4 +1031,3 @@ class FrameInspector:
             for offset, prefld in msgoffs.items():
                 names = [preField.name if preField else None for preField in prefld]
                 yield self.frame.number, offset, *names,
-
