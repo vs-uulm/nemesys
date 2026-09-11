@@ -89,7 +89,7 @@ class SMB(ParsingConstants):
     IGNORE_IN_PROTOCOL_STACK = []
     INCOMPLETEFIELDS = []
     KNOWNNONCOVERED = []
-    IGNORENONCOVERED = []
+    IGNORENONCOVERED = ['nbss']
 
     # mapping of field names to general value types.
     TYPELOOKUP: Dict[str, str] = dict()
@@ -631,7 +631,7 @@ class SMB422(SMB):
         'mailslot', 'browser', 'lanman', 'smb_pipe', 'dcerpc', 'srvsvc',
     ]
     KNOWNNONCOVERED = [ 'smb', 'smb2', ]
-    IGNORENONCOVERED = [ 'smb.fid' ]
+    IGNORENONCOVERED = [ 'smb.fid', 'nbss' ]
     PSEUDOFIELDS = [
         'smb.fid.mapped_in', 'Maximal Share Access Rights', 'Guest Maximal Share Access Rights',
         'smb.response_to', 'smb.time', 'smb.security_blob', 'smb.path', 'smb.fid', 'Requested Dialects',

@@ -571,58 +571,24 @@ class Frame:
                 
                 # Enhanced gap healing: more aggressive/transparent handling
                 if offsetmapGenerator.hasGaps():
-                    # Filter out gaps covered by sibling layers
-                    real_gaps = []
-                    frame = None
-                    ancestors = []
-                    curr = layer
-                    while curr is not None:
-                        ancestors.append(curr)
-                        if hasattr(curr, 'parent') and curr.parent is not None:
-                            if isinstance(curr.parent, Frame):
-                                frame = curr.parent
-                                break
-                            curr = curr.parent
-                        else:
-                            break
-                    
-                    if frame:
-                        for offset in offsetmapGenerator.offsetmap:
-                            covered_by_sibling = False
-                            for sib in frame.layers:
-                                if sib.name != "raw" and sib not in ancestors and isinstance(sib, Field):
-                                    if sib.offset <= offset < sib.offset + sib.length:
-                                        covered_by_sibling = True
-                                        break
-                            if not covered_by_sibling:
-                                real_gaps.append(offset)
-                    else:
-                        real_gaps = list(offsetmapGenerator.offsetmap)
-
-                    if len(real_gaps) > 0:
-                        if layer.name in parsingConstants.KNOWNNONCOVERED:
-                            offsetmapGenerator.offsetmap = real_gaps
-                            dummyFields = offsetmapGenerator.healUncoveredFields()
-                            warnings.warn(DissectionHealed(
-                                f"Healed gaps in {layer.name} by adding {len(dummyFields)} dummy fields.",
-                                layer_name=layer.name,
-                                dummy_fields=dummyFields,
-                            ))
-                            flatFields.extend(dummyFields)
-                            flatFields.sort(key=lambda f: f.offset)
-                            offsetmapGenerator.clearOffsetMap()
-                        elif layer.name not in parsingConstants.IGNORENONCOVERED:
-                            logging.getLogger(__name__).warning(
-                                f"Dissection gaps found in {layer.name} at offsets {real_gaps}. "
-                                "Consider adding this layer to KNOWNNONCOVERED if gaps are expected."
-                            )
-                            # Optionally: we could still choose to return the layer itself if gaps are critical
-                    else:
-                        # Gaps are fully covered by sibling layers.
-                        # Clear the offsetmap to prevent warnings or incorrect fallback.
+                    if layer.name in parsingConstants.KNOWNNONCOVERED:
+                        dummyFields = offsetmapGenerator.healUncoveredFields()
+                        warnings.warn(DissectionHealed(
+                            f"Healed gaps in {layer.name} by adding {len(dummyFields)} dummy fields.",
+                            layer_name=layer.name,
+                            dummy_fields=dummyFields,
+                        ))
+                        flatFields.extend(dummyFields)
+                        flatFields.sort(key=lambda f: f.offset)
                         offsetmapGenerator.clearOffsetMap()
+                    elif layer.name not in parsingConstants.IGNORENONCOVERED:
+                        logging.getLogger(__name__).warning(
+                            f"Dissection gaps found in {layer.name} at offsets {offsetmapGenerator.offsetmap}. "
+                            "Consider adding this layer to KNOWNNONCOVERED if gaps are expected."
+                        )
+                        # Optionally: we could still choose to return the layer itself if gaps are critical
                 
-                if not offsetmapGenerator.hasGaps():
+                if not offsetmapGenerator.hasGaps() or layer.name in parsingConstants.IGNORENONCOVERED:
                     for subField in flatFields:
                         if subField.name in parsingConstants.IGNORE_WHEN_FLATTENING:
                             # completely ignore
