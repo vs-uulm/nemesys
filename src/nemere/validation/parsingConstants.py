@@ -1032,7 +1032,7 @@ class ParsingConstants422(ParsingConstants325):
 
         'dhcp.secs_le',
     ]
-    KNOWNNONCOVERED = ['nbns']
-    IGNORENONCOVERED = ['dhcp.option.type']
+    KNOWNNONCOVERED = ['nbns', 'dhcp.option.type']
+    IGNORENONCOVERED = []
 
     TYPELOOKUP = dict()
