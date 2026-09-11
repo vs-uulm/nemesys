@@ -581,14 +581,14 @@ class Frame:
                         flatFields.extend(dummyFields)
                         flatFields.sort(key=lambda f: f.offset)
                         offsetmapGenerator.clearOffsetMap()
-                    elif layer.name not in parsingConstants.IGNORENONCOVERED:
+                    elif layer.name not in parsingConstants.IGNORENONCOVERED and layer.name not in parsingConstants.FLATTEN_SUBFIELDS_WITH_GAPS:
                         logging.getLogger(__name__).warning(
                             f"Dissection gaps found in {layer.name} at offsets {offsetmapGenerator.offsetmap}. "
                             "Consider adding this layer to KNOWNNONCOVERED if gaps are expected."
                         )
                         # Optionally: we could still choose to return the layer itself if gaps are critical
                 
-                if not offsetmapGenerator.hasGaps() or layer.name in parsingConstants.IGNORENONCOVERED:
+                if not offsetmapGenerator.hasGaps() or layer.name in parsingConstants.FLATTEN_SUBFIELDS_WITH_GAPS:
                     for subField in flatFields:
                         if subField.name in parsingConstants.IGNORE_WHEN_FLATTENING:
                             # completely ignore
