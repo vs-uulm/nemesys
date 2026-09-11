@@ -951,6 +951,7 @@ class ParsingConstants325(ParsingConstants263):
     TYPELOOKUP['dhcp.client_network_id_minor'] = 'int'  # version number; has value: 01
     TYPELOOKUP['dhcp.option.dhcp_auto_configuration'] = 'enum'  # has value: 01
     TYPELOOKUP['dhcp.option.message'] = 'chars'
+    TYPELOOKUP['dhcp.option.value'] = 'bytes'  # has value: 011c02030f06770c2c2f1a792a
 
     # noinspection PyUnusedLocal
     @staticmethod
