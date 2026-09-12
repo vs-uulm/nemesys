@@ -17,7 +17,6 @@ See Also:
 """
 
 import json, logging, pprint, warnings
-from copy import copy
 from dataclasses import dataclass
 from typing import List, Tuple, Dict, Optional, Union, Iterable, Sequence, Any, Generator
 from tqdm import tqdm
@@ -526,12 +525,6 @@ class Frame:
                 and fieldA.offset == fieldB.offset and fieldA.length == fieldB.length)
 
     @staticmethod
-    def _isInRange(fieldInner: Any, fieldOuter: Any) -> bool:
-        return (isinstance(fieldInner, Field) and isinstance(fieldOuter, Field)
-                and fieldInner.offset >= fieldOuter.offset
-                and fieldInner.offset + fieldInner.length <= fieldOuter.offset + fieldOuter.length)
-
-    @staticmethod
     def _flattenFields(layer: 'Layer') -> Generator['Field',None,None]:
         if isinstance(layer.subfields, Sequence) and len(layer.subfields) > 0:
             # in case all (assuming ordered) subfields have the offset of field, yield the field
@@ -625,17 +618,11 @@ class Frame:
             if layer.name in parsingConstants.IGNORE_WHEN_FLATTENING:
                 # completely ignore
                 continue
-            if layer.subfields and (
-                    Frame._isOffsetAndLengthMatch(layer.subfields[-1], nextlayer)
-                    # or Frame._isInRange(layer.subfields[-1], self.layers[-1])  # TODO check if this is sensible!
-            ):
-                # handle payload fields that are a duplicate of the subsequent field;
-                #    is the case for udp.payload
-                subfieldsCopy = copy(layer.subfields)
-                subfieldsCopy.pop()
-                copy(layer)
-                layer.subfields = subfieldsCopy
-                warnings.warn(UserWarning(f"Remove payload duplicate {layer.subfields[-1].name} from {layer.name}."))
+            if layer.subfields and Frame._isOffsetAndLengthMatch(layer.subfields[-1], nextlayer):
+                # handle payload fields that are a duplicate of the subsequent field (e.g., udp.payload)
+                removed = layer.subfields[-1]
+                layer.subfields = list(layer.subfields[:-1])
+                warnings.warn(UserWarning(f"Remove payload duplicate {removed.name} from {layer.name}."))
             yield from Frame._flattenFields(layer)
         # handle final field / completely ignore if in IGNORE_WHEN_FLATTENING
         upmost: Field = self.layers[-1]

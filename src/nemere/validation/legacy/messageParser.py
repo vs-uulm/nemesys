@@ -48,7 +48,7 @@ from nemere.validation.tsharkConnector import TsharkConnector, TsharkOneshot
 from nemere.core import LINKTYPES
 import nemere.validation.parsedMessage
 
-# TODO make more central
+
 logging.getLogger(__name__).setLevel(logging.DEBUG)
 
 
@@ -459,7 +459,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                     print ("Undifferentiated protocol content for protocol ", self.protocolname,
                            "\nDissector JSON is: ", self._dissectfull)
                     if "PYTEST_CURRENT_TEST" not in os.environ:
-                        IPython.embed()  # TODO how to handle this in general without the need for interaction?
+                        IPython.embed()
                     raise DissectionInsufficient("Undifferentiated protocol content for protocol ", self.protocolname,
                            "\nDissector JSON is: ", self._dissectfull)
                 if 'tcp.analysis' in [k for k, v in self._dissectfull]:
@@ -545,7 +545,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
             field was not parsed correctly. This needs manual postprosessing of the dissector output.
             Therefore, see :func:`_prehooks` and :func:`_posthooks`.
         """
-        # fix ari field sequence - TODO find better location for that
+        # fix ari field sequence - find better location for that
         for ix, fk in enumerate([fk for fk, fv in self._fieldsflat]):
             if fk == 'ari.length' and ix > 0 and self._fieldsflat[ix-1][0] == 'ari.message_name':
                 arilen = self._fieldsflat[ix]
@@ -591,7 +591,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         for foffset, (index, delim) in enumerate(toInsert):
             self._fieldsflat.insert(index + foffset, delim)
         # if there is any trailing data
-        if len(rest) > 0:  # might also be padding (TODO needs evaluation)
+        if len(rest) > 0:  # might also be padding (needs evaluation)
             if rest.startswith('20'):  # always consider a space at the start of the rest as delimiter
                 self._fieldsflat.append(('delimiter', '20'))
                 rest = rest[2:]
@@ -611,7 +611,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
             else:  # a two byte delimiter is probably still reasonable
                 raise DissectionIncomplete("Unparsed trailing field found. Value: {:s}".format(rest), rest=rest)
 
-        # make some final adjustments if necessary  # TODO move to ParsingConstants325
+        # make some final adjustments if necessary  # move to ParsingConstants325
         needsMerging = {  # merge all adjacent fields named like <key> to one field named <value>
             "dhcp.option.request_list_item": "dhcp.option.request_list"
         }
