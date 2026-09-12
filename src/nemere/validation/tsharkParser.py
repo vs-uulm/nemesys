@@ -573,18 +573,22 @@ class Frame:
                 if offsetmapGenerator.hasGaps():
                     if layer.name in parsingConstants.KNOWNNONCOVERED:
                         dummyFields = offsetmapGenerator.healUncoveredFields()
-                        warnings.warn(f"Healed gaps in {layer.name} by adding {len(dummyFields)} dummy fields.")
+                        warnings.warn(DissectionHealed(
+                            f"Healed gaps in {layer.name} by adding {len(dummyFields)} dummy fields.",
+                            layer_name=layer.name,
+                            dummy_fields=dummyFields,
+                        ))
                         flatFields.extend(dummyFields)
                         flatFields.sort(key=lambda f: f.offset)
                         offsetmapGenerator.clearOffsetMap()
-                    else:
+                    elif layer.name not in parsingConstants.IGNORENONCOVERED and layer.name not in parsingConstants.FLATTEN_SUBFIELDS_WITH_GAPS:
                         logging.getLogger(__name__).warning(
                             f"Dissection gaps found in {layer.name} at offsets {offsetmapGenerator.offsetmap}. "
                             "Consider adding this layer to KNOWNNONCOVERED if gaps are expected."
                         )
                         # Optionally: we could still choose to return the layer itself if gaps are critical
                 
-                if not offsetmapGenerator.hasGaps() or layer.name in ['nbss']:
+                if not offsetmapGenerator.hasGaps() or layer.name in parsingConstants.FLATTEN_SUBFIELDS_WITH_GAPS:
                     for subField in flatFields:
                         if subField.name in parsingConstants.IGNORE_WHEN_FLATTENING:
                             # completely ignore
@@ -679,6 +683,20 @@ class DissectionBroken(UserWarning):
         :param baseEntries: Fields in this layer with the same field (base) name.
         """
         self.baseEntries = baseEntries
+        super().__init__(message)
+
+
+class DissectionHealed(UserWarning):
+    def __init__(self, message, layer_name: Optional[str] = None, dummy_fields: Optional[List['Field']] = None):
+        """
+        Warning emitted when gaps in a layer are healed by adding dummy fields.
+
+        :param message: Warning message
+        :param layer_name: Name of the layer that had gaps healed
+        :param dummy_fields: List of dummy fields added to heal gaps
+        """
+        self.layer_name = layer_name
+        self.dummy_fields = dummy_fields
         super().__init__(message)
 
 
@@ -979,4 +997,3 @@ class FrameInspector:
             for offset, prefld in msgoffs.items():
                 names = [preField.name if preField else None for preField in prefld]
                 yield self.frame.number, offset, *names,
-

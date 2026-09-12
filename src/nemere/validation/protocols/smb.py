@@ -90,6 +90,7 @@ class SMB(ParsingConstants):
     INCOMPLETEFIELDS = []
     KNOWNNONCOVERED = []
     IGNORENONCOVERED = []
+    FLATTEN_SUBFIELDS_WITH_GAPS = ['nbss']
 
     # mapping of field names to general value types.
     TYPELOOKUP: Dict[str, str] = dict()
@@ -439,15 +440,13 @@ class SMB(ParsingConstants):
     TYPELOOKUP['smb2.header_len'] = '???'  # has value: 4000
     TYPELOOKUP['smb2.impersonation.level'] = '???'  # has value: 02000000
     TYPELOOKUP['smb2.ioctl.enumerate_snapshots.array_size'] = 'int_le'  # has value: 02000000
-    TYPELOOKUP['smb2.ioctl.enumerate_snapshots.num_snapshots'] = 'int_le'  # has value: 00000000
-    TYPELOOKUP['smb2.ioctl.enumerate_snapshots.num_snapshots_returned'] = 'int_le'  # has value: 00000000
+    TYPELOOKUP['smb2.ioctl.shadow_copy.count'] = 'int_le'  # has value: 02000000
+    TYPELOOKUP['smb2.ioctl.shadow_copy.num_labels'] = 'int_le'  # has value: 00000000
+    TYPELOOKUP['smb2.ioctl.shadow_copy.num_volumes'] = 'int_le'  # has value: 00000000
     TYPELOOKUP['smb2.ioctl.flags'] = '???'  # has value: 01000000
     TYPELOOKUP['smb2.ioctl.function'] = 'enum'  # has value: a8000900
     TYPELOOKUP['smb2.ioctl.in'] = '???'  # has value: 14020000000000001000000000004d007300460074006500570064007300
     TYPELOOKUP['smb2.ioctl.out'] = '???'  # has value: 050002031000000064000000020000004c00000000000000010000000000...
-    TYPELOOKUP['smb2.ioctl.shadow_copy.count'] = 'int_le'  # has value: 02000000
-    TYPELOOKUP['smb2.ioctl.shadow_copy.num_labels'] = 'int_le'  # has value: 00000000
-    TYPELOOKUP['smb2.ioctl.shadow_copy.num_volumes'] = 'int_le'  # has value: 00000000
     TYPELOOKUP['smb2.last_access.time'] = '???'  # has value: 0000000000000000
     TYPELOOKUP['smb2.last_change.time'] = '???'  # has value: 0000000000000000
     TYPELOOKUP['smb2.last_write.time'] = '???'  # has value: 0000000000000000
@@ -632,6 +631,7 @@ class SMB422(SMB):
     ]
     KNOWNNONCOVERED = [ 'smb', 'smb2', ]
     IGNORENONCOVERED = [ 'smb.fid' ]
+    FLATTEN_SUBFIELDS_WITH_GAPS = ['nbss']
     PSEUDOFIELDS = [
         'smb.fid.mapped_in', 'Maximal Share Access Rights', 'Guest Maximal Share Access Rights',
         'smb.response_to', 'smb.time', 'smb.security_blob', 'smb.path', 'smb.fid', 'Requested Dialects',
@@ -681,4 +681,3 @@ class SMB422(SMB):
         'smb2.time', 'smb2.share_type', 'smb2.tcon_frame', 'smb2.auth_frame', 'smb2.share_type', 'smb2.tcon_frame',
         'smb2.auth_frame', 'smb2.response_to', 'Pointer to Ctr (srvsvc_NetShareCtr)', 'smb2.notify.watch',
     ]
-

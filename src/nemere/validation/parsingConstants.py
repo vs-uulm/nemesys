@@ -322,6 +322,8 @@ class ParsingConstants(object):
                     + list(chain.from_iterable(p.KNOWNNONCOVERED for p in compatibleProtocols)))
         self.IGNORENONCOVERED = (type(self)._collect_attribute("IGNORENONCOVERED")
                     + list(chain.from_iterable(p.IGNORENONCOVERED for p in compatibleProtocols)))
+        self.FLATTEN_SUBFIELDS_WITH_GAPS = (type(self)._collect_attribute("FLATTEN_SUBFIELDS_WITH_GAPS")
+                    + list(chain.from_iterable(p.FLATTEN_SUBFIELDS_WITH_GAPS for p in compatibleProtocols)))
         # # # # # # # # # # # # # # # # # # # # # #
 
     """
@@ -395,6 +397,11 @@ class ParsingConstants(object):
     """
     Suppress warnings about not fully covered by subfields in nemere.validation.tsharkParser.FrameInspector._flattenFields 
        "Returning field itself."
+    """
+
+    FLATTEN_SUBFIELDS_WITH_GAPS = list()
+    """
+    Yield subfields even if the field is not fully covered by subfields (e.g. session layer header like 'nbss').
     """
     # # # # # # # # # # # # # # # # # # # # # #
 
@@ -621,6 +628,7 @@ class ParsingConstants226(ParsingConstants):
     INCOMPLETEFIELDS = []
     KNOWNNONCOVERED = []
     IGNORENONCOVERED = []
+    FLATTEN_SUBFIELDS_WITH_GAPS = []
 
     # mapping of field names to general value types.
     # see also Wireshark dissector reference: https://www.wireshark.org/docs/dfref/
@@ -864,6 +872,7 @@ class ParsingConstants263(ParsingConstants226):
     INCOMPLETEFIELDS = []
     KNOWNNONCOVERED = []
     IGNORENONCOVERED = []
+    FLATTEN_SUBFIELDS_WITH_GAPS = []
 
 
 class ParsingConstants325(ParsingConstants263):
@@ -897,6 +906,7 @@ class ParsingConstants325(ParsingConstants263):
     INCOMPLETEFIELDS = []
     KNOWNNONCOVERED = []
     IGNORENONCOVERED = []
+    FLATTEN_SUBFIELDS_WITH_GAPS = []
 
     TYPELOOKUP = dict()
     # dhcp
@@ -951,6 +961,7 @@ class ParsingConstants325(ParsingConstants263):
     TYPELOOKUP['dhcp.client_network_id_minor'] = 'int'  # version number; has value: 01
     TYPELOOKUP['dhcp.option.dhcp_auto_configuration'] = 'enum'  # has value: 01
     TYPELOOKUP['dhcp.option.message'] = 'chars'
+    TYPELOOKUP['dhcp.option.value'] = 'bytes'  # has value: 011c02030f06770c2c2f1a792a
 
     # noinspection PyUnusedLocal
     @staticmethod
@@ -1034,5 +1045,6 @@ class ParsingConstants422(ParsingConstants325):
     ]
     KNOWNNONCOVERED = ['nbns']
     IGNORENONCOVERED = ['dhcp.option.type']
+    FLATTEN_SUBFIELDS_WITH_GAPS = []
 
     TYPELOOKUP = dict()

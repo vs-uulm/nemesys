@@ -44,7 +44,7 @@ from nemere.core.loader import SpecimenLoader
 from nemere.validation import DissectionInvalidError
 from nemere.validation.dissectedMessage import DissectedMessage, ParsedMessage
 from nemere.validation.parsingConstants import ParsingConstants
-from nemere.validation.tsharkParser import TsharkParser, FrameInspector, Frame, parsingConstants
+from nemere.validation.tsharkParser import TsharkParser, FrameInspector, Frame, DissectionHealed, parsingConstants
 from nemere.visualization.bcolors import WARNING, ENDC
 from nemere.visualization.coloreDiff import coloreDiff
 
@@ -325,8 +325,7 @@ class DissectionHandler:
                                  for field, layer in overlappingFields)
                 if any(knownOverlaps):
                     continue
-                if isinstance(warn.message, UserWarning) \
-                        and str(warn.message).startswith("Heal not fully covered field"):
+                if isinstance(warn.message, DissectionHealed):
                     continue
                 print(f"FrameInspector {WARNING}Warning{ENDC}:", warn.message)
 

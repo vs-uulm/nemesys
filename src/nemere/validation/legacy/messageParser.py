@@ -708,7 +708,10 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                     if len(nodevalue) % 2 != 0 and all(char in string.hexdigits for char in nodevalue):
                         # like this: nodevalue = '0' + nodevalue
                         # so rather fail:
-                        raise DissectionInvalidError(f"The field {fieldkey} dissection received from tshark contains {nodevalue} instead of a valid hex string.\nSubnode: {subnode}.")
+                        raise DissectionInvalidError(
+                            f"The field {fieldkey} dissection received from tshark "
+                            f"contains {nodevalue} instead of a valid hex string.\nSubnode: {subnode}."
+                        )
                     subfields.extend([(fieldkey[:-len(RAW_KEY)],
                                       nodevalue),])
 
