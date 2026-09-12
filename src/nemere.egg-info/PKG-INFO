@@ -21,3 +21,4 @@ Requires-Dist: notebook>=7.6.2
 Requires-Dist: ipykernel>=7.3.0
 Requires-Dist: tqdm>=4.70.0
 Requires-Dist: pandas>=2.3.3
+Requires-Dist: cryptography>=50.0.1

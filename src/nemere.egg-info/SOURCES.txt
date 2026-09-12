@@ -28,12 +28,17 @@ src/nemere/validation/protocols/__init__.py
 src/nemere/validation/protocols/ari.py
 src/nemere/validation/protocols/autounlock.py
 src/nemere/validation/protocols/awdl.py
+src/nemere/validation/protocols/dhcp.py
 src/nemere/validation/protocols/dns.py
 src/nemere/validation/protocols/eth.py
 src/nemere/validation/protocols/icmp.py
 src/nemere/validation/protocols/ip.py
 src/nemere/validation/protocols/ipv6.py
+src/nemere/validation/protocols/irc.py
+src/nemere/validation/protocols/nbns.py
+src/nemere/validation/protocols/ntp.py
 src/nemere/validation/protocols/smb.py
+src/nemere/validation/protocols/smtp.py
 src/nemere/validation/protocols/tcp.py
 src/nemere/validation/protocols/udp.py
 src/nemere/validation/protocols/wlan.py
@@ -44,5 +49,6 @@ tests/test_integration_pcap_dissection.py
 tests/test_message.py
 tests/test_netzob_compat.py
 tests/test_parsedMessage.py
+tests/test_parsing_constants.py
 tests/test_pcap_importer.py
 tests/test_tsharkparser.py

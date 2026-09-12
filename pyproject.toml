@@ -26,6 +26,7 @@ dependencies = [
     "ipykernel>=7.3.0",
     "tqdm>=4.70.0",
     "pandas>=2.3.3",
+    "cryptography>=50.0.1",
 ]
 
 [project.scripts]
