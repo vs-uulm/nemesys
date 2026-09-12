@@ -52,7 +52,7 @@ from nemere.validation.parsingConstants import ParsingConstants
 from nemere.core.message import RawMessage
 
 
-class _restricted_classmethod:
+class _restricted_classmethod(classmethod):
     """
     Custom `classmethod` that raises a TypeError when the decorated method
     is called on an instance instead of the class type.
@@ -69,10 +69,7 @@ class _restricted_classmethod:
             )
         return MethodType(self.method, cls)
 
-# currently all static type checkers (pyright, mypy, ...) hard codes `@classmethod` and `@staticmethod`,
-# so even with the above decorator, the first argument to the method would be inferred as `Self@T`
-# and not `type[T]`, so this is only to make the static type checker happy.
-restricted_classmethod = classmethod if TYPE_CHECKING else _restricted_classmethod
+restricted_classmethod = _restricted_classmethod
 
 
 class ParsedMessage(ABC):
