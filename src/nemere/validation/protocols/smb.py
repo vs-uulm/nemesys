@@ -1,3 +1,7 @@
+"""
+SMB / NetBIOS Protocol Parsing Constants.
+"""
+
 import re
 from typing import Dict, Union, List, Tuple
 
@@ -6,7 +10,7 @@ from packaging.version import Version
 from ..parsingConstants import MessageTypeIdentifiers, ParsingConstants
 
 
-class SMB_ICMP(MessageTypeIdentifiers):
+class MTID_SMB(MessageTypeIdentifiers):
     FOR_PROTCOL = {
         'nbss'  : ['nbss.type', {
             'field': 'smb.cmd',
@@ -45,9 +49,9 @@ class SMB_ICMP(MessageTypeIdentifiers):
     }
 
 
-class SMB226(ParsingConstants):
+class SMB(ParsingConstants):
     COMPATIBLE_TO = Version('2.2.6')
-    MESSAGE_TYPE_IDS = SMB_ICMP
+    MESSAGE_TYPE_IDS = MTID_SMB
 
     IGNORE_FIELDS = [
         'smb.max_raw',
@@ -128,13 +132,11 @@ class SMB226(ParsingConstants):
     TYPELOOKUP['nbdgm.type'] = 'enum'
 
 
-class SMB(SMB226):
+class SMB325(SMB):
     COMPATIBLE_TO = Version('3.2.5')
-    MESSAGE_TYPE_IDS = SMB_ICMP
+    MESSAGE_TYPE_IDS = MTID_SMB
 
-    # This means the full name including the '_raw' suffix, if desired
-    IGNORE_FIELDS = [ 'icmp.ident_le_raw', 'icmp.seq_le_raw' ]
-
+    IGNORE_FIELDS = []
     EXCLUDE_SUB_FIELDS = []
     INCLUDE_SUBFIELDS = [
         'SMB Header', 'Negotiate Protocol Response (0x72)', 'Session Setup AndX Request (0x73)',
@@ -156,12 +158,7 @@ class SMB(SMB226):
         'Locking AndX Request (0x24)', 'Locking AndX Response (0x24)', 'Echo Request (0x2b)', 'Echo Response (0x2b)',
         'Unlocks', 'Unlock', 'Locks', 'Lock', 'SET_FILE_INFO Parameters', 'SET_FILE_INFO Data',
         'NT QUERY SECURITY DESC Parameters', 'NT QUERY SECURITY DESC Data', 'NT Security Descriptor',
-        'NT User (DACL) ACL'
-        # 'dcerpc.cn_ctx_item', 'dcerpc.cn_bind_abstract_syntax', 'dcerpc.cn_bind_trans',
-        # 'smb.security_blob_tree', 'gss-api',
-        # 'spnego', 'spnego.negTokenInit_element', 'spnego.mechTypes_tree', 'spnego.negHints_element',
-        # 'ntlmssp', 'ntlmssp.version', 'ntlmssp.challenge.target_name_tree', 'ntlmssp.challenge.target_info',
-        # 'Servers', 'lanman.server_tree'
+        'NT User (DACL) ACL',
     ]
     INCLUDE_SUBFIELDS_RE = [re.compile(pattern) for pattern in [
         'NT ACE: .*'
@@ -182,562 +179,437 @@ class SMB(SMB226):
     # see https://www.wireshark.org/docs/dfref/s/smb.html
 
     # smb has mostly little endian numbers
-    TYPELOOKUP['browser.server_type'] = 'int_le'  # has value: 2b108400
+    TYPELOOKUP['browser.server_type'] = 'int_le'
 
-    TYPELOOKUP['lanman.available_count'] = 'int_le'  # has value: 0b00
-    TYPELOOKUP['lanman.convert'] = 'int_le'  # has value: 3f0f
-    TYPELOOKUP['lanman.entry_count'] = 'int_le'  # has value: 0b00
-    TYPELOOKUP['lanman.server.comment'] = 'chars'  # has value: 00
-    TYPELOOKUP['lanman.server.major'] = 'int'  # has value: 05
-    TYPELOOKUP['lanman.server.minor'] = 'int'  # has value: 02
-    TYPELOOKUP['lanman.server.name'] = 'chars'  # has value: 44432d424c5545000000000000000000
-    TYPELOOKUP['lanman.status'] = 'int_le'  # has value: 0000
+    TYPELOOKUP['lanman.available_count'] = 'int_le'
+    TYPELOOKUP['lanman.convert'] = 'int_le'
+    TYPELOOKUP['lanman.entry_count'] = 'int_le'
+    TYPELOOKUP['lanman.server.comment'] = 'chars'
+    TYPELOOKUP['lanman.server.major'] = 'int'
+    TYPELOOKUP['lanman.server.minor'] = 'int'
+    TYPELOOKUP['lanman.server.name'] = 'chars'
+    TYPELOOKUP['lanman.status'] = 'int_le'
 
-    TYPELOOKUP['nbdgm.destination_name'] = 'chars'  # has value: 20454e464445494550454e454643414341434143414341434143...
-    TYPELOOKUP['nbdgm.dgram_id'] = 'id'  # has value: 8132
-    TYPELOOKUP['nbdgm.dgram_len'] = 'len'  # has value: 00a2
-    TYPELOOKUP['nbdgm.flags'] = 'flags'  # has value: 0e
-    TYPELOOKUP['nbdgm.pkt_offset'] = 'int'  # has value: 0000
-    TYPELOOKUP['nbdgm.source_name'] = 'chars'  # has value: 204547454d4542454e454643414341434143414341434143414341434...
-    TYPELOOKUP['nbdgm.src.ip'] = 'addr'  # has value: a9fef3cc
-    TYPELOOKUP['nbdgm.src.port'] = 'addr'  # has value: 008a
-    TYPELOOKUP['nbdgm.type'] = 'enum'  # has value: 11
+    TYPELOOKUP['nbdgm.destination_name'] = 'chars'
+    TYPELOOKUP['nbdgm.dgram_id'] = 'id'
+    TYPELOOKUP['nbdgm.dgram_len'] = 'len'
+    TYPELOOKUP['nbdgm.flags'] = 'flags'
+    TYPELOOKUP['nbdgm.pkt_offset'] = 'int'
+    TYPELOOKUP['nbdgm.source_name'] = 'chars'
+    TYPELOOKUP['nbdgm.src.ip'] = 'addr'
+    TYPELOOKUP['nbdgm.src.port'] = 'addr'
+    TYPELOOKUP['nbdgm.type'] = 'enum'
 
     TYPELOOKUP['nbss.continuation_data'] = 'bytes'
-    TYPELOOKUP['nbss.flags'] = 'flags'  # has value: 00
-    TYPELOOKUP['nbss.length'] = 'int'  # has value: 000048
-    TYPELOOKUP['nbss.type'] = 'enum'  # has value: 00
+    TYPELOOKUP['nbss.flags'] = 'flags'
+    TYPELOOKUP['nbss.length'] = 'int'
+    TYPELOOKUP['nbss.type'] = 'id'
 
-    TYPELOOKUP['smb.access.check_if_office'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.access.generic_all'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.access.generic_execute'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.access.generic_read'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.access.generic_write'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.access.maximum_allowed'] = 'int'  # has value: 01
-    TYPELOOKUP['smb.access.open_for_backup_intent'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.access.system_security'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.access_mask'] = 'flags'  # has value: 02000000
-    TYPELOOKUP['smb.account'] = 'chars'  # has value: 00
-    TYPELOOKUP['smb.account_dom'] = 'chars'  # has value: 00
-    TYPELOOKUP['smb.action'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['smb.alloc_size64'] = 'int_le'  # has value: 0000000000000000
-    TYPELOOKUP['smb.bcount'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['smb.byte_count'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['smb.capabilities'] = 'flags'  # has value: d3f300e0
-    TYPELOOKUP['smb.close.last_write'] = 'int_le'  # has value: ffffffff
-    TYPELOOKUP['smb.cmd'] = 'enum'  # has value: 72
-    TYPELOOKUP['smb.create.action'] = 'int_le'  # has value: 01000000
-    TYPELOOKUP['smb.create.disposition'] = 'int_le'  # has value: 01000000
-    TYPELOOKUP['smb.create.extattributes'] = 'flags'  # has value: 80000000
-    TYPELOOKUP['smb.create.impersonation_level'] = 'int_le'  # has value: 02000000
-    TYPELOOKUP['smb.create.options'] = 'flags'  # has value: 40004000
-    TYPELOOKUP['smb.create.options.backup_intent'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.options.complete_if_oplocked'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.options.delete_on_close'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.options.directory'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.options.no_ea_knowledge'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.options.non_directory'] = 'int'  # has value: 01
-    TYPELOOKUP['smb.create.options.open_by_fileid'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.options.open_for_free_space_query'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.options.open_reparse_point'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.options.random_access'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.options.reserve_opfilter'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.options.sequential_only'] = 'int'  # has value: 01
-    TYPELOOKUP['smb.create.options.sync_io_alert'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.options.sync_io_nonalert'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.options.write_through'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.create.security_flags'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.create_flags'] = 'flags'  # has value: 16000000
-    TYPELOOKUP['smb.create_time'] = 'timestamp_le'  # has value: f5073e527d7bd401
-    TYPELOOKUP['smb.data.offset'] = 'int_le'  # has value: 3c00
-    TYPELOOKUP['smb.data_len_low'] = 'int_le'  # has value: 3c00
-    TYPELOOKUP['smb.dfs.flags'] = 'flags'  # has value: 0000
-    TYPELOOKUP['smb.dfs.referral.alt_path'] = 'chars'  # has value: 0000
-    TYPELOOKUP['smb.dfs.referral.alt_path_offset'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['smb.dfs.referral.flags'] = 'flags'  # has value: 0000
-    TYPELOOKUP['smb.dfs.referral.node'] = 'chars'  # has value: 5c00440043002d0042004c00550045005c0053005900530056004f00...
-    TYPELOOKUP['smb.dfs.referral.node_offset'] = 'int_le'  # has value: 2000
-    TYPELOOKUP['smb.dfs.referral.path'] = 'chars'  # has value: 0000
-    TYPELOOKUP['smb.dfs.referral.path_offset'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['smb.dfs.referral.proximity'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['smb.dfs.referral.server_type'] = 'enum'  # has value: 0001
-    TYPELOOKUP['smb.dfs.referral.size'] = 'int_le'  # has value: 4400
-    TYPELOOKUP['smb.dfs.referral.ttl'] = 'int_le'  # has value: 2c010000
-    TYPELOOKUP['smb.dfs.referral.version'] = 'enum'  # has value: 0003
-    TYPELOOKUP['smb.dfs.referral_count'] = 'int_le'  # has value: 0100
-    TYPELOOKUP['smb.dfs.referral_resp_flags'] = 'flags'  # has value: 0100
-    TYPELOOKUP['smb.dialect.index'] = 'int_le'  # has value: 0500
-    TYPELOOKUP['smb.ea_size'] = 'int_le'  # has value: 00000000
-    TYPELOOKUP['smb.echo.count'] = 'int_le'  # has value: 0100
-    TYPELOOKUP['smb.echo.data'] = 'chars'  # has value: 7465737400
-    TYPELOOKUP['smb.echo.seq_num'] = 'int_le'  # has value: 0100
-    TYPELOOKUP['smb.end_of_file'] = 'int_le'  # has value: 0000000000000000
-    TYPELOOKUP['smb.ext_sec'] = 'flags'  # has value: 02
-    TYPELOOKUP['smb.ff2.resume.file_index'] = 'int_le'  # has value: 00000000
-    TYPELOOKUP['smb.fid'] = 'id'  # has value: 0040
-    TYPELOOKUP['smb.file.alloc_size'] = 'int_le'  # has value: 0010000000000000
-    TYPELOOKUP['smb.file.end_of_file'] = 'int_le'  # has value: e800000000000000
-    TYPELOOKUP['smb.file.fs_attr.max_file_name_len'] = 'int_le'  # has value: ff000000
-    TYPELOOKUP['smb.file.fs_attr.support'] = 'flags'  # has value: ff000700
-    TYPELOOKUP['smb.file.fs_attr.support.compressed_files'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file.fs_attr.support.encryption'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.file.fs_attr.support.extended_attributes'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file.fs_attr.support.file_compression'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.file.fs_attr.support.is_compressed'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file.fs_attr.support.named_streams'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.file.fs_attr.support.object_ids'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.file.fs_attr.support.persistent_acls'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.file.fs_attr.support.quotas'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.file.fs_attr.support.reparse_points'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.file.fs_attr.support.sparse_files'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.file.fs_attr.support.unicode_on_disk'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.file.fs_attr.support.volume_quotas'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file.fs_attr.type'] = 'chars'  # has value: 4e005400460053000000
-    TYPELOOKUP['smb.file.fs_attr.type_len'] = 'int_le'  # has value: 08000000
-    TYPELOOKUP['smb.file.index_number'] = 'int_le'  # has value: 0000000000000000
-    TYPELOOKUP['smb.file.last_access_time'] = 'timestamp_le'  # has value: f5073e527d7bd401
-    TYPELOOKUP['smb.file.last_change_time'] = 'timestamp_le'  # has value: f5073e527d7bd401
-    TYPELOOKUP['smb.file.last_write_time'] = 'timestamp_le'  # has value: f5073e527d7bd401
-    TYPELOOKUP['smb.file.num_links'] = 'int_le'  # has value: 01000000
-    TYPELOOKUP['smb.file_attributes'] = 'flags'  # has value: 8000
-    TYPELOOKUP['smb.file_attributes.archive'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.file_attributes.compressed'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file_attributes.directory'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file_attributes.encrypted'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file_attributes.hidden'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file_attributes.normal'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file_attributes.not_content_indexed'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file_attributes.offline'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file_attributes.read_only'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file_attributes.reparse_point'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file_attributes.sparse'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file_attributes.system'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file_attributes.temporary'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.file_name'] = 'chars'  # has value: 5c00440043002d0042004c00550045005c0073007900730076006f00...
-    TYPELOOKUP['smb.file_name_len'] = 'int_le'  # has value: 3e00
-    TYPELOOKUP['smb.file_type'] = 'enum'  # has value: 0000
-    TYPELOOKUP['smb.flags'] = 'flags'  # has value: 18
-    TYPELOOKUP['smb.flags.canonical_pathnames'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags.caseless_pathnames'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.flags.notify'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags.oplock'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags.receive_buffer_posted'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags.reply'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags.response'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags2'] = 'flags'  # has value: 01c8
-    TYPELOOKUP['smb.flags2.compressed'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags2.dfs'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags2.eas'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags2.error_code_type'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.flags2.execute_only'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags2.extended_attributes'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags2.extended_security'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.flags2.is_long_name'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.flags2.long_names_allowed'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags2.nt_status'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.flags2.read_if_exec'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags2.security_signatures'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags2.security_signatures_required'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.flags2.unicode_strings'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.fs_attr.support'] = 'flags'  # has value: ff000700
-    TYPELOOKUP['smb.fs_attr.type'] = 'chars'  # has value: 4e005400460053000000
-    TYPELOOKUP['smb.fs_attr.type_len'] = 'int_le'  # has value: 08000000
-    TYPELOOKUP['smb.ipc_state'] = 'flags'  # has value: 0005
-    TYPELOOKUP['smb.ipc_state.blocking'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.ipc_state.call_count'] = 'int'  # has value: 00
-    TYPELOOKUP['smb.ipc_state.endpoint'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.ipc_state.mode'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.ipc_state.nonblocking'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.ipc_state.read_mode'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.last_write_time'] = 'timestamp_le'  # has value: f5073e527d7bd401
-    TYPELOOKUP['smb.lock.large.length'] = 'int_le'  # has value: 0100000000000000
-    TYPELOOKUP['smb.lock.large.offset'] = 'int_le'  # has value: 0000000000000000
-    TYPELOOKUP['smb.lock.large.pid'] = 'id'  # has value: feff
-    TYPELOOKUP['smb.lock.num_locks'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['smb.lock.num_unlocks'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['smb.lock.timeout'] = 'int_le'  # has value: 00000000
-    TYPELOOKUP['smb.lock.type'] = 'flags'  # has value: 10
-    TYPELOOKUP['smb.lock.type.change'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.lock.type.cancel_oplock'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.lock.type.large'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.lock.type.large_files'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.lock.type.shared'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.lock.type.shared_lock'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.lock_andx.length'] = 'int_le'  # has value: 01000000
-    TYPELOOKUP['smb.lock_andx.offset'] = 'int_le'  # has value: 00000000
-    TYPELOOKUP['smb.max_buffer_size'] = 'int_le'  # has value: 0443
-    TYPELOOKUP['smb.max_mpx_count'] = 'int_le'  # has value: 3200
-    TYPELOOKUP['smb.max_raw'] = 'int_le'  # has value: 00000100
-    TYPELOOKUP['smb.max_raw_buffer_size'] = 'int_le'  # has value: 00000100
-    TYPELOOKUP['smb.max_vcs_number'] = 'int_le'  # has value: 0100
-    TYPELOOKUP['smb.mid'] = 'id'  # has value: 4500
-    TYPELOOKUP['smb.native_lanman'] = 'chars'  # has value: 57696e646f7773205365727665722032303033203337393020536572...
-    TYPELOOKUP['smb.native_os'] = 'chars'  # has value: 57696e646f777320352e3200
-    TYPELOOKUP['smb.next_command'] = 'enum'  # has value: ff
-    TYPELOOKUP['smb.next_offset'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['smb.nt.access_mask'] = 'flags'  # has value: 89001200
-    TYPELOOKUP['smb.nt.access_mask.generic_all'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.access_mask.generic_execute'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.access_mask.generic_read'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.access_mask.generic_write'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.access_mask.maximum_allowed'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.access_mask.read_control'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.access_mask.synchronize'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.access_mask.system_security'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.access_mask.write_dac'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.access_mask.write_owner'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.flags'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.flags.container_inherit'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.flags.failed_access'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.flags.inherit_only'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.flags.no_propagate_inherit'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.flags.non_directory'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.flags.object_inherit'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.flags.successful_access'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.mask'] = 'flags'  # has value: ff011f00
-    TYPELOOKUP['smb.nt.ace.mask.generic_all'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.mask.generic_execute'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.mask.generic_read'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.mask.generic_write'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.mask.maximum_allowed'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.mask.read_control'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.ace.mask.synchronize'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.ace.mask.system_security'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ace.mask.write_dac'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.ace.mask.write_owner'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.ace.size'] = 'int_le'  # has value: 1400
-    TYPELOOKUP['smb.nt.ace.type'] = 'enum'  # has value: 00
-    TYPELOOKUP['smb.nt.acl.ace_count'] = 'int_le'  # has value: 0300
-    TYPELOOKUP['smb.nt.acl.revision'] = 'enum'  # has value: 0200
-    TYPELOOKUP['smb.nt.acl.size'] = 'int_le'  # has value: 5000
-    TYPELOOKUP['smb.nt.cancel.uid'] = 'id'  # has value: 0008
-    TYPELOOKUP['smb.nt.file.access_mask.append_data'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file.access_mask.delete'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file.access_mask.delete_child'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file.access_mask.execute'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.file.access_mask.read_attributes'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.file.access_mask.read_data'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.file.access_mask.read_ea'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file.access_mask.write_attributes'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file.access_mask.write_data'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file.access_mask.write_ea'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file_attributes.archive'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file_attributes.compressed'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file_attributes.directory'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file_attributes.encrypted'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file_attributes.hidden'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file_attributes.normal'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.file_attributes.not_content_indexed'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file_attributes.offline'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file_attributes.read_only'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file_attributes.reparse_point'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file_attributes.sparse'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file_attributes.system'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.file_attributes.temporary'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.function'] = 'enum'  # has value: 0200
-    TYPELOOKUP['smb.nt.ioctl.completion_filter.attributes'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ioctl.completion_filter.creation_time'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ioctl.completion_filter.dir_name'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ioctl.completion_filter.ea'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ioctl.completion_filter.file_name'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.ioctl.completion_filter.last_access_time'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ioctl.completion_filter.last_write_time'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.ioctl.completion_filter.security'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ioctl.completion_filter.size'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.ioctl.flags'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.ioctl.function'] = 'enum'  # has value: 00000900
-    TYPELOOKUP['smb.nt.ioctl.isfsctl'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.ioctl.max_data_count'] = 'int_le'  # has value: 00100000
-    TYPELOOKUP['smb.nt.ioctl.max_param_count'] = 'int_le'  # has value: 00000000
-    TYPELOOKUP['smb.nt.ioctl.watch_tree'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.notify.action'] = 'enum'  # has value: 03000000
-    TYPELOOKUP['smb.nt.notify.completion_filter'] = 'flags'  # has value: 13000000
-    TYPELOOKUP['smb.nt.notify.file_name'] = 'chars'  # has value: 74006500730074002e00740078007400
-    TYPELOOKUP['smb.nt.notify.file_name_len'] = 'int_le'  # has value: 10000000
-    TYPELOOKUP['smb.nt.notify.next_offset'] = 'int_le'  # has value: 00000000
-    TYPELOOKUP['smb.nt.notify_flags'] = 'flags'  # has value: 0000
-    TYPELOOKUP['smb.nt.qsd.flags'] = 'flags'  # has value: 04000000
-    TYPELOOKUP['smb.nt.qsd.flags.dacl'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.qsd.flags.group'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.qsd.flags.owner'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.qsd.flags.sacl'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control'] = 'flags'  # has value: 1480
-    TYPELOOKUP['smb.nt.sec_desc.control.dacl_auto_inherit_req'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control.dacl_auto_inherited'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.sec_desc.control.dacl_defaulted'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control.dacl_present'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.sec_desc.control.dacl_protected'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control.dacl_trusted'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control.group_defaulted'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control.owner_defaulted'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control.rm_control_valid'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control.sacl_auto_inherit_req'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control.sacl_auto_inherited'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control.sacl_defaulted'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control.sacl_present'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control.sacl_protected'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.control.self_relative'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.nt.sec_desc.control.server_security'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.nt.sec_desc.dacl_offset'] = 'int_le'  # has value: 14000000
-    TYPELOOKUP['smb.nt.sec_desc.group_offset'] = 'int_le'  # has value: 00000000
-    TYPELOOKUP['smb.nt.sec_desc.owner_offset'] = 'int_le'  # has value: 00000000
-    TYPELOOKUP['smb.nt.sec_desc.revision'] = 'enum'  # has value: 01
-    TYPELOOKUP['smb.nt.sec_desc.sacl_offset'] = 'int_le'  # has value: 00000000
-    TYPELOOKUP['smb.nt.sid'] = 'chars'  # has value: 01010000000000050b000000
-    TYPELOOKUP['smb.nt.sid.auth'] = 'int'  # has value: 000000000005
-    TYPELOOKUP['smb.nt.sid.num_auth'] = 'int'  # has value: 01
-    TYPELOOKUP['smb.nt.sid.revision'] = 'enum'  # has value: 01
-    TYPELOOKUP['smb.nt.sid.subauth'] = 'id'  # has value: 0b000000
-    TYPELOOKUP['smb.nt_error'] = 'enum'  # has value: 00000000
-    TYPELOOKUP['smb.nt_status'] = 'enum'  # has value: 00000000
-    TYPELOOKUP['smb.offset'] = 'int_le'  # has value: 00000000
-    TYPELOOKUP['smb.offset64'] = 'int_le'  # has value: 0000000000000000
-    TYPELOOKUP['smb.oplock_level'] = 'enum'  # has value: 00
-    TYPELOOKUP['smb.os'] = 'chars'  # has value: 57696e646f777320323030322053657276696365205061636b20322032...
-    TYPELOOKUP['smb.param.offset'] = 'int_le'  # has value: 3800
-    TYPELOOKUP['smb.param_count'] = 'int_le'  # has value: 0200
-    TYPELOOKUP['smb.param_count_low'] = 'int_le'  # has value: 0400
-    TYPELOOKUP['smb.param_offset'] = 'int_le'  # has value: 4400
-    TYPELOOKUP['smb.pass_len'] = 'int_le'  # has value: 0100
-    TYPELOOKUP['smb.password'] = 'chars'  # has value: 00
-    TYPELOOKUP['smb.path'] = 'chars'  # has value: 5c00440043002d0042004c00550045005c0073007900730076006f00...
-    TYPELOOKUP['smb.pid'] = 'id'  # has value: feff
-    TYPELOOKUP['smb.pid_high'] = 'id'  # has value: 0000
-    TYPELOOKUP['smb.primary_domain'] = 'chars'  # has value: 424c554500
-    TYPELOOKUP['smb.qpi_loi'] = 'enum'  # has value: 0701
-    TYPELOOKUP['smb.remaining'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['smb.response_andx.offset'] = 'int_le'  # has value: a800
-    TYPELOOKUP['smb.response_andx.reserved'] = 'bytes'  # has value: 00
-    TYPELOOKUP['smb.reserved'] = 'bytes'  # has value: 00
-    TYPELOOKUP['smb.sc'] = 'enum'  # has value: 03
-    TYPELOOKUP['smb.search.attribute'] = 'flags'  # has value: 1600
-    TYPELOOKUP['smb.search.attribute.archive'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.search.attribute.directory'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.search.attribute.hidden'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.search.attribute.read_only'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.search.attribute.system'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.search.attribute.volume'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.search.count'] = 'int_le'  # has value: 8800
-    TYPELOOKUP['smb.search.eos'] = 'flags'  # has value: 0100
-    TYPELOOKUP['smb.search.ea_error_offset'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['smb.search.flags'] = 'flags'  # has value: 0600
-    TYPELOOKUP['smb.search.flags.backup_intent'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.search.flags.close_at_eos'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.search.flags.close_eos'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.search.flags.continue_search'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.search.flags.eos'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.search.flags.find_with_backup_intent'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.search.flags.resume_keys'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.search.last_name_offset'] = 'int_le'  # has value: 5c00
-    TYPELOOKUP['smb.search.storage_type'] = 'enum'  # has value: 00000000
-    TYPELOOKUP['smb.sec_blob_len'] = 'int_le'  # has value: 4a00
-    TYPELOOKUP['smb.sec_mode'] = 'flags'  # has value: 0f
-    TYPELOOKUP['smb.sec_mode.encrypt'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.sec_mode.pw_encrypt'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.sec_mode.signatures'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.sec_mode.signatures_req'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.sec_mode.user'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.compression'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.server_cap.dfs'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.ext_sec'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.infolevel_passthru'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.is_large_file'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.large_files'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.large_rdx'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.large_wrx'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.level_ii_oplocks'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.lock_and_read'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.lwio'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.server_cap.mp_msg_start'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.server_cap.nt_find'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.nt_smbs'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.nt_status'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.raw_mode'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.rpc_remote_apis'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.server_cap.status32'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.server_cap.time_is_utc'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.server_cap.unix'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.server_date_time'] = 'timestamp_le'  # has value: 723223405747
-    TYPELOOKUP['smb.server_timezone'] = 'int_le'  # has value: 88ff
-    TYPELOOKUP['smb.service'] = 'chars'  # has value: 3f3f3f3f3f00
-    TYPELOOKUP['smb.session.action.guest'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.session.action.guest_null'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.session.action.guest_user'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.session.action.null'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.session.action.user'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.session.action_flags'] = 'flags'  # has value: 0000
-    TYPELOOKUP['smb.session_key'] = 'id'  # has value: 00000000
-    TYPELOOKUP['smb.share_access'] = 'flags'  # has value: 07000000
-    TYPELOOKUP['smb.share_access.delete'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.share_access.read'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.share_access.write'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.signature'] = 'id'  # has value: 0000000000000000
-    TYPELOOKUP['smb.support.dfs'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.support.dfs_share'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.support.extended_signature'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.support.flags'] = 'flags'  # has value: 0100
-    TYPELOOKUP['smb.support.force_extended_security'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.support.force_user_security'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.support.guest'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.support.guest_null'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.support.guest_user'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.support.null'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.support.priv_search'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.support.restrict_anonymous'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.support.search_bits'] = 'flags'  # has value: 01
-    TYPELOOKUP['smb.support.share_is_in_dfs'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.support.user'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.system_time'] = 'timestamp_le'  # has value: f5073e527d7bd401
-    TYPELOOKUP['smb.tid'] = 'id'  # has value: 0008
-    TYPELOOKUP['smb.total_data_count'] = 'int_le'  # has value: 3c00
-    TYPELOOKUP['smb.total_param_count'] = 'int_le'  # has value: 0200
-    TYPELOOKUP['smb.trans.flags'] = 'flags'  # has value: 0000
-    TYPELOOKUP['smb.trans.flags.disconnect'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.trans.flags.no_response'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.trans.flags.one_way'] = 'flags'  # has value: 00
-    TYPELOOKUP['smb.trans2.cmd'] = 'enum'  # has value: 0000
-    TYPELOOKUP['smb.trans2.max_data_count'] = 'int_le'  # has value: 0040
-    TYPELOOKUP['smb.trans2.max_param_count'] = 'int_le'  # has value: 0200
-    TYPELOOKUP['smb.trans2.max_setup_count'] = 'int_le'  # has value: 00
-    TYPELOOKUP['smb.uid'] = 'id'  # has value: 0008
-    TYPELOOKUP['smb.unknown_data'] = 'bytes'  # has value: 00
-    TYPELOOKUP['smb.vc_num'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['smb.wct'] = 'int'  # has value: 00
+    TYPELOOKUP['nt.access_mask'] = 'flags'
+    TYPELOOKUP['nt.ace.flags'] = 'flags'
+    TYPELOOKUP['nt.ace.size'] = 'int_le'
+    TYPELOOKUP['nt.ace.type'] = 'enum'
+    TYPELOOKUP['nt.acl.num_aces'] = 'int_le'
+    TYPELOOKUP['nt.acl.revision'] = 'int_le'
+    TYPELOOKUP['nt.acl.size'] = 'int_le'
+    TYPELOOKUP['nt.offset_to_dacl'] = 'int_le'
+    TYPELOOKUP['nt.offset_to_group_sid'] = 'id'
+    TYPELOOKUP['nt.offset_to_owner_sid'] = 'id'
+    TYPELOOKUP['nt.offset_to_sacl'] = 'int_le'
+    TYPELOOKUP['nt.sec_desc.revision'] = 'int_le'
+    TYPELOOKUP['nt.sec_desc.type'] = 'enum'
+    TYPELOOKUP['nt.sid'] = 'id'
 
-    TYPELOOKUP['smb2.ioctl.function'] = 'enum'  # has value: 00000900
+    TYPELOOKUP['pad'] = 'pad'
 
-    TYPELOOKUP['dcerpc.cn_alloc_hint'] = 'int_le'  # has value: 48000000
-    TYPELOOKUP['dcerpc.cn_assoc_group_id'] = 'id'  # has value: e3330100
-    TYPELOOKUP['dcerpc.cn_auth_len'] = 'int_le'  # has value: 0000
-    TYPELOOKUP['dcerpc.cn_call_id'] = 'id'  # has value: 01000000
-    TYPELOOKUP['dcerpc.cn_ctx_id'] = 'id'  # has value: 0000
-    TYPELOOKUP['dcerpc.cn_flags'] = 'flags'  # has value: 03
-    TYPELOOKUP['dcerpc.cn_flags.alert'] = 'flags'  # has value: 00
-    TYPELOOKUP['dcerpc.cn_flags.cancel_pending'] = 'flags'  # has value: 00
-    TYPELOOKUP['dcerpc.cn_flags.concurrent_multiplexing'] = 'flags'  # has value: 00
-    TYPELOOKUP['dcerpc.cn_flags.did_not_execute'] = 'flags'  # has value: 00
-    TYPELOOKUP['dcerpc.cn_flags.first_frag'] = 'flags'  # has value: 01
-    TYPELOOKUP['dcerpc.cn_flags.last_frag'] = 'flags'  # has value: 01
-    TYPELOOKUP['dcerpc.cn_flags.maybe'] = 'flags'  # has value: 00
-    TYPELOOKUP['dcerpc.cn_flags.object_uuid'] = 'flags'  # has value: 00
-    TYPELOOKUP['dcerpc.cn_frag_len'] = 'int_le'  # has value: 6000
-    TYPELOOKUP['dcerpc.cn_max_recv_frag'] = 'int_le'  # has value: 2810
-    TYPELOOKUP['dcerpc.cn_max_xmit_frag'] = 'int_le'  # has value: 2810
-    TYPELOOKUP['dcerpc.cn_num_ctx_items'] = 'int'  # has value: 01
-    TYPELOOKUP['dcerpc.cn_num_results'] = 'int'  # has value: 01
-    TYPELOOKUP['dcerpc.cn_opnum'] = 'enum'  # has value: 0f00
-    TYPELOOKUP['dcerpc.cn_pkt_type'] = 'enum'  # has value: 00
-    TYPELOOKUP['dcerpc.drep.char'] = 'enum'  # has value: 10
-    TYPELOOKUP['dcerpc.drep.fp'] = 'enum'  # has value: 00
-    TYPELOOKUP['dcerpc.majver'] = 'int'  # has value: 05
-    TYPELOOKUP['dcerpc.minver'] = 'int'  # has value: 00
-    TYPELOOKUP['dcerpc.sec_addr_len'] = 'int_le'  # has value: 0d00
-    TYPELOOKUP['dcerpc.sec_addr_port'] = 'chars'  # has value: 5c504950455c73727673766300
-    TYPELOOKUP['dcerpc.sync_ack_reserved'] = 'bytes'  # has value: 0000
+    TYPELOOKUP['smb.access.check_if_office'] = 'int'
+    TYPELOOKUP['smb.access.generic_all'] = 'int'
+    TYPELOOKUP['smb.access.generic_execute'] = 'int'
+    TYPELOOKUP['smb.access.generic_read'] = 'int'
+    TYPELOOKUP['smb.access.generic_write'] = 'int'
+    TYPELOOKUP['smb.access.maximum_allowed'] = 'int'
+    TYPELOOKUP['smb.access.open_for_backup_intent'] = 'int'
+    TYPELOOKUP['smb.access.system_security'] = 'int'
+    TYPELOOKUP['smb.access_mask'] = 'flags'
+    TYPELOOKUP['smb.account'] = 'chars'
+    TYPELOOKUP['smb.account_dom'] = 'chars'
+    TYPELOOKUP['smb.action'] = 'int_le'
+    TYPELOOKUP['smb.alloc_size64'] = 'int_le'
+    TYPELOOKUP['smb.bcount'] = 'int_le'
+    TYPELOOKUP['smb.byte_count'] = 'int_le'
+    TYPELOOKUP['smb.capabilities'] = 'flags'
+    TYPELOOKUP['smb.close.last_write'] = 'int_le'
+    TYPELOOKUP['smb.cmd'] = 'int'
+    TYPELOOKUP['smb.create.action'] = 'int_le'
+    TYPELOOKUP['smb.create.disposition'] = 'int_le'
+    TYPELOOKUP['smb.create.extattributes'] = 'flags'
+    TYPELOOKUP['smb.create.impersonation_level'] = 'int_le'
+    TYPELOOKUP['smb.create.options'] = 'flags'
+    TYPELOOKUP['smb.create_options'] = 'flags'
+    TYPELOOKUP['smb.create.options.backup_intent'] = 'int'
+    TYPELOOKUP['smb.create.options.complete_if_oplocked'] = 'int'
+    TYPELOOKUP['smb.create.options.delete_on_close'] = 'int'
+    TYPELOOKUP['smb.create.options.directory'] = 'int'
+    TYPELOOKUP['smb.create.options.no_ea_knowledge'] = 'int'
+    TYPELOOKUP['smb.create.options.non_directory'] = 'int'
+    TYPELOOKUP['smb.create.options.open_by_fileid'] = 'int'
+    TYPELOOKUP['smb.create.options.open_for_free_space_query'] = 'int'
+    TYPELOOKUP['smb.create.options.open_reparse_point'] = 'int'
+    TYPELOOKUP['smb.create.options.random_access'] = 'int'
+    TYPELOOKUP['smb.create.options.reserve_opfilter'] = 'int'
+    TYPELOOKUP['smb.create.options.sequential_only'] = 'int'
+    TYPELOOKUP['smb.create.options.sync_io_alert'] = 'int'
+    TYPELOOKUP['smb.create.options.sync_io_nonalert'] = 'int'
+    TYPELOOKUP['smb.create.options.write_through'] = 'int'
+    TYPELOOKUP['smb.create.security_flags'] = 'flags'
+    TYPELOOKUP['smb.create_flags'] = 'flags'
 
-    TYPELOOKUP['gss-api'] = 'bytes'
+    TYPELOOKUP['smb.access.time'] = 'timestamp_le'
+    TYPELOOKUP['smb.actual_free_alloc_units'] = '???'
+    TYPELOOKUP['smb.andxoffset'] = 'int_le'
+    TYPELOOKUP['smb.ansi_password'] = 'bytes'
+    TYPELOOKUP['smb.ansi_pwlen'] = 'int_le'
+    TYPELOOKUP['smb.bcc'] = 'int_le'
+    TYPELOOKUP['smb.buffer_format'] = 'int_le'
+    TYPELOOKUP['smb.caller_free_alloc_units'] = '???'
+    TYPELOOKUP['smb.challenge'] = 'crypto'
+    TYPELOOKUP['smb.challenge_length'] = 'int'
+    TYPELOOKUP['smb.change.time'] = 'timestamp_le'
+    TYPELOOKUP['smb.connect.flags'] = 'flags'
+    TYPELOOKUP['smb.connect.support'] = 'int_le'
+    TYPELOOKUP['smb.count_high'] = 'int_le'
+    TYPELOOKUP['smb.count_low'] = 'int_le'
+    TYPELOOKUP['smb.create.file_id_64b'] = 'chars'
+    TYPELOOKUP['smb.create.time'] = 'timestamp_le'
+    TYPELOOKUP['smb.data_disp'] = 'int_le'
+    TYPELOOKUP['smb.data_len_high'] = 'int_le'
+    TYPELOOKUP['smb.data_len_low'] = 'int_le'
+    TYPELOOKUP['smb.data_offset'] = 'int_le'
+    TYPELOOKUP['smb.dc'] = 'int_le'
+    TYPELOOKUP['smb.dcm'] = 'flags'
+    TYPELOOKUP['smb.dialect'] = 'chars'
+    TYPELOOKUP['smb.dialect.index'] = 'int_le'
+    TYPELOOKUP['smb.dialect.name'] = 'chars'
+    TYPELOOKUP['smb.ea.error_offset'] = 'int'
+    TYPELOOKUP['smb.echo.count'] = 'int_le'
+    TYPELOOKUP['smb.echo.data'] = 'bytes'
+    TYPELOOKUP['smb.echo.seq_num'] = 'int_le'
+    TYPELOOKUP['smb.end_of_file'] = 'bytes'
+    TYPELOOKUP['smb.error_class'] = 'int'
+    TYPELOOKUP['smb.error_code'] = 'int_le'
+    TYPELOOKUP['smb.extra_byte_parameters'] = 'chars'
+    TYPELOOKUP['smb.ff2_loi'] = 'int'
+    TYPELOOKUP['smb.fid'] = 'id'
+    TYPELOOKUP['smb.file'] = 'chars'
+    TYPELOOKUP['smb.file_attribute'] = 'flags'
+    TYPELOOKUP['smb.file_data'] = 'bytes'
+    TYPELOOKUP['smb.file_name_len'] = 'int_le'
+    TYPELOOKUP['smb.file_type'] = 'int_le'
+    TYPELOOKUP['smb.find_first2.flags'] = 'flags'
+    TYPELOOKUP['smb.flags'] = 'flags'
+    TYPELOOKUP['smb.flags2'] = 'flags'
+    TYPELOOKUP['smb.fs_attr'] = 'int'
+    TYPELOOKUP['smb.fs_bytes_per_sector'] = '???'
+    TYPELOOKUP['smb.fs_max_name_len'] = 'int_le'
+    TYPELOOKUP['smb.fs_name'] = 'chars'
+    TYPELOOKUP['smb.fs_name.len'] = 'int_le'
+    TYPELOOKUP['smb.fs_sector_per_unit'] = '???'
+    TYPELOOKUP['smb.impersonation.level'] = 'int_le'
+    TYPELOOKUP['smb.index_number'] = 'int_le'
+    TYPELOOKUP['smb.ipc_state'] = 'flags'
+    TYPELOOKUP['smb.is_directory'] = 'flags'
+    TYPELOOKUP['smb.last_write.time'] = 'timestamp_le'
+    TYPELOOKUP['smb.lock.length'] = 'int_le'
+    TYPELOOKUP['smb.lock.offset'] = 'int_le'
+    TYPELOOKUP['smb.lock.type'] = 'flags'
+    TYPELOOKUP['smb.locking.num_locks'] = 'int_le'
+    TYPELOOKUP['smb.locking.num_unlocks'] = 'int_le'
+    TYPELOOKUP['smb.locking.oplock.level'] = 'int'
+    TYPELOOKUP['smb.max_buf'] = 'int'
+    TYPELOOKUP['smb.max_bufsize'] = 'int_le'
+    TYPELOOKUP['smb.max_mpx_count'] = 'int_le'
+    TYPELOOKUP['smb.max_raw'] = 'int_le'
+    TYPELOOKUP['smb.max_referral_level'] = 'int_le'
+    TYPELOOKUP['smb.max_vcs'] = 'int_le'
+    TYPELOOKUP['smb.maxcount_high'] = 'int_le'
+    TYPELOOKUP['smb.maxcount_low'] = 'int_le'
+    TYPELOOKUP['smb.mdc'] = 'int_le'
+    TYPELOOKUP['smb.mid'] = 'id'
+    TYPELOOKUP['smb.mincount'] = 'int_le'
+    TYPELOOKUP['smb.mpc'] = 'int_le'
+    TYPELOOKUP['smb.msc'] = 'int'
+    TYPELOOKUP['smb.native_fs'] = 'chars'
+    TYPELOOKUP['smb.native_lanman'] = 'chars'
+    TYPELOOKUP['smb.native_os'] = 'chars'
+    TYPELOOKUP['smb.nt.function'] = 'int_le'
+    TYPELOOKUP['smb.nt.ioctl.completion_filter'] = 'flags'
+    TYPELOOKUP['smb.nt.ioctl.isfsctl'] = 'enum'
+    TYPELOOKUP['smb.nt.notify.completion_filter'] = 'flags'
+    TYPELOOKUP['smb.nt.notify.watch_tree'] = 'int'
+    TYPELOOKUP['smb.nt_qsd'] = 'int_le'
+    TYPELOOKUP['smb.nt_status'] = 'int'
+    TYPELOOKUP['smb.nt_transaction_setup'] = 'bytes'
+    TYPELOOKUP['smb.offset'] = 'int'
+    TYPELOOKUP['smb.offset_high'] = 'int_le'
+    TYPELOOKUP['smb.oplock.level'] = 'int'
+    TYPELOOKUP['smb.padding'] = 'pad'
+    TYPELOOKUP['smb.password'] = 'bytes'
+    TYPELOOKUP['smb.path'] = 'chars'
+    TYPELOOKUP['smb.pc'] = 'int_le'
+    TYPELOOKUP['smb.pd'] = 'int_le'
+    TYPELOOKUP['smb.pid'] = 'id'
+    TYPELOOKUP['smb.pid.high'] = 'id'
+    TYPELOOKUP['smb.po'] = 'int_le'
+    TYPELOOKUP['smb.primary_domain'] = 'chars'
+    TYPELOOKUP['smb.pwlen'] = 'int_le'
+    TYPELOOKUP['smb.qfsi_loi'] = 'int_le'
+    TYPELOOKUP['smb.qpi_loi'] = 'int_le'
+    TYPELOOKUP['smb.remaining'] = 'int_le'
+    TYPELOOKUP['smb.reserved'] = 'int'
+    TYPELOOKUP['smb.rfid'] = 'id'
+    TYPELOOKUP['smb.sc'] = 'int'
+    TYPELOOKUP['smb.search.attribute'] = 'flags'
+    TYPELOOKUP['smb.search_count'] = 'int_le'
+    TYPELOOKUP['smb.search_pattern'] = 'chars'
+    TYPELOOKUP['smb.sec_desc_len'] = 'int_le'
+    TYPELOOKUP['smb.security.flags'] = 'flags'
+    TYPELOOKUP['smb.security_blob'] = 'bytes'
+    TYPELOOKUP['smb.security_blob_len'] = 'int_le'
+    TYPELOOKUP['smb.server'] = 'chars'
+    TYPELOOKUP['smb.server_cap'] = 'flags'
+    TYPELOOKUP['smb.server_component'] = 'addr'
+    TYPELOOKUP['smb.server_guid'] = 'id'
+    TYPELOOKUP['smb.server_timezone'] = 'id'
+    TYPELOOKUP['smb.service'] = 'chars'
+    TYPELOOKUP['smb.session_key'] = 'bytes'
+    TYPELOOKUP['smb.setup.action'] = 'flags'
+    TYPELOOKUP['smb.share_access'] = 'flags'
+    TYPELOOKUP['smb.signature'] = 'crypto'
+    TYPELOOKUP['smb.sm'] = 'id'
+    TYPELOOKUP['smb.storage_type'] = 'int'
+    TYPELOOKUP['smb.system.time'] = 'timestamp_le'
+    TYPELOOKUP['smb.tdc'] = 'int_le'
+    TYPELOOKUP['smb.tid'] = 'id'
+    TYPELOOKUP['smb.timeout'] = 'int_le'
+    TYPELOOKUP['smb.tpc'] = 'int_le'
+    TYPELOOKUP['smb.trans2.cmd'] = 'id'
+    TYPELOOKUP['smb.trans_data'] = 'bytes'
+    TYPELOOKUP['smb.trans_data.parameters'] = 'bytes'
+    TYPELOOKUP['smb.trans_name'] = 'chars'
+    TYPELOOKUP['smb.transaction.flags'] = 'flags'
+    TYPELOOKUP['smb.uid'] = 'id'
+    TYPELOOKUP['smb.unicode_password'] = 'bytes'
+    TYPELOOKUP['smb.unicode_pwlen'] = 'int_le'
+    TYPELOOKUP['smb.unknown_data'] = 'unknown'
+    TYPELOOKUP['smb.vc'] = 'id'
+    TYPELOOKUP['smb.volume.label.len'] = 'int'
+    TYPELOOKUP['smb.volume.serial'] = 'bytes'
+    TYPELOOKUP['smb.volume_guid'] = 'chars'
+    TYPELOOKUP['smb.wct'] = 'int'
+    TYPELOOKUP['smb.file_size'] = 'int_le'
+    TYPELOOKUP['smb.access.granted'] = '???'
+    TYPELOOKUP['smb.open.action'] = '???'
+    TYPELOOKUP['smb.server_fid'] = '???'
+    TYPELOOKUP['smb.open.flags'] = '???'
+    TYPELOOKUP['smb.access.desired'] = '???'
+    TYPELOOKUP['smb.open.function'] = '???'
+    TYPELOOKUP['smb.alloc_size'] = '???'
+    TYPELOOKUP['smb.search_id'] = '???'
+    TYPELOOKUP['smb.end_of_search'] = '???'
+    TYPELOOKUP['smb.last_name_offset'] = '???'
+    TYPELOOKUP['smb.next_entry_offset'] = '???'
+    TYPELOOKUP['smb.file_index'] = '???'
+    TYPELOOKUP['smb.ea.list_length'] = '???'
+    TYPELOOKUP['smb.short_file_name_len'] = '???'
+    TYPELOOKUP['smb.short_file'] = '???'
+    TYPELOOKUP['smb.link_count'] = '???'
+    TYPELOOKUP['smb.delete_pending'] = '???'
+    TYPELOOKUP['smb.dir_name'] = '???'
+    TYPELOOKUP['smb.create.smb.date'] = '???'
+    TYPELOOKUP['smb.create.smb.time'] = '???'
+    TYPELOOKUP['smb.access.smb.date'] = '???'
+    TYPELOOKUP['smb.access.smb.time'] = '???'
+    TYPELOOKUP['smb.last_write.smb.date'] = '???'
+    TYPELOOKUP['smb.last_write.smb.time'] = '???'
+    TYPELOOKUP['smb.data_size'] = '???'
+    TYPELOOKUP['smb.maxcount'] = '???'
+    TYPELOOKUP['smb.resume.key_len'] = '???'
+    TYPELOOKUP['smb.count'] = '???'
+    TYPELOOKUP['smb.data_len'] = '???'
+    TYPELOOKUP['smb.resume.server.cookie'] = '???'
+    TYPELOOKUP['smb.resume.client.cookie'] = '???'
+    TYPELOOKUP['smb.resume.find_id'] = '???'
+    TYPELOOKUP['smb.spi_loi'] = '???'
+    TYPELOOKUP['smb.ea.flags'] = '???'
+    TYPELOOKUP['smb.ea.name_length'] = '???'
+    TYPELOOKUP['smb.ea.data_length'] = '???'
+    TYPELOOKUP['smb.ea.name'] = '???'
+    TYPELOOKUP['smb.ea.data'] = '???'
+    TYPELOOKUP['smb.replace'] = '???'
+    TYPELOOKUP['smb.root_dir_handle'] = '???'
+    TYPELOOKUP['smb.target_name_len'] = '???'
+    TYPELOOKUP['smb.target_name'] = '???'
+    TYPELOOKUP['smb.write.mode'] = '???'
+    TYPELOOKUP['smb.marked_for_deletion'] = '???'
+    TYPELOOKUP['smb.mode'] = '???'
+    TYPELOOKUP['smb.position'] = '???'
+    TYPELOOKUP['smb.disposition.delete_on_close'] = '???'
+    TYPELOOKUP['smb.attribute'] = '???'
+    TYPELOOKUP['smb.reparse_tag'] = '???'
+    TYPELOOKUP['smb.compressed.file_size'] = '???'
+    TYPELOOKUP['smb.compressed.format'] = '???'
+    TYPELOOKUP['smb.compressed.unit_shift'] = '???'
+    TYPELOOKUP['smb.compressed.chunk_shift'] = '???'
+    TYPELOOKUP['smb.compressed.cluster_shift'] = '???'
+    TYPELOOKUP['smb.stream_name_len'] = '???'
+    TYPELOOKUP['smb.stream_size'] = '???'
+    TYPELOOKUP['smb.stream_name'] = '???'
+    TYPELOOKUP['smb.alignment'] = '???'
+    TYPELOOKUP['smb.quota.soft.default'] = '???'
+    TYPELOOKUP['smb.quota.hard.default'] = '???'
+    TYPELOOKUP['smb.quota.flags'] = '???'
+    TYPELOOKUP['smb.device.type'] = '???'
+    TYPELOOKUP['smb.device'] = '???'
+    TYPELOOKUP['smb.free_alloc_units'] = '???'
+    TYPELOOKUP['smb.units'] = '???'
+    TYPELOOKUP['smb.bpu'] = '???'
+    TYPELOOKUP['smb.blocksize'] = '???'
+    TYPELOOKUP['smb.free_units'] = '???'
+    TYPELOOKUP['smb.fs_id'] = '???'
+    TYPELOOKUP['smb.fs_units'] = '???'
+    TYPELOOKUP['smb.avail.units'] = '???'
+    TYPELOOKUP['smb.volume.label'] = '???'
+    TYPELOOKUP['smb.resume'] = '???'
+    TYPELOOKUP['smb.create.file_id'] = '???'
+    TYPELOOKUP['smb.nt.notify.action'] = '???'
+    TYPELOOKUP['smb.response_type'] = '???'
+    TYPELOOKUP['smb.sd.length'] = '???'
+    TYPELOOKUP['smb.word_parameters'] = '???'
+    TYPELOOKUP['smb.search_count_max'] = '???'
 
-    TYPELOOKUP['spnego.mechType'] = 'id'  # has value: 2b06010401823702020a
-    TYPELOOKUP['spnego.negtokentype'] = 'enum'  # has value: a1
-
-    TYPELOOKUP['ntlmssp.auth.domain'] = 'chars'  # has value: 42004c0055004500
-    TYPELOOKUP['ntlmssp.auth.domain.len'] = 'int_le'  # has value: 0800
-    TYPELOOKUP['ntlmssp.auth.domain.maxlen'] = 'int_le'  # has value: 0800
-    TYPELOOKUP['ntlmssp.auth.domain.offset'] = 'int_le'  # has value: 40000000
-    TYPELOOKUP['ntlmssp.auth.sesskey'] = 'crypto'  # has value: 8908ecf6a7d5b880ec1828f707f1ea5d
-    TYPELOOKUP['ntlmssp.auth.sesskey.len'] = 'int_le'  # has value: 1000
-    TYPELOOKUP['ntlmssp.auth.sesskey.maxlen'] = 'int_le'  # has value: 1000
-    TYPELOOKUP['ntlmssp.auth.sesskey.offset'] = 'int_le'  # has value: 58000000
-    TYPELOOKUP['ntlmssp.auth.username'] = 'chars'  # has value: 410064006d0069006e006900730074007200610074006f007200
-    TYPELOOKUP['ntlmssp.auth.username.len'] = 'int_le'  # has value: 1a00
-    TYPELOOKUP['ntlmssp.auth.username.maxlen'] = 'int_le'  # has value: 1a00
-    TYPELOOKUP['ntlmssp.auth.username.offset'] = 'int_le'  # has value: 78000000
-    TYPELOOKUP['ntlmssp.auth.workstation'] = 'chars'  # has value: 43004c00490045004e0054002d0042004c0055004500
-    TYPELOOKUP['ntlmssp.auth.workstation.len'] = 'int_le'  # has value: 1600
-    TYPELOOKUP['ntlmssp.auth.workstation.maxlen'] = 'int_le'  # has value: 1600
-    TYPELOOKUP['ntlmssp.auth.workstation.offset'] = 'int_le'  # has value: 48000000
-    TYPELOOKUP['ntlmssp.challenge.target_info.item.len'] = 'int_le'  # has value: 0800
-    TYPELOOKUP['ntlmssp.challenge.target_info.item.type'] = 'enum'  # has value: 0200
-    TYPELOOKUP['ntlmssp.challenge.target_info.item.val'] = 'chars'  # has value: 42004c0055004500
-    TYPELOOKUP['ntlmssp.challenge.target_name'] = 'chars'  # has value: 42004c0055004500
-    TYPELOOKUP['ntlmssp.challenge.target_name.len'] = 'int_le'  # has value: 0800
-    TYPELOOKUP['ntlmssp.challenge.target_name.maxlen'] = 'int_le'  # has value: 0800
-    TYPELOOKUP['ntlmssp.challenge.target_name.offset'] = 'int_le'  # has value: 38000000
-    TYPELOOKUP['ntlmssp.identifier'] = 'id'  # has value: 4e544c4d53535000
-    TYPELOOKUP['ntlmssp.message.type'] = 'enum'  # has value: 01000000
-    TYPELOOKUP['ntlmssp.negotiateflags'] = 'flags'  # has value: 07820862
-    TYPELOOKUP['ntlmssp.negotiateflags.128'] = 'flags'  # has value: 01
-    TYPELOOKUP['ntlmssp.negotiateflags.56'] = 'flags'  # has value: 01
-    TYPELOOKUP['ntlmssp.negotiateflags.alwayssign'] = 'flags'  # has value: 01
-    TYPELOOKUP['ntlmssp.negotiateflags.anonymous'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.datagram'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.domain_supp'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.ent_auth'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.ext_sec'] = 'flags'  # has value: 01
-    TYPELOOKUP['ntlmssp.negotiateflags.identify'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.key_exch'] = 'flags'  # has value: 01
-    TYPELOOKUP['ntlmssp.negotiateflags.lm_key'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.netware'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.non_nt_key'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.ntlm'] = 'flags'  # has value: 01
-    TYPELOOKUP['ntlmssp.negotiateflags.ntlm2'] = 'flags'  # has value: 01
-    TYPELOOKUP['ntlmssp.negotiateflags.oem_domain_supp'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.oem_workstation_supp'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.seal'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.sign'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.target'] = 'flags'  # has value: 01
-    TYPELOOKUP['ntlmssp.negotiateflags.target_info'] = 'flags'  # has value: 01
-    TYPELOOKUP['ntlmssp.negotiateflags.target_type_domain'] = 'flags'  # has value: 01
-    TYPELOOKUP['ntlmssp.negotiateflags.target_type_server'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.target_type_share'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.negotiateflags.unicode'] = 'flags'  # has value: 01
-    TYPELOOKUP['ntlmssp.negotiateflags.workstation_supp'] = 'flags'  # has value: 00
-    TYPELOOKUP['ntlmssp.ntlm'] = 'crypto'  # has value: e8f591965aef42bb6c8a30626a5c18ec
-    TYPELOOKUP['ntlmssp.ntlm.len'] = 'int_le'  # has value: 1800
-    TYPELOOKUP['ntlmssp.ntlm.maxlen'] = 'int_le'  # has value: 1800
-    TYPELOOKUP['ntlmssp.ntlm.offset'] = 'int_le'  # has value: 28000000
-    TYPELOOKUP['ntlmssp.ntlmchallenge'] = 'id'  # has value: ed9cb353284ff0d0
-    TYPELOOKUP['ntlmssp.ntlmserverchallenge'] = 'id'  # has value: ed9cb353284ff0d0
-    TYPELOOKUP['ntlmssp.ntresponse'] = 'crypto'  # has value: 7119fdfbfa00ef07102e3b2e5a40a5a3a1491cf0eb209b55
-    TYPELOOKUP['ntlmssp.ntresponse.len'] = 'int_le'  # has value: 1800
-    TYPELOOKUP['ntlmssp.ntresponse.maxlen'] = 'int_le'  # has value: 1800
-    TYPELOOKUP['ntlmssp.ntresponse.offset'] = 'int_le'  # has value: 60000000
-    TYPELOOKUP['ntlmssp.reserved'] = 'bytes'  # has value: 0000
-    TYPELOOKUP['ntlmssp.version.build_number'] = 'int_le'  # has value: 280a
-    TYPELOOKUP['ntlmssp.version.major'] = 'int'  # has value: 05
-    TYPELOOKUP['ntlmssp.version.minor'] = 'int'  # has value: 01
-    TYPELOOKUP['ntlmssp.version.ntlm_current_revision'] = 'int'  # has value: 0f
+    TYPELOOKUP['smb2.aid'] = '???'
+    TYPELOOKUP['smb2.allocation_size'] = '???'
+    TYPELOOKUP['smb2.boot_time'] = '???'
+    TYPELOOKUP['smb2.buffer_code'] = '???'
+    TYPELOOKUP['smb2.capabilities'] = '???'
+    TYPELOOKUP['smb2.chain_offset'] = '???'
+    TYPELOOKUP['smb2.channel'] = '???'
+    TYPELOOKUP['smb2.channel_info_length'] = '???'
+    TYPELOOKUP['smb2.channel_info_offset'] = '???'
+    TYPELOOKUP['smb2.channel_sequence'] = '???'
+    TYPELOOKUP['smb2.class'] = '???'
+    TYPELOOKUP['smb2.close.flags'] = '???'
+    TYPELOOKUP['smb2.cmd'] = '???'
+    TYPELOOKUP['smb2.create.action'] = '???'
+    TYPELOOKUP['smb2.create.disposition'] = '???'
+    TYPELOOKUP['smb2.create.extrainfo'] = '???'
+    TYPELOOKUP['smb2.create.oplock'] = '???'
+    TYPELOOKUP['smb2.create.rep_flags'] = '???'
+    TYPELOOKUP['smb2.create.time'] = '???'
+    TYPELOOKUP['smb2.create_flags'] = '???'
+    TYPELOOKUP['smb2.credit.charge'] = '???'
+    TYPELOOKUP['smb2.credits.granted'] = '???'
+    TYPELOOKUP['smb2.credits.requested'] = '???'
+    TYPELOOKUP['smb2.current_time'] = '???'
+    TYPELOOKUP['smb2.data_offset'] = '???'
+    TYPELOOKUP['smb2.dialect'] = '???'
+    TYPELOOKUP['smb2.eof'] = '???'
+    TYPELOOKUP['smb2.error.byte_count'] = '???'
+    TYPELOOKUP['smb2.error.context_count'] = '???'
+    TYPELOOKUP['smb2.error.data'] = '???'
+    TYPELOOKUP['smb2.error.reserved'] = '???'
+    TYPELOOKUP['smb2.fid'] = '???'
+    TYPELOOKUP['smb2.file_attribute'] = '???'
+    TYPELOOKUP['smb2.file_index'] = '???'
+    TYPELOOKUP['smb2.file_info.infolevel'] = '???'
+    TYPELOOKUP['smb2.file_offset'] = '???'
+    TYPELOOKUP['smb2.file_standard_info'] = '???'
+    TYPELOOKUP['smb2.filename'] = '???'
+    TYPELOOKUP['smb2.find.flags'] = '???'
+    TYPELOOKUP['smb2.find.info_blob'] = '???'
+    TYPELOOKUP['smb2.find.infolevel'] = '???'
+    TYPELOOKUP['smb2.find.pattern'] = '???'
+    TYPELOOKUP['smb2.flags'] = '???'
+    TYPELOOKUP['smb2.fs_info.infolevel'] = '???'
+    TYPELOOKUP['smb2.getinfo_flags'] = '???'
+    TYPELOOKUP['smb2.getinfo_input_offset'] = '???'
+    TYPELOOKUP['smb2.getinfo_input_size'] = '???'
+    TYPELOOKUP['smb2.getsetinfo_additional'] = '???'
+    TYPELOOKUP['smb2.header_len'] = '???'
+    TYPELOOKUP['smb2.impersonation.level'] = '???'
+    TYPELOOKUP['smb2.ioctl.enumerate_snapshots.array_size'] = 'int_le'
+    TYPELOOKUP['smb2.ioctl.shadow_copy.count'] = 'int_le'
+    TYPELOOKUP['smb2.ioctl.shadow_copy.num_labels'] = 'int_le'
+    TYPELOOKUP['smb2.ioctl.shadow_copy.num_volumes'] = 'int_le'
+    TYPELOOKUP['smb2.ioctl.flags'] = '???'
+    TYPELOOKUP['smb2.ioctl.function'] = 'enum'
+    TYPELOOKUP['smb2.ioctl.in'] = '???'
+    TYPELOOKUP['smb2.ioctl.out'] = '???'
+    TYPELOOKUP['smb2.last_access.time'] = '???'
+    TYPELOOKUP['smb2.last_change.time'] = '???'
+    TYPELOOKUP['smb2.last_write.time'] = '???'
+    TYPELOOKUP['smb2.max_ioctl_in_size'] = '???'
+    TYPELOOKUP['smb2.max_ioctl_out_size'] = '???'
+    TYPELOOKUP['smb2.max_read_size'] = '???'
+    TYPELOOKUP['smb2.max_response_size'] = '???'
+    TYPELOOKUP['smb2.max_trans_size'] = '???'
+    TYPELOOKUP['smb2.max_write_size'] = '???'
+    TYPELOOKUP['smb2.min_count'] = '???'
+    TYPELOOKUP['smb2.msg_id'] = '???'
+    TYPELOOKUP['smb2.negotiate_context.count'] = '???'
+    TYPELOOKUP['smb2.notify.flags'] = '???'
+    TYPELOOKUP['smb2.nt_status'] = '???'
+    TYPELOOKUP['smb2.olb.length'] = '???'
+    TYPELOOKUP['smb2.olb.offset'] = '???'
+    TYPELOOKUP['smb2.output_buffer_len'] = '???'
+    TYPELOOKUP['smb2.pid'] = '???'
+    TYPELOOKUP['smb2.protocol_id'] = '???'
+    TYPELOOKUP['smb2.read_flags'] = '???'
+    TYPELOOKUP['smb2.read_length'] = '???'
+    TYPELOOKUP['smb2.read_padding'] = '???'
+    TYPELOOKUP['smb2.read_remaining'] = '???'
+    TYPELOOKUP['smb2.remaining_bytes'] = '???'
+    TYPELOOKUP['smb2.reserved'] = '???'
+    TYPELOOKUP['smb2.sec_mode'] = '???'
+    TYPELOOKUP['smb2.security_blob'] = '???'
+    TYPELOOKUP['smb2.server_guid'] = '???'
+    TYPELOOKUP['smb2.sesid'] = '???'
+    TYPELOOKUP['smb2.session_flags'] = '???'
+    TYPELOOKUP['smb2.share_caps'] = '???'
+    TYPELOOKUP['smb2.share_flags'] = '???'
+    TYPELOOKUP['smb2.share_type'] = '???'
+    TYPELOOKUP['smb2.signature'] = '???'
+    TYPELOOKUP['smb2.tc.flags'] = '???'
+    TYPELOOKUP['smb2.tid'] = '???'
+    TYPELOOKUP['smb2.tree'] = '???'
+    TYPELOOKUP['smb2.unknown'] = 'bytes'
+    TYPELOOKUP['smb2.write.count'] = '???'
+    TYPELOOKUP['smb2.write.flags'] = '???'
+    TYPELOOKUP['smb2.write.remaining'] = '???'
+    TYPELOOKUP['smb2.write_length'] = '???'
+    TYPELOOKUP['smb2.fsctl.range_offset'] = '???'
+    TYPELOOKUP['smb2.fsctl.range_length'] = '???'
 
     # noinspection PyUnusedLocal
     @staticmethod
-    def _hookGssapi(value: list, siblings: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+    def _hookGssapi(value, siblings) -> List[Tuple[str, str]]:
         """
-        Hook to return the first byte of the given value for bootp.option.type
+        Hook to return the value of "Unknown Transaction2 Parameters". See :func:`walkSubTree()`.
 
-        :param value: hex value of the field we are working on
+        :param value: value of the field we are working on (str or list)
         :param siblings: subfields that we know of by now
-        :return: tuple of field name and value to add as new field
+        :type siblings: list[tuple[str, str]]
+        :return: tuple to add as new field
         """
-        # siblings[0][1][4:6] is length of spnego.negTokenInit_element
-        negTokenInitLen = int.from_bytes(bytes.fromhex(siblings[0][1][4:6]), "big")
-        # siblings[0][1][2:4] is length of gss-api
-        gssapiLen = int.from_bytes(bytes.fromhex(siblings[0][1][2:4]), "big")
-
-        if negTokenInitLen + 4 != gssapiLen:
-            raise NotImplementedError("GSS-API length and negTokenInit length do not match.")
-
-        # length of gss-api header is:
-        # 1 byte identifier + 1 byte length + gssapiLen - negTokenInitLen
-        gssapiHeaderLen = 2 + gssapiLen - negTokenInitLen
-
-        return [('gss-api', value[0][1][:gssapiHeaderLen * 2]), ]
+        return [('gss-api', value[:8]),]
 
     # noinspection PyUnusedLocal
     @staticmethod
-    def _hookAppendNetServerEnum2(value, siblings) -> List[Tuple[str, str]]:
+    def _hookAppendNetServerEnum2(value, siblings) -> None:
         """
-        Hook to return NetServerEnum2 string in RAP. See :func:`walkSubTree()`
-        for posthooks.
+        Hook to fail on LANMAN's Function Code: NetServerEnum2 (104).
+
+        See :func:`walkSubTree()`.
 
         :param value: value of the field we are working on (str or list)
         :param siblings: subfields that we know of by now
@@ -849,63 +721,46 @@ class SMB422(SMB):
         'smb.nt.function', 'smb.fid.opened_in', 'smb.fid.closed_in', 'smb.max', 'smb.tid',
         'smb.create.disposition', 'smb.file', 'smb.trans2.cmd', 'smb.qpi_loi',
         'smb.ff2_loi', 'smb.search_pattern', 'FIND_FIRST2 Data',
-        'NT ACE: NT Authority (Well-Known Group) (Full Control)',
-        'NT ACE: Authenticated Users (Well-Known Group) (Full Control)',
-        'NT ACE: System (Well-Known Group) (Full Control)',
-        'NT ACE: Administrators (Well-Known Group) (Full Control)',
-        'NT ACE: Everyone (Well-Known Group) (Read and Execute)',
-        'NT ACE: Domain Admins (Domain Group) (Full Control)',
-        'NT ACE: Domain Users (Domain Group) (Read and Execute)',
-        'NT ACE: Domain Computers (Domain Group) (Read and Execute)',
-        'NT ACE: Builtin\\Users (Alias) (Read and Execute)',
-        'NT ACE: Builtin\\Administrators (Alias) (Full Control)',
-        'NT ACE: (Well-Known Group) (Full Control)',
-        'NT ACE: (Well-Known Group) (Read and Execute)',
-        'NT ACE: (Domain Group) (Full Control)',
-        'NT ACE: (Domain Group) (Read and Execute)',
-        'NT ACE: (Alias) (Full Control)',
-        'NT ACE: (Alias) (Read and Execute)',
-        'NT ACE: NT Authority\\System (Full Control)',
-        'NT ACE: Builtin\\Administrators (Full Control)',
-        'NT ACE: Builtin\\Users (Read and Execute)',
-        'NT ACE: BLUE\\Domain Admins (Full Control)',
-        'NT ACE: BLUE\\Domain Users (Read and Execute)',
-        'NT ACE: BLUE\\Domain Computers (Read and Execute)',
-        'NT ACE: NT Authority\\Authenticated Users (Full Control)',
-        'NT ACE: \\Everyone (Read and Execute)',
-        'NT ACE: \\ (Full Control)',
-        'NT ACE: \\ (Read and Execute)',
+        'smb.file.rw.offset', 'smb.file.rw.length', 'smb.password', 'Unknown Transaction2 Parameters',
+        'Unknown Transaction2 Data',
+        'QUERY_FILE_INFO Data', 'QUERY_PATH_INFO Data', 'smb.qfsi_loi',
+        'NT SET SECURITY DESC Data', 'NT QUERY SECURITY DESC Data',
+        'FIND_NEXT2 Data', 'NT CREATE Data', 'lanman.enumeration_domain', 'smb.cancel_to', 'smb.ea.data',
+        'smb.file_data',
+        'smb.lock.length', 'smb.lock.offset', 'smb.pid', 'smb.nt.notify.watch',
+
+        'lsarpc.opnum', 'Pointer to Handle (policy_handle)', 'smb_pipe.function', 'smb.lock.type.oplock_release',
+        'smb.lock.type.shared', 'smb.locking.oplock.level', 'smb.locking.num_unlocks', 'smb.locking.num_locks',
+        'Locks', 'Unlocks', 'smb.lock.type.large', 'smb.lock.type.cancel', 'smb.lock.type.change', 'smb.primary_domain',
+        'smb.account', 'smb.logged_in', 'smb.old_file',
+
+        'smb2.auth_frame', 'smb2.response_to', 'smb2.time', 'smb2.share_type', 'smb2.share_type',
+        'smb2.tcon_frame', 'smb2.create.extrainfo', 'GUID handle File: srvsvc', 'smb2.channel_info_blob',
+        'Ctx Item[1]: Acceptance, 32bit NDR', 'Ctx Item[2]: Negotiate ACK, PNIO (Implicit Ar)',
+        'smb2.ioctl.out', 'Ctx Item[2]: Negotiate ACK, PNIO (Implicit Ar)',
+        'Complete stub data (72 bytes)', 'srvsvc.opnum', 'Pointer to Ctr (srvsvc_NetShareCtr)',
+        'dcerpc.opnum', 'dcerpc.request_in', 'dcerpc.time',
+        'smb2.create.chain_data', 'Pointer to Info (srvsvc_NetShareInfo)', 'smb2.notify.watch', 'smb2.find.infolevel',
+        'smb2.fsctl.wait.name', 'gssapi.unknown_header',
+        'smb.nt_transaction_setup.unknown', 'Unknown NT Transaction Setup (matching request not seen)',
+        'Unknown NT Transaction Parameters (matching request not seen)', "NT IOCTL Data",
     ]
     INCOMPLETEFIELDS = [
-        'smb.fid.mapped_in', 'Maximal Share Access Rights', 'Guest Maximal Share Access Rights',
-        'smb.response_to', 'smb.time', 'smb.security_blob', 'smb.path', 'smb.fid', 'Requested Dialects',
-        'smb.nt.function', 'smb.fid.opened_in', 'smb.fid.closed_in', 'smb.max', 'smb.tid',
-        'smb.create.disposition', 'smb.file', 'smb.trans2.cmd', 'smb.qpi_loi',
-        'smb.ff2_loi', 'smb.search_pattern', 'FIND_FIRST2 Data',
-        'NT ACE: NT Authority (Well-Known Group) (Full Control)',
-        'NT ACE: Authenticated Users (Well-Known Group) (Full Control)',
-        'NT ACE: System (Well-Known Group) (Full Control)',
-        'NT ACE: Administrators (Well-Known Group) (Full Control)',
-        'NT ACE: Everyone (Well-Known Group) (Read and Execute)',
-        'NT ACE: Domain Admins (Domain Group) (Full Control)',
-        'NT ACE: Domain Users (Domain Group) (Read and Execute)',
-        'NT ACE: Domain Computers (Domain Group) (Read and Execute)',
-        'NT ACE: Builtin\\Users (Alias) (Read and Execute)',
-        'NT ACE: Builtin\\Administrators (Alias) (Full Control)',
-        'NT ACE: (Well-Known Group) (Full Control)',
-        'NT ACE: (Well-Known Group) (Read and Execute)',
-        'NT ACE: (Domain Group) (Full Control)',
-        'NT ACE: (Domain Group) (Read and Execute)',
-        'NT ACE: (Alias) (Full Control)',
-        'NT ACE: (Alias) (Read and Execute)',
-        'NT ACE: NT Authority\\System (Full Control)',
-        'NT ACE: Builtin\\Administrators (Full Control)',
-        'NT ACE: Builtin\\Users (Read and Execute)',
-        'NT ACE: BLUE\\Domain Admins (Full Control)',
-        'NT ACE: BLUE\\Domain Users (Read and Execute)',
-        'NT ACE: BLUE\\Domain Computers (Read and Execute)',
-        'NT ACE: NT Authority\\Authenticated Users (Full Control)',
-        'NT ACE: \\Everyone (Read and Execute)',
-        'NT ACE: \\ (Full Control)',
-        'NT ACE: \\ (Read and Execute)',
+        'smb.security_blob', 'smb.fid.opened_in', 'smb.fid.closed_in', 'smb.fid.mapped_in', 'smb.response_to',
+        'smb.time', 'smb.nt.function', 'smb.path', 'smb.max', 'smb.create.disposition', 'smb.file', 'smb.trans2.cmd',
+        'smb.qpi_loi', 'smb.ff2_loi', 'smb.search_pattern', 'FIND_FIRST2 Data', 'smb.file.rw.offset', 'smb.file.rw.length',
+        'smb.password', 'Unknown Transaction2 Parameters', 'Unknown Transaction2 Data',
+        'QUERY_FILE_INFO Data', 'QUERY_PATH_INFO Data', 'smb.qfsi_loi',
+        'NT SET SECURITY DESC Data', 'NT QUERY SECURITY DESC Data',
+        'lsarpc.opnum', 'Pointer to Handle (policy_handle)', 'smb_pipe.function', 'smb.lock.type.oplock_release',
+        'smb.lock.type.shared', 'smb.locking.oplock.level', 'smb.locking.num_unlocks', 'smb.locking.num_locks',
+        'Locks', 'Unlocks', 'smb.lock.type.large', 'smb.lock.type.cancel', 'smb.lock.type.change', 'smb.primary_domain',
+        'smb.account', 'smb.logged_in', 'smb.old_file',
+        'FIND_NEXT2 Data', 'NT CREATE Data', 'lanman.enumeration_domain', 'smb.cancel_to', 'smb.ea.data', 'smb.file_data',
+        'smb.lock.length', 'smb.lock.offset', 'smb.pid', 'gssapi.unknown_header',
+        'smb.nt_transaction_setup.unknown', 'Unknown NT Transaction Setup (matching request not seen)',
+        'Unknown NT Transaction Parameters (matching request not seen)', "NT IOCTL Data",
+
+        'smb2.time', 'smb2.share_type', 'smb2.tcon_frame', 'smb2.auth_frame', 'smb2.share_type', 'smb2.tcon_frame',
+        'smb2.auth_frame', 'smb2.response_to', 'Pointer to Ctr (srvsvc_NetShareCtr)', 'smb2.notify.watch',
     ]

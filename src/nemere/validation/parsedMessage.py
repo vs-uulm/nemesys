@@ -45,33 +45,34 @@ See Also:
 
 from abc import ABC, abstractmethod
 from types import MethodType
-from typing import Union, List, Tuple, TYPE_CHECKING, Optional
+from typing import Union, List, Tuple, TYPE_CHECKING, Optional, Any
 
-from nemere.validation import DissectionInvalidError
 from nemere.validation.tsharkConnector import TsharkConnector, TsharkOneshot
 from nemere.validation.parsingConstants import ParsingConstants
 from nemere.core.message import RawMessage
 
 
-class _restricted_classmethod(classmethod):
+class _restricted_classmethod:
     """
     Custom `classmethod` that raises a TypeError when the decorated method
     is called on an instance instead of the class type.
     """
 
     def __init__(self, method):
-        super().__init__(method)
         self.method = method
 
-    def __get__(self, instance, owner=None):
+    def __get__(self, instance, cls):
         if instance is not None:
             raise TypeError(
-                f"The classmethod `{owner.__name__}.{self.method.__name__}` cannot be called on an instance. "
+                f"The classmethod `{cls.__name__}.{self.method.__name__}` cannot be called on an instance. "
                 f"Please call it on the class type and make sure the return value is used."
             )
-        return MethodType(self.method, owner)
+        return MethodType(self.method, cls)
 
-restricted_classmethod = _restricted_classmethod
+# currently all static type checkers (pyright, mypy, ...) hard codes `@classmethod` and `@staticmethod`,
+# so even with the above decorator, the first argument to the method would be inferred as `Self@T`
+# and not `type[T]`, so this is only to make the static type checker happy.
+restricted_classmethod = classmethod if TYPE_CHECKING else _restricted_classmethod
 
 
 class ParsedMessage(ABC):
@@ -85,7 +86,7 @@ class ParsedMessage(ABC):
 
     _constants: Optional[ParsingConstants] = None
 
-    def __init__(self, message: Union[RawMessage, None], layernumber: int = 2):
+    def __init__(self, message: Union[RawMessage, None], layernumber: int=2):
         if message is not None and not isinstance(message, RawMessage):
             raise TypeError("The message need to be of type nemere.core.message.RawMessage. "
                             "Type of provided message was {} from {}".format(
@@ -142,6 +143,13 @@ class ParsedMessage(ABC):
         """
         raise NotImplementedError
 
+    @abstractmethod
+    def getUnknownTypeFields(self) -> List[Any]:
+        """
+        Utility method to retrieve fields that have an unknown type in the constants TYPELOOKUP.
+        """
+        raise NotImplementedError
+
     @staticmethod
     def printKnownTypes():
         CONSTANTS_CLASS = ParsedMessage.getCompatibleConstants()
@@ -158,38 +166,29 @@ class ParsedMessage(ABC):
         """
         LAYERn_PROTOCOLS = {
             2: {'eth', 'wlan'},
-            3: {'ip', 'ipv6'},
-            4: {'udp', 'tcp', 'icmp'},
+            3: {'ip', 'ipv6', 'arp'},
+            4: {'udp', 'tcp', 'icmp'}
         }
-        SKIP_LAYERS = {'vlan', 'ethertype'}
 
-        if self.layernumber < 0:
-            # if layernumber negative, return topmost layer
-            return len(self.protocols) - 1
-
-        if self.layernumber == 0:
-            raise ValueError(
-                f"Requested layer number {self.layernumber} not allowed. See nemere/core/pcap_importer.py constants:"
-                f" RAW_LAYER, LINK_LAYER, NETWORK_LAYER, TRANSPORT_LAYER.")
-
-        # Raw frame data
+        # Handle raw frame (layer 1)
         if self.layernumber == 1:
-            return 0 if 'radiotap' not in self.protocols else self.protocols.index('radiotap') + 1
-
-        # payload of the respective layer
-        if self.layernumber in LAYERn_PROTOCOLS.keys():
-            first_index = next((i for i, val in enumerate(self.protocols)
-                                if val in LAYERn_PROTOCOLS[self.layernumber]), None)
-            if first_index is not None:
-                payload_index = first_index + 1
-                if payload_index < len(self.protocols):
-                    while self.protocols[payload_index] in SKIP_LAYERS:
-                        payload_index += 1
-                return payload_index
-
-        raise DissectionInvalidError(f"Requested layer number {self.layernumber} is not present in at least one message the protocol stack of the given trace.")
-
-
+            return 0
+        elif self.layernumber in LAYERn_PROTOCOLS:
+            for lidx, layer in enumerate(self.protocols):
+                if layer in LAYERn_PROTOCOLS[self.layernumber]:
+                    return lidx
+            raise IndexError(f"No Layer {self.layernumber} in protocol stack {self.protocols}")
+        elif self.layernumber > 4:
+            l4idx = -1
+            for lidx, layer in enumerate(self.protocols):
+                if layer in LAYERn_PROTOCOLS[4]:
+                    l4idx = lidx
+            if l4idx > -1 and len(self.protocols) > l4idx + (self.layernumber - 4):
+                return l4idx + (self.layernumber - 4)
+            raise IndexError(f"No Layer {self.layernumber} in protocol stack {self.protocols}")
+        else:
+            baselayer = 0 if 'radiotap' not in self.protocols else self.protocols.index('radiotap') + 1
+            return (baselayer + self.layernumber) if self.layernumber >= 0 else len(self.protocols) - 1
 
     ###  #############################################
     ###  Management stuff
@@ -222,7 +221,7 @@ class ParsedMessage(ABC):
         del state["_ParsedMessage_CLASS__tshark"]
         self.__dict__.update(state)
 
-    # noinspection method-parameters
+    # noinspection PyMethodParameters
     @restricted_classmethod
     def getCompatibleConstants(cls) -> ParsingConstants:
         """

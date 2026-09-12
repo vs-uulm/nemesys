@@ -27,26 +27,57 @@ Integration:
 Usage:
     result = dissectionHandler.createDissectedMessages(frames)
     for msg in result:
-        print(msg.protocolname)      # e.g., "SMB"
+        print(msg.protocolname)       # e.g., "SMB"
         print(msg.getValuesByName())  # all field values as dict
         print(msg.getTypeSequence())  # type sequence for schema inspection
 
 """
 
-from typing import Union, List, Tuple
+from dataclasses import dataclass
+from typing import List, Tuple, Union, Any
+import warnings
 
 from nemere.validation import DissectionInvalidError
+from nemere.validation.dissection import Layer, Field
 from nemere.validation.parsedMessage import ParsedMessage
-from nemere.validation.tsharkParser import Frame, Field
+from nemere.validation.parsingConstants import ParsingConstants
+from nemere.validation.tsharkParser import Frame
 from nemere.core.message import RawMessage
 
-
+@dataclass
 class DissectedMessage(ParsedMessage):
+    """
+    Representation of the tshark dissection of a message parsed to be accessible in python.
+    Parsed by nemere.validation.tsharkParser.TsharkParser.
 
-    # Fields of which raw values do not match their subfields
-    IGNORERAW = ['nbns']
+    Typical Workflow:
+        1. Load PCAP packets into Netzob message objects
+        2. Parse tshark dissection using TsharkParser to get Frame objects
+        3. Instantiate DissectedMessage with Frame, Netzob message, and layer number
+        4. Access flattened layers, protocol bytes, and field sequences for analysis
 
-    def __init__(self, frame: Frame, message: Union[RawMessage, None], layernumber: int=2):
+    See Also:
+        nemere.validation.tsharkParser - Parses tshark JSON into Frame structures
+        nemere.validation.dissectionHandler - Manages collections of DissectedMessage objects
+        nemere.validation.parsedMessage - Base abstract class defining interface
+    """
+    frame: Frame
+    flattendLayers: List[Field]
+
+    def __init__(self, frame: Frame, message: Union[RawMessage, None], layernumber: int = 2):
+        if not (isinstance(frame.layers, list) and all(isinstance(l, (Layer, Field)) for l in frame.layers)):
+            raise TypeError("The layers need to be a list of nemere.validation.dissection.Layer or nemere.validation.dissection.Field. "
+                            "Type of provided layer was {} from {}".format(
+                frame.layers.__class__.__name__, frame.layers.__class__.__module__))
+
+        # Check if the desired layer exists in the frame
+        if layernumber > 0 and len(frame.layers) < layernumber:
+            raise DissectionInvalidError(
+                f"Frame {frame.number} does not contain requested layer {layernumber}. "
+                f"Available layers: {[l.name for l in frame.layers]}",
+                offending_frame=frame,
+            )
+
         super().__init__(message, layernumber)
         self.frame = frame
         self.framebytes = self.frame.raw
@@ -66,11 +97,14 @@ class DissectedMessage(ParsedMessage):
 
     def _extractProtocolLayer(self) -> Field:
         try:
-            layer = self.frame.layers[self._absoluteLayerNumber]
+            if self.layernumber < 0:
+                layer = self.frame.layers[-1]
+            else:
+                layer = self.frame.layers[self._absoluteLayerNumber]
             if not isinstance(layer, Field):
                 raise ValueError(f"Layer {layer} has no offset and raw value.")
             return layer
-        except DissectionInvalidError:
+        except (DissectionInvalidError, IndexError):
             # add some details to the exception
             raise DissectionInvalidError(
                 f"Requested layer number {self.layernumber} is not present "
@@ -86,12 +120,14 @@ class DissectedMessage(ParsedMessage):
         for a possible explanation and fix.
         """
         try:
+            if self.layernumber < 0:
+                return self.protocollayer.name
             absLayNum = self._absoluteLayerNumber
             if len(self.protocols) > absLayNum:
                 return self.frame.protocols[absLayNum]
             else:
                 raise IndexError(f"{absLayNum} missing in {self.protocols}")
-        except DissectionInvalidError:
+        except (DissectionInvalidError, IndexError):
             # add some details to the exception
             raise DissectionInvalidError(
                 f"Requested layer number {self.layernumber} is not present "
@@ -106,27 +142,19 @@ class DissectedMessage(ParsedMessage):
             if isinstance(lastLayer, Field):
                 # handle broken frames, i.e., containing tcp.segment_data
                 protocolHexEnd = DissectedMessage._handleBrokenFrame(lastLayer)
-                break
+                if protocolHexEnd is not None:
+                    break
             if lastLayer == self.protocollayer:
                 break
-        if protocolHexEnd is None:
-            raise ValueError(f"No layer has an offset and raw value.")
-        return self.frame.raw[protocolHexOffset:protocolHexEnd]
-        # return self.protocollayer.raw
+        return self.framebytes[protocolHexOffset:protocolHexEnd]
+
 
     @staticmethod
-    def _handleBrokenFrame(lastLayer: Field) -> int:
-        # In case of a missing previous TCP segment, Wireshark does not try to parse the application protocol,
-        #   but keep the payload only as 'tcp.segment_data'. However, it does not include this field in the
-        #   TCP layer's length value, and also the raw bytes are not accounted for in tcp_raw. So it creates a
-        #   mismatch of the dissected vs. raw protocol bytes for tcp. We fix this here, specifically.
-        #   see also `FrameInspector._layerCoverageSpecialTreatmentPostHook()` and `Frame.flattenLayers()`
-        segment_data = Frame.checkForBrokenFrame(lastLayer)
-        if segment_data:
-            # yield the segment_data as its own "protocol layer"
-            protocolHexEnd = (segment_data.offset + segment_data.length) * 2
-            return protocolHexEnd
-        return (lastLayer.offset + lastLayer.length) * 2
+    def _handleBrokenFrame(lastLayer: Field) -> Union[int, None]:
+        segment_data_fields = [f for f in Frame.walkFields(lastLayer) if f.name == 'tcp.segment_data']
+        if len(segment_data_fields) > 0:
+            return segment_data_fields[0].offset * 2
+        return None
 
     def getFieldNames(self) -> List[str]:
         return [field.name for field in self.flattendLayers]
@@ -134,26 +162,31 @@ class DissectedMessage(ParsedMessage):
     def getFieldSequence(self) -> List[Tuple[str, int]]:
         return [(field.name, field.length) for field in self.flattendLayers]
 
-    def getValuesByName(self, fieldname) -> List[str]:
-        """from flattendLayers"""
-        return [flattendLayer.raw for flattendLayer in self.flattendLayers if flattendLayer.name == fieldname]
-
     def getTypeSequence(self) -> Tuple[Tuple[str, int], ...]:
-        CONSTANTS_CLASS = ParsedMessage.getCompatibleConstants()
+        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.getCompatibleConstants()
+        typelookup = CONSTANTS_CLASS.TYPELOOKUP
         retVal = []
         for field in self.flattendLayers:
-            if field.name not in CONSTANTS_CLASS.TYPELOOKUP:
-                wiresharkFilter = ':'.join([b1 + b2 for b1, b2 in zip(field.raw[::2], field.raw[1::2])])
+            if field.name not in typelookup:
+                wiresharkFilter = ':'.join(
+                    [b1 + b2 for b1, b2 in zip(field.raw[::2], field.raw[1::2])])
                 raise NotImplementedError(
                     f"Field name {field.name} has unknown type in frame {self.frame.number}. hex value: {field.raw}"
                     f"\nfor Wireshark filter: {field.name}=={wiresharkFilter}")
-            retVal.append((CONSTANTS_CLASS.TYPELOOKUP[field.name], field.length))
+            retVal.append((typelookup[field.name], field.length))
         return tuple(retVal)
 
-    def getUnknownTypeFields(self) -> List[Field]:
-        CONSTANTS_CLASS = ParsedMessage.getCompatibleConstants()
-        return [field for field in self.flattendLayers if not field.name in CONSTANTS_CLASS.TYPELOOKUP]
+    def getValuesByName(self, fieldname) -> List[str]:
+        return [field.raw for field in self.flattendLayers if field.name == fieldname]
 
     def printUnknownTypes(self) -> None:
-        for field in self.getUnknownTypeFields():
-            print(f"TYPELOOKUP['{field.name:s}'] = '???'  # has value: {field.raw:s}")
+        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.getCompatibleConstants()
+        typelookup = CONSTANTS_CLASS.TYPELOOKUP
+        unknown = set(field.name for field in self.flattendLayers if field.name not in typelookup)
+        if len(unknown) > 0:
+            print("Unknown types in {}: {}".format(self.protocolname, repr(unknown)))
+
+    def getUnknownTypeFields(self) -> List[Field]:
+        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.getCompatibleConstants()
+        typelookup = CONSTANTS_CLASS.TYPELOOKUP
+        return [field for field in self.flattendLayers if field.name not in typelookup]

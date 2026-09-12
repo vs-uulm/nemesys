@@ -173,7 +173,7 @@ class ParsingConstants(object):
     Individual protocols are defined in nemere.validation.protocols as modules.
 
     **Caution:** The dynamic importing of the protocols from the subpackage takes rather long, so instances of this
-        class should be cached and reused, not newly constructed too often.
+    class should be cached and reused, not newly constructed too often.
 
     Automatically get the correct ParsingConstants subclass for your tshark version by calling
     either `ParsedMessage.getCompatibleConstants()`
@@ -186,64 +186,64 @@ class ParsingConstants(object):
         # Define copies of the class variables to use in the object instance.
         self.TYPELOOKUP = type(self)._collect_attribute("TYPELOOKUP")  # type: Dict[str, str]
         for p in compatibleProtocols:
-            self.TYPELOOKUP.update(p.TYPELOOKUP)
+            self.TYPELOOKUP.update(p._collect_attribute("TYPELOOKUP"))
         self.MESSAGE_TYPE_IDS = type(self).MESSAGE_TYPE_IDS(compatibleProtocols)  # type: MessageTypeIdentifiers
 
         # # # # # # # # # # # # # # # # # # # # # #
         # Legacy attributes: Only used by deprecated parser DirectParsedMessage
         # # # # # # # # # # # # # # # # # # # # # #
         self.IGNORE_FIELDS = type(self)._collect_attribute("IGNORE_FIELDS") \
-                            + list(chain.from_iterable(p.IGNORE_FIELDS for p in compatibleProtocols))
+                            + list(chain.from_iterable(p._collect_attribute("IGNORE_FIELDS") for p in compatibleProtocols))
         """DEPRECATED: Only used by legacy parser DirectParsedMessage"""
 
         self.EXCLUDE_SUB_FIELDS = type(self)._collect_attribute("EXCLUDE_SUB_FIELDS") \
-                            + list(chain.from_iterable(p.EXCLUDE_SUB_FIELDS for p in compatibleProtocols))
+                            + list(chain.from_iterable(p._collect_attribute("EXCLUDE_SUB_FIELDS") for p in compatibleProtocols))
         """DEPRECATED: Only used by legacy parser DirectParsedMessage"""
 
         self.INCLUDE_SUBFIELDS = type(self)._collect_attribute("INCLUDE_SUBFIELDS") \
-                            + list(chain.from_iterable(p.INCLUDE_SUBFIELDS for p in compatibleProtocols))
+                            + list(chain.from_iterable(p._collect_attribute("INCLUDE_SUBFIELDS") for p in compatibleProtocols))
         """DEPRECATED: Only used by legacy parser DirectParsedMessage"""
 
         self.INCLUDE_SUBFIELDS_RE = type(self)._collect_attribute("INCLUDE_SUBFIELDS_RE") \
-                            + list(chain.from_iterable(p.INCLUDE_SUBFIELDS_RE for p in compatibleProtocols))
+                            + list(chain.from_iterable(p._collect_attribute("INCLUDE_SUBFIELDS_RE") for p in compatibleProtocols))
         """DEPRECATED: Only used by legacy parser DirectParsedMessage"""
 
         self.RECORD_STRUCTURE = type(self)._collect_attribute("RECORD_STRUCTURE") \
-                            + list(chain.from_iterable(p.RECORD_STRUCTURE for p in compatibleProtocols))
+                            + list(chain.from_iterable(p._collect_attribute("RECORD_STRUCTURE") for p in compatibleProtocols))
         """DEPRECATED: Only used by legacy parser DirectParsedMessage"""
 
         self.prehooks: Dict[str, Callable] = type(self)._collect_attribute("prehooks")
         """DEPRECATED: Only used by legacy parser DirectParsedMessage"""
         for p in compatibleProtocols:
-            self.prehooks.update(p.prehooks)
+            self.prehooks.update(p._collect_attribute("prehooks"))
 
         self.posthooks: Dict[str, Callable] = type(self)._collect_attribute("posthooks")
         """DEPRECATED: Only used by legacy parser DirectParsedMessage"""
         for p in compatibleProtocols:
-            self.posthooks.update(p.posthooks)
+            self.posthooks.update(p._collect_attribute("posthooks"))
         # # # # # # # # # # # # # # # # # # # # # #
 
         # Dissection attributes used in modern validation pipeline
         self.hooks: Dict[str, Callable] = type(self)._collect_attribute("hooks")
         """Used in nemere.validation.dissectionHandler.DissectionHandler.createDissectedMessages"""
         for p in compatibleProtocols:
-            self.hooks.update(p.hooks)
+            self.hooks.update(p._collect_attribute("hooks"))
 
         self.PSEUDOFIELDS = (type(self)._collect_attribute("PSEUDOFIELDS")
-                    + list(chain.from_iterable(p.PSEUDOFIELDS for p in compatibleProtocols)))
+                    + list(chain.from_iterable(p._collect_attribute("PSEUDOFIELDS") for p in compatibleProtocols)))
 
         self.IGNORE_WHEN_FLATTENING = (type(self)._collect_attribute("IGNORE_WHEN_FLATTENING")
-                    + list(chain.from_iterable(p.IGNORE_WHEN_FLATTENING for p in compatibleProtocols)))
+                    + list(chain.from_iterable(p._collect_attribute("IGNORE_WHEN_FLATTENING") for p in compatibleProtocols)))
         self.IGNORE_IN_PROTOCOL_STACK = (type(self)._collect_attribute("IGNORE_IN_PROTOCOL_STACK")
-                    + list(chain.from_iterable(p.IGNORE_IN_PROTOCOL_STACK for p in compatibleProtocols)))
+                    + list(chain.from_iterable(p._collect_attribute("IGNORE_IN_PROTOCOL_STACK") for p in compatibleProtocols)))
         self.INCOMPLETEFIELDS = (type(self)._collect_attribute("INCOMPLETEFIELDS")
-                    + list(chain.from_iterable(p.INCOMPLETEFIELDS for p in compatibleProtocols)))
+                    + list(chain.from_iterable(p._collect_attribute("INCOMPLETEFIELDS") for p in compatibleProtocols)))
         self.KNOWNNONCOVERED = (type(self)._collect_attribute("KNOWNNONCOVERED")
-                    + list(chain.from_iterable(p.KNOWNNONCOVERED for p in compatibleProtocols)))
+                    + list(chain.from_iterable(p._collect_attribute("KNOWNNONCOVERED") for p in compatibleProtocols)))
         self.IGNORENONCOVERED = (type(self)._collect_attribute("IGNORENONCOVERED")
-                    + list(chain.from_iterable(p.IGNORENONCOVERED for p in compatibleProtocols)))
+                    + list(chain.from_iterable(p._collect_attribute("IGNORENONCOVERED") for p in compatibleProtocols)))
         self.FLATTEN_SUBFIELDS_WITH_GAPS = (type(self)._collect_attribute("FLATTEN_SUBFIELDS_WITH_GAPS")
-                    + list(chain.from_iterable(p.FLATTEN_SUBFIELDS_WITH_GAPS for p in compatibleProtocols)))
+                    + list(chain.from_iterable(p._collect_attribute("FLATTEN_SUBFIELDS_WITH_GAPS") for p in compatibleProtocols)))
 
     COMPATIBLE_TO: Version = Version("0")
 
@@ -400,10 +400,13 @@ class ParsingConstants(object):
             )
 
         for improt in importedProtocols:
+            protoClasses = []
             for name, obj in inspect.getmembers(improt):
-                if inspect.isclass(obj) and issubclass(obj, ParsingConstants) and obj != ParsingConstants and \
-                        obj.COMPATIBLE_TO == compatibleTo:
-                    yield obj
+                if inspect.isclass(obj) and issubclass(obj, ParsingConstants) and obj != ParsingConstants:
+                    protoClasses.append(obj)
+            compatibleClasses = [cls for cls in protoClasses if cls.COMPATIBLE_TO <= compatibleTo]
+            if compatibleClasses:
+                yield max(compatibleClasses, key=lambda c: c.COMPATIBLE_TO)
 
     # # # # # # # # # # # # # # # # # # # # # #
     # Legacy hook functions (Deprecated: only used by legacy messageParser)
@@ -505,6 +508,7 @@ class ParsingConstants(object):
         for compatibleTo, PC in subParsingConstants:
             if tsharkVersion <= compatibleTo:
                 constants = PC()
+                break
         # default to the latest version
         if not isinstance(constants, ParsingConstants):
             constants = subParsingConstants[-1][1]()
