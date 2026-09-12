@@ -423,8 +423,11 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                 absLayNum = self._absoluteLayerNumber
                 self._extractProtocolName(absLayNum, layersvalue)
 
-                elem = DirectParsedMessage._getElementByName(layersvalue, self.protocolname)
-                self._dissectfull = list(elem) if isinstance(elem, list) else elem
+                if [k for k, _ in layersvalue].count(self.protocolname) > 1:
+                    raise DissectionInvalidError(f"Multiple layers of name {self.protocolname} in message.")
+                self._dissectfull = DirectParsedMessage._getElementByName(layersvalue, self.protocolname)
+                if isinstance(self._dissectfull, list) and len(self._dissectfull) > 0 and isinstance(self._dissectfull[0], list):
+                    raise DissectionInvalidError(f"Multiple layers of name {self.protocolname} in message.")
 
                 # add missing layers in protocols list
                 pKeys = [a for a, b in layersvalue]
@@ -449,8 +452,12 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                 # what to do with layers after (embedded in) the target protocol
                 if absLayNum < len(self.protocols):
                     for embedded in self.protocols[absLayNum+1 : ]:
+                        if [k for k, _ in layersvalue].count(embedded) > 1:
+                            raise DissectionInvalidError(f"Multiple layers of name {embedded} in message.")
                         dissectsub = DirectParsedMessage._getElementByName(layersvalue, embedded)
-                        if isinstance(dissectsub, list) and isinstance(self._dissectfull, list):
+                        if isinstance(dissectsub, list) and len(dissectsub) > 0 and isinstance(dissectsub[0], list):
+                            raise DissectionInvalidError(f"Multiple layers of name {embedded} in message.")
+                        if isinstance(dissectsub, list):
                             self._dissectfull = self._dissectfull + dissectsub
                         # else:
                         #     print("Bogus protocol layer ignored: {}".format(embedded))
