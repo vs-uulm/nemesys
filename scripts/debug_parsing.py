@@ -91,11 +91,11 @@ def main():
         filenames_to_process = [(datafolder, pcapsets[datafolder])]
 
     # configure
-    # targetlayer = RAW_LAYER
+    targetlayer = RAW_LAYER
     # targetlayer = LINK_LAYER
     # targetlayer = NETWORK_LAYER
     # targetlayer = TRANSPORT_LAYER
-    targetlayer = TOP_LAYER
+    # targetlayer = TOP_LAYER
 
     for datafolder, filenames in filenames_to_process:
         print(f"Available PCAPs: {len(filenames)}")

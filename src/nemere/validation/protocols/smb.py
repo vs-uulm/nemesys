@@ -590,6 +590,9 @@ class SMB325(SMB):
     TYPELOOKUP['smb2.fsctl.range_offset'] = 'int_le'
     TYPELOOKUP['smb2.fsctl.range_length'] = 'len'
 
+    TYPELOOKUP['smb2.ioctl.enumerate_snapshots.num_snapshots'] = 'int'  # has value: 00000000
+    TYPELOOKUP['smb2.ioctl.enumerate_snapshots.num_snapshots_returned'] = 'int'  # has value: 00000000
+
     # noinspection PyUnusedLocal
     @staticmethod
     def _hookGssapi(value, siblings) -> List[Tuple[str, str]]:
