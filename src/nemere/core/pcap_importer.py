@@ -1,61 +1,62 @@
 """
-PCAP Importer Module.
+PCAP Importer Module {importer|packetReader} Integration.
 
-Provides fast, lightweight packet capture ingestion using Scapy's PcapReader.
-Extracts protocol layers and raw packets into nemere message data structures.
+Provides PCAP capture ingestion and translation to nemere Message structures,
+replacing deprecated Netzob PCAP parsing capabilities.
 """
 
 from pathlib import Path
-from typing import Optional, Union, List, Tuple
-from scapy.all import PcapReader, Ether, Dot3, Dot11, IP, IPv6, TCP, UDP, Raw
+from typing import List, Tuple, Union, Optional
+from scapy.utils import PcapReader
+from scapy.layers.l2 import Ether, Dot3
+from scapy.layers.dot11 import Dot11
+from scapy.layers.inet import IP, TCP, UDP
+from scapy.layers.inet6 import IPv6
 
 from nemere.core import LINKTYPES
-from nemere.core.message import AbstractMessage, RawMessage, L2NetworkMessage, L3NetworkMessage, L4NetworkMessage
+from nemere.core.message import (
+    AbstractMessage,
+    RawMessage,
+    L2NetworkMessage,
+    L3NetworkMessage,
+    L4NetworkMessage,
+)
 
-TOP_LAYER = -1
 RAW_LAYER = 1
 LINK_LAYER = 2
 NETWORK_LAYER = 3
 TRANSPORT_LAYER = 4
+TOP_LAYER = -1
 
+# Mapping Scapy linktypes (DLT_*) to nemere LINKTYPES values
 LINKTYPE_TRANSLATION = {
-    12: LINKTYPES['RAW_IP'],
-    101: LINKTYPES['RAW_IP'],
-    1: LINKTYPES['ETHERNET'],
-    105: LINKTYPES['IEEE802_11'],
-    127: LINKTYPES['IEEE802_11_RADIO'],
+    1: LINKTYPES['ETHERNET'],       # DLT_EN10MB -> Ethernet
+    105: LINKTYPES['IEEE802_11'],   # DLT_IEEE802_11 -> Wireless
+    127: LINKTYPES['IEEE802_11'],   # DLT_IEEE802_11_RADIO -> Radiotap + Wireless
+    101: LINKTYPES['RAW_IP'],       # DLT_RAW -> Raw IP
+    12: LINKTYPES['RAW_IP'],        # DLT_RAW (alternative)
 }
 
 
 class ImportException(Exception):
-    def __init__(self, message, status):
-        super().__init__(message)
-        self.status = status
-
-    INVALID_LAYER = 1
+    """Exception raised when PCAP import encounters an unsupported layer or invalid packet."""
+    UNSUPPORTED_LINKTYPE = 1
     INVALID_LAYER2 = 2
     INVALID_LAYER3 = 3
     INVALID_LAYER4 = 4
 
+    def __init__(self, message: str, code: int = 0):
+        super().__init__(message)
+        self.code = code
 
-class Vector:
+
+class Vector(list):
     """
-    Minimal container representing a sequence of messages for compatibility.
+    Compatibility wrapper matching legacy Netzob vector interface.
+    Allows list of Messages to support slicing, indexed access, and .values().
     """
-
-    def __init__(self, messages: Optional[List[AbstractMessage]] = None) -> None:
-        self.messages: List[AbstractMessage] = messages if messages is not None else []
-
-    def __len__(self) -> int:
-        return len(self.messages)
-
-    def __getitem__(self, item: Union[int, slice]) -> Union[AbstractMessage, List[AbstractMessage]]:
-        if isinstance(item, slice):
-            return self.messages[item]
-        return self.messages[item]
-
-    def __iter__(self):
-        return iter(self.messages)
+    def __init__(self, items=None):
+        super().__init__(items or [])
 
     def values(self):
         """Compatibility method for dictionary-like / sequence iteration."""
@@ -87,6 +88,9 @@ class PCAPImporter:
         path = Path(filePath)
         if not path.is_file():
             raise FileNotFoundError(f"Capture file not found: {path}")
+
+        if importLayer not in (RAW_LAYER, LINK_LAYER, NETWORK_LAYER, TRANSPORT_LAYER, TOP_LAYER):
+            raise ValueError(f"Unsupported importLayer: {importLayer}. Must be 1, 2, 3, or 4.")
 
         layer_messages: List[AbstractMessage] = []
         raw_messages: List[RawMessage] = []
@@ -141,7 +145,8 @@ class PCAPImporter:
                     else:
                         actual_layer = RAW_LAYER
 
-                raw_msg = RawMessage(bytes(pkt), date=ts)
+                raw_bytes = getattr(pkt, 'original', bytes(pkt))
+                raw_msg = RawMessage(raw_bytes, date=ts)
 
                 # Extract payload & create specific Message subclass
                 if actual_layer == RAW_LAYER:
@@ -206,10 +211,7 @@ class PCAPImporter:
                         protocol_stack=stack_info,
                     )
                 else:
-                    raise ImportException(
-                        f"Unsupported importLayer: {actual_layer}. Must be 1, 2, 3, or 4.",
-                        ImportException.INVALID_LAYER
-                    )
+                    raise ValueError(f"Invalid import layer: {actual_layer}")
 
                 layer_messages.append(msg)
                 raw_messages.append(raw_msg)
@@ -224,13 +226,14 @@ class PCAPImporter:
         bpfFilter: str = "",
     ) -> Vector:
         """
-        Reads a PCAP file using Scapy and returns a Vector of Message objects.
-
-        :param filePath: Path to the .pcap or .pcapng file.
-        :param importLayer: 1 (raw), 2 (L2 frame), 3 (L3 packet), or 4 (L4 payload).
-        :param maxMessages: Optional maximum number of packets to read.
-        :param bpfFilter: Optional Berkeley Packet Filter string (e.g. "tcp port 80").
-        :return: A Vector containing nemere.core.message.Message instances.
+        Reads a PCAP file and returns a Vector of layer-specific Messages.
         """
-        layer_messages, _, _ = PCAPImporter.readMessagesAndRaw(filePath, importLayer, maxMessages, bpfFilter)
+        layer_messages, _, _ = PCAPImporter.readMessagesAndRaw(
+            filePath=filePath,
+            importLayer=importLayer,
+            maxMessages=maxMessages,
+            bpfFilter=bpfFilter,
+        )
         return Vector(layer_messages)
+
+    readPCAP = readFile

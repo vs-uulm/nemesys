@@ -39,6 +39,7 @@ class UDP(ParsingConstants):
     TYPELOOKUP['udp.dstport'] = 'addr'  # has value: 0e35
     TYPELOOKUP['udp.length'] = 'int'  # has value: 019d
     TYPELOOKUP['udp.checksum'] = 'checksum'  # has value: 82f6
+    TYPELOOKUP['udp.payload'] = 'bytes'
 
     prehooks = dict()
     posthooks = dict()
@@ -50,5 +51,3 @@ class UDP362(UDP):
 
 class UDP422(UDP362):
     COMPATIBLE_TO = Version('4.2.2')
-
-

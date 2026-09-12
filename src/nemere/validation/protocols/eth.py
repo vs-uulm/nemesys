@@ -70,7 +70,7 @@ class Eth422(Eth362):
     TYPELOOKUP['eth.dst'] = 'macaddr'
     TYPELOOKUP['eth.src'] = 'macaddr'
     TYPELOOKUP['eth.type'] = 'int' # unsigned integer, 2 bytes
+    TYPELOOKUP['eth.fcs'] = 'checksum'
 
     TYPELOOKUP['vlan.priority'] = 'int'  # has value: 005a
     TYPELOOKUP['vlan.etype'] = 'enum'  # has value: 0800
-
