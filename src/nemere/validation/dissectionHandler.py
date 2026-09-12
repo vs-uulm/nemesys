@@ -41,7 +41,9 @@ import IPython
 
 import nemere
 from nemere.core.loader import SpecimenLoader
+from nemere.core.pcap_importer import RAW_LAYER
 from nemere.validation import DissectionInvalidError
+from nemere.validation.dissection import Field
 from nemere.validation.dissectedMessage import DissectedMessage, ParsedMessage
 from nemere.validation.parsingConstants import ParsingConstants
 from nemere.validation.tsharkParser import TsharkParser, FrameInspector, Frame, DissectionHealed, parsingConstants
@@ -375,20 +377,38 @@ class DissectionHandler:
                 # Check consistency
                 dissectedBytes = "".join(field.raw for field in dissection.flattendLayers)
                 if not dissectedBytes == dissection.protocolbytes:
-                    # Search for fields healed by hooks:
-                    #   filteredMsgs = list(
-                    #       filter(lambda d: any(sf.name == 'unknown' for sf in d.flattendLayers), dissectedMessages))
+                    if self.specimens.layer == RAW_LAYER:
+                        # For raw layer, if dissections are incomplete or impossible (e.g. random PCAPs),
+                        # fall back to treating the frame as a single raw data field.
+                        dissection.flattendLayers = [
+                            Field(
+                                name='data.data',
+                                interpretation=None,
+                                subfields=None,
+                                supplement=None,
+                                raw=frame.raw,
+                                offset=0,
+                                length=len(frame.raw) // 2,
+                                value3=0,
+                                value4=0
+                            )
+                        ]
+                        dissectedBytes = dissection.protocolbytes
+                    else:
+                        # Search for fields healed by hooks:
+                        #   filteredMsgs = list(
+                        #       filter(lambda d: any(sf.name == 'unknown' for sf in d.flattendLayers), dissectedMessages))
 
-                    errormessage = f"""
+                        errormessage = f"""
 The byte values of the dissected frame {frame.number} do not match the raw message.
 
 --- Dissected vs. raw protocol bytes for {dissection.protocolname}:
 """
-                    errormessage += "\n---\n".join(coloreDiff(dissectedBytes, dissection.protocolbytes))
-                    print(errormessage)
-                    if self.interactive:
-                        IPython.embed()
-                    raise DissectionInvalidError(errormessage, offending_frame=frame)
+                        errormessage += "\n---\n".join(coloreDiff(dissectedBytes, dissection.protocolbytes))
+                        print(errormessage)
+                        if self.interactive:
+                            IPython.embed()
+                        raise DissectionInvalidError(errormessage, offending_frame=frame)
 
                 dissectedMessages.append(dissection)
 

@@ -418,10 +418,18 @@ class TsharkParser:
                         if isinstance(superraw, Field):
                             offset = 2 * (sublayer.offset - superraw.offset)
                             endset = offset + 2 * sublayer.length
-                        elif isinstance(superraw, Frame):
-                            offset = 0
-                            endset = 2 * sublayer.length
-                        else:
+                            if endset > len(superraw.raw):
+                                parent = superraw.parent
+                                while parent and not isinstance(parent, Frame):
+                                    parent = parent.parent
+                                if isinstance(parent, Frame):
+                                    superraw = parent
+                                    offset = 2 * sublayer.offset
+                                    endset = offset + 2 * sublayer.length
+                        if isinstance(superraw, Frame):
+                            offset = 2 * sublayer.offset
+                            endset = offset + 2 * sublayer.length
+                        elif not isinstance(superraw, Field):
                             raise ValueError(f"Invalid layer structure at layer {frameLayer}")
                         correctRaw = superraw.raw[offset:endset]
                         if len(correctRaw) > 1 and correctRaw != sublayer.raw:
@@ -699,8 +707,12 @@ class FrameInspector:
         if not self.validateStack():
             print(f"{FAIL}Stack invalid{ENDC} for frame {self.frame.number} (parsed from tshark metadata vs. existing layers in tshark dissection):")
             print(f"{self.frame.protocols} vs. {[layer.name for layer in self.frame.layers]}")
-        if not self._validateLayersCoverage():
-            print(f"{FAIL}Invalid layer offsets and length{ENDC} for frame {self.frame.number}")
+        try:
+            if not self._validateLayersCoverage():
+                print(f"{FAIL}Invalid layer offsets and length{ENDC} for frame {self.frame.number}")
+        except ValueError as e:
+            print(FAIL + str(e) + ENDC + f" in frame {frame.number}")
+
         for layer in self.frame.layers:
             warningPropagation: List[SyntaxWarning] = list()
             with warnings.catch_warnings(record=True) as w:
