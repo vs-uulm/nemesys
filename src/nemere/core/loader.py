@@ -34,14 +34,11 @@ class BaseLoader(object):
         """
         if not hasattr(self, 'pcapFileName'):
             self.pcapFileName = 'from-memory'
-        self.messagePool = OrderedDict()  # type: OrderedDict[AbstractMessage, RawMessage]
-        """maps the message representations for Netzob and tshark
-        dict of { application layer of messages L5Messages : RawMessage }"""
         if not l1msgs:
             l1msgs = l5msgs
-        for k, m in zip(l5msgs, l1msgs):
-            self.messagePool[k] = m
-            # TODO replace the above quickfix not to read the file a second time (should we?)
+        self.messagePool: OrderedDict[AbstractMessage, RawMessage] = OrderedDict(zip(l5msgs, l1msgs))
+        """maps the message representations for Netzob and tshark
+        dict of { application layer of messages L5Messages : RawMessage }"""
         self._baselayer = baselayer
 
     def getBaseLayerOfPCAP(self):
@@ -124,19 +121,9 @@ class SpecimenLoader(BaseLoader):
         logging.getLogger().setLevel(30)
 
         try:
-            if layer < 0:
-                # read messages at topmost
-                l5msgs = PCAPImporter.readFile(pcap, importLayer=-1).values()  # type: List[L4NetworkMessage]
-            else:
-                # read messages at given layer
-                l5msgs = PCAPImporter.readFile(pcap, importLayer=layer).values()  # type: List[AbstractMessage]
-            # read messages as raw for tshark input
-            l1msgs = PCAPImporter.readFile(pcap, importLayer=RAW_LAYER).values()  # type: List[RawMessage]
+            l5msgs, l1msgs = PCAPImporter.readMessagesAndRaw(pcap, importLayer=layer)
         except (ImportException, pcapy.PcapError) as e:
             raise e
-            # importer = ScaPyCAPimporter(self.pcapFileName, absLayer)
-            # l5msgs = importer.messages
-            # l1msgs = importer.rawMessages
         super().__init__(l5msgs, l1msgs)
 
     # The int value of some pcapy datalink denotations is different from the tcpdump ones: https://www.tcpdump.org/linktypes.html

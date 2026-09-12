@@ -6,7 +6,7 @@ lightweight byte reading via pcapy-ng under the hood.
 """
 
 from pathlib import Path
-from typing import Optional, Union, List
+from typing import Optional, Union, List, Tuple
 from scapy.all import PcapReader, Ether, Dot3, Dot11, IP, IPv6, TCP, UDP, Raw
 
 from nemere.core.message import AbstractMessage, RawMessage, L2NetworkMessage, L3NetworkMessage, L4NetworkMessage
@@ -60,26 +60,28 @@ class PCAPImporter:
     """
 
     @staticmethod
-    def readFile(
+    def readMessagesAndRaw(
         filePath: Union[str, Path],
         importLayer: int = TRANSPORT_LAYER,
         maxMessages: Optional[int] = None,
         bpfFilter: str = "",
-    ) -> Vector:
+    ) -> Tuple[List[AbstractMessage], List[RawMessage]]:
         """
-        Reads a PCAP file using pcapy-ng and returns a Vector of Message objects.
+        Reads a PCAP file and returns both the layer-specific messages and corresponding
+        raw messages in a single pass.
 
         :param filePath: Path to the .pcap or .pcapng file.
-        :param importLayer: 2 (L2 frame), 3 (L3 packet), or 4 (L4 payload).
+        :param importLayer: -1 (top layer), 1 (raw), 2 (L2), 3 (L3), or 4 (L4).
         :param maxMessages: Optional maximum number of packets to read.
-        :param bpfFilter: Optional Berkeley Packet Filter string (e.g. "tcp port 80").
-        :return: A Vector containing nemere.core.message.Message instances.
+        :param bpfFilter: Optional Berkeley Packet Filter string.
+        :return: Tuple of (layerMessages, rawMessages)
         """
         path = Path(filePath)
         if not path.is_file():
             raise FileNotFoundError(f"Capture file not found: {path}")
 
-        messages: List[AbstractMessage] = []
+        layer_messages: List[AbstractMessage] = []
+        raw_messages: List[RawMessage] = []
 
         with PcapReader(str(path)) as reader:
             for i, pkt in enumerate(reader):
@@ -115,20 +117,23 @@ class PCAPImporter:
                     src_port, dst_port = pkt[UDP].sport, pkt[UDP].dport
                     stack_info["l4"] = {"sport": src_port, "dport": dst_port, "proto": "UDP"}
 
-                if importLayer == TOP_LAYER:
+                actual_layer = importLayer
+                if actual_layer == TOP_LAYER:
                     if "l4" in stack_info:
-                        importLayer = TRANSPORT_LAYER
+                        actual_layer = TRANSPORT_LAYER
                     elif "l3" in stack_info:
-                        importLayer = NETWORK_LAYER
+                        actual_layer = NETWORK_LAYER
                     elif "l2" in stack_info:
-                        importLayer = LINK_LAYER
+                        actual_layer = LINK_LAYER
                     else:
-                        importLayer = RAW_LAYER
+                        actual_layer = RAW_LAYER
+
+                raw_msg = RawMessage(bytes(pkt), date=ts)
 
                 # Extract payload & create specific Message subclass
-                if importLayer == RAW_LAYER:
-                    msg = RawMessage(bytes(pkt), date=ts)
-                elif importLayer == LINK_LAYER:
+                if actual_layer == RAW_LAYER:
+                    msg = raw_msg
+                elif actual_layer == LINK_LAYER:
                     if Ether in pkt:
                         payload = bytes(pkt[Ether].payload)
                     elif Dot3 in pkt:
@@ -146,7 +151,7 @@ class PCAPImporter:
                         protocol_stack=stack_info,
                     )
 
-                elif importLayer == NETWORK_LAYER:
+                elif actual_layer == NETWORK_LAYER:
                     if IP in pkt:
                         payload = bytes(pkt[IP].payload)
                     elif IPv6 in pkt:
@@ -162,7 +167,7 @@ class PCAPImporter:
                         protocol_stack=stack_info,
                     )
 
-                elif importLayer == TRANSPORT_LAYER:
+                elif actual_layer == TRANSPORT_LAYER:
                     if TCP in pkt:
                         payload = bytes(pkt[TCP].payload)
                     elif UDP in pkt:
@@ -182,9 +187,29 @@ class PCAPImporter:
                         protocol_stack=stack_info,
                     )
                 else:
-                    raise ImportException(f"Unsupported importLayer: {importLayer}. Must be 1, 2, 3, or 4.",
+                    raise ImportException(f"Unsupported importLayer: {actual_layer}. Must be 1, 2, 3, or 4.",
                                           ImportException.INVALID_LAYER)
 
-                messages.append(msg)
+                layer_messages.append(msg)
+                raw_messages.append(raw_msg)
 
-        return Vector(messages)
+        return layer_messages, raw_messages
+
+    @staticmethod
+    def readFile(
+        filePath: Union[str, Path],
+        importLayer: int = TRANSPORT_LAYER,
+        maxMessages: Optional[int] = None,
+        bpfFilter: str = "",
+    ) -> Vector:
+        """
+        Reads a PCAP file using pcapy-ng and returns a Vector of Message objects.
+
+        :param filePath: Path to the .pcap or .pcapng file.
+        :param importLayer: 2 (L2 frame), 3 (L3 packet), or 4 (L4 payload).
+        :param maxMessages: Optional maximum number of packets to read.
+        :param bpfFilter: Optional Berkeley Packet Filter string (e.g. "tcp port 80").
+        :return: A Vector containing nemere.core.message.Message instances.
+        """
+        layer_messages, _ = PCAPImporter.readMessagesAndRaw(filePath, importLayer, maxMessages, bpfFilter)
+        return Vector(layer_messages)
