@@ -22,12 +22,17 @@ Required Interface Methods (must be implemented by subclasses):
     getValuesByName()    -> List[str]               : Retrieve raw values for a specific field name
     printUnknownTypes()  -> None                    : Utility to identify fields needing schema updates
 
-Internal Attributes:
+Class Attributes:
     _tshark       : Cached TsharkConnector instance for reusing dissection processes
     _constants    : Cached ParsingConstants instance matched to current tshark version
+
+Instance Attributes:
     message       : The complete Netzob RawMessage object representing the packet structure
     layernumber   : Layer depth indicator (default=2) for protocol context
     protocols     : List of protocol names in the frame's protocol stack hierarchy
+    protocolname  : Name of the dissected protocol layer
+    protocolbytes : Raw hex bytes of the dissected protocol layer
+    framebytes    : Raw hex bytes of the entire frame
 
 Type Safety Note:
     This module uses a custom classmethod decorator to enforce proper usage patterns and raise TypeError
@@ -80,19 +85,18 @@ class ParsedMessage(ABC):
 
     _constants: Optional[ParsingConstants] = None
 
-    def __init__(self, message: Union[RawMessage, None], layernumber: int=2):
+    def __init__(self, message: Union[RawMessage, None], layernumber: int = 2):
         if message is not None and not isinstance(message, RawMessage):
-            raise TypeError( "The message need to be of type nemere.core.message.RawMessage. "
-                             "Type of provided message was {} from {}".format(
-                message.__class__.__name__, message.__class__.__module__) )
+            raise TypeError("The message need to be of type nemere.core.message.RawMessage. "
+                            "Type of provided message was {} from {}".format(
+                message.__class__.__name__, message.__class__.__module__))
 
-        self.message = message  # entire Netzob RawMessage
-        self.layernumber = layernumber
-        # TODO fix properties in subclass
-        self.protocols = None
-        self.protocolname = None
-        self.protocolbytes = None
-        self.framebytes = None
+        self.message: Optional[RawMessage] = message  # entire Netzob RawMessage
+        self.layernumber: int = layernumber
+        self.protocols: Optional[List[str]] = None
+        self.protocolname: Optional[str] = None
+        self.protocolbytes: Optional[str] = None
+        self.framebytes: Optional[str] = None
 
     @abstractmethod
     def getFieldNames(self) -> List[str]:
@@ -233,4 +237,3 @@ class ParsedMessage(ABC):
         # logging.getLogger(__name__).debug(cls.__constants.__class__.__name__)
         # noinspection bad-return
         return cls._constants
-
