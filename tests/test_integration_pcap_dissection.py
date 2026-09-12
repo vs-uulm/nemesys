@@ -168,15 +168,15 @@ class TestDissectionIntegration:
         custom_udp_layer.parent = dummy_frame
 
         # Step 4: Instantiate DissectedMessage
-        # Passing layernumber=3 means self.frame.layers[3] will extract custom_udp_layer[cite: 3, 7]
+        # Passing layernumber=-1 means self.frame.layers[-1] will extract custom_udp_layer
         dissected_msg = DissectedMessage(
             frame=dummy_frame,
             message=raw_msg,
-            layernumber=4,
+            layernumber=-1,
         )
         assert dissected_msg.protocollayer == custom_udp_layer
 
-        # Verify that DissectedMessage successfully utilized Frame.flattenLayers()[cite: 3, 10]
+        # Verify that DissectedMessage successfully utilized Frame.flattenLayers()
         extracted_names = dissected_msg.getFieldNames()
         assert extracted_names == ["custom_udp.magic", "custom_udp.len", "custom_udp.payload"]
 

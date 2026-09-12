@@ -26,6 +26,9 @@ class MockParsedMessage(ParsedMessage):
     def printUnknownTypes(self) -> None:
         pass
 
+    def getUnknownTypeFields(self) -> list:
+        return []
+
 
 class TestAbsoluteLayerNumber(unittest.TestCase):
     """Tests for the _absoluteLayerNumber property."""
@@ -258,4 +261,3 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
-

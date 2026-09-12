@@ -138,7 +138,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         Search a list of tuples for name as the first element of one or multiple tuples.
 
         >>> import sys
-        >>> sys.path.append('../tests/resources')
+        >>> sys.path.extend(['tests/resources', '../tests/resources'])
         >>> # noinspection PyUnresolvedReferences
         >>> from json_listoftuples_testcases import testjsons
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
@@ -384,12 +384,12 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
 
         >>> import sys
         >>> from nemere.validation import DissectionInvalidError
-        >>> sys.path.append('../tests/resources')
+        >>> sys.path.extend(['tests/resources', '../tests/resources'])
         >>> # noinspection PyUnresolvedReferences
         >>> from json_listoftuples_testcases import testjsons
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>> for tjson in testjsons[6:11]:
-        ...     pm = DirectParsedMessage(None, layernumber=4)
+        ...     pm = DirectParsedMessage(None, layernumber=-1)
         ...     try:
         ...         pm._parseJSON(tjson)
         ...         fields = pm.getFieldNames()
@@ -423,7 +423,8 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                 absLayNum = self._absoluteLayerNumber
                 self._extractProtocolName(absLayNum, layersvalue)
 
-                self._dissectfull = DirectParsedMessage._getElementByName(layersvalue, self.protocolname)
+                elem = DirectParsedMessage._getElementByName(layersvalue, self.protocolname)
+                self._dissectfull = list(elem) if isinstance(elem, list) else elem
 
                 # add missing layers in protocols list
                 pKeys = [a for a, b in layersvalue]
@@ -449,8 +450,8 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                 if absLayNum < len(self.protocols):
                     for embedded in self.protocols[absLayNum+1 : ]:
                         dissectsub = DirectParsedMessage._getElementByName(layersvalue, embedded)
-                        if isinstance(dissectsub, list):
-                            self._dissectfull += dissectsub
+                        if isinstance(dissectsub, list) and isinstance(self._dissectfull, list):
+                            self._dissectfull = self._dissectfull + dissectsub
                         # else:
                         #     print("Bogus protocol layer ignored: {}".format(embedded))
 
@@ -676,7 +677,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         of the field sequence as it is in the message.
 
         >>> import sys
-        >>> sys.path.append('../tests/resources')
+        >>> sys.path.extend(['tests/resources', '../tests/resources'])
         >>> from json_listoftuples_testcases import testjsons
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>> DirectParsedMessage.walkSubTree(DirectParsedMessage._getElementByName(DirectParsedMessage._getElementByName(
@@ -803,6 +804,14 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                     headerprinted = True
                 print("TYPELOOKUP['{:s}'] = '???'  # has value: {:s}".format(fieldname, fieldvalue))
 
+    def getUnknownTypeFields(self) -> List[Tuple[str, str]]:
+        """
+        Utility method to retrieve fields that have an unknown type in the constants TYPELOOKUP.
+        """
+        CONSTANTS_CLASS = DirectParsedMessage.getCompatibleConstants()
+        typelookup = CONSTANTS_CLASS.TYPELOOKUP
+        return [field for field in self._fieldsflat if field[0] not in typelookup]
+
     def getFieldNames(self) -> List[str]:
         """
         :return: The list of field names of this DirectParsedMessage.
@@ -862,4 +871,3 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         :return: list of values for all fields with the given fieldname, empty list if none found.
         """
         return DirectParsedMessage._getElementByName(self._fieldsflat, fieldname)
-
