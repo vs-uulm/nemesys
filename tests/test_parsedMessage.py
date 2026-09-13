@@ -2,6 +2,7 @@ import unittest
 
 from nemere.validation import DissectionInvalidError
 from nemere.validation.parsedMessage import ParsedMessage
+from nemere.core.pcap_importer import RAW_LAYER, LINK_LAYER, NETWORK_LAYER, TRANSPORT_LAYER, TOP_LAYER
 
 
 class MockParsedMessage(ParsedMessage):
@@ -55,32 +56,32 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
             msg.layernumber = layernumber
             return msg
 
-        self.msg_empty_negative = create_message(protocols_empty, -1)
-        self.msg_empty_raw = create_message(protocols_empty, 1)
-        self.msg_radiotap_negative = create_message(protocols_with_radiotap, -1)
-        self.msg_radiotap_raw = create_message(protocols_with_radiotap, 1)
-        self.msg_radiotap_l3_missing = create_message(protocols_with_radiotap, 3)
-        self.msg_radiotap_l4 = create_message(protocols_with_radiotap, 4)
-        self.msg_ethertype_raw = create_message(protocols_with_ethertype_only, 1)
-        self.msg_ethertype_l3 = create_message(protocols_with_ethertype_only, 3)
-        self.msg_ethertype_l4 = create_message(protocols_with_ethertype_only, 4)
-        self.msg_radiotap_ip_raw = create_message(protocols_with_radiotap_and_ethertype, 1)
-        self.msg_radiotap_ip_l3 = create_message(protocols_with_radiotap_and_ethertype, 3)
-        self.msg_ethertype_vlan_ip_l3 = create_message(protocols_ethertype_and_vlan, 3)
-        self.msg_ethertype_vlan_missing_l2 = create_message(protocols_ethertype_vlan_and_ethertype, 2)
-        self.msg_radiotap_vlan_ip_l3 = create_message(protocols_radiotap_ethertype_vlan, 3)
-        self.msg_eth_vlan_icmp_l2 = create_message(protocols_ethertype_vlan_and_icmp, 2)
-        self.msg_eth_vlan_icmp_l3 = create_message(protocols_ethertype_vlan_and_icmp, 3)
-        self.msg_eth_vlan_icmp_l4 = create_message(protocols_ethertype_vlan_and_icmp, 4)
-        self.msg_vlan_no_ethertype_icmp_l1 = create_message(protocols_vlan_without_ethertype_icmp, 1)
-        self.msg_vlan_no_ethertype_icmp_l2 = create_message(protocols_vlan_without_ethertype_icmp, 2)
-        self.msg_vlan_no_ethertype_icmp_l4 = create_message(protocols_vlan_without_ethertype_icmp, 4)
-        self.msg_vlan_no_ethertype_ip_l1 = create_message(protocols_vlan_without_ethertype_ip, 1)
-        self.msg_vlan_no_ethertype_ip_l2 = create_message(protocols_vlan_without_ethertype_ip, 2)
-        self.msg_vlan_no_ethertype_ip_l3 = create_message(protocols_vlan_without_ethertype_ip, 3)
-        self.msg_radiotap_eth_vlan_icmp_l1 = create_message(protocols_radiotap_ethertype_vlan_icmp, 1)
-        self.msg_radiotap_eth_vlan_icmp_l2 = create_message(protocols_radiotap_ethertype_vlan_icmp, 2)
-        self.msg_radiotap_eth_vlan_icmp_l4 = create_message(protocols_radiotap_ethertype_vlan_icmp, 4)
+        self.msg_empty_negative = create_message(protocols_empty, TOP_LAYER)
+        self.msg_empty_raw = create_message(protocols_empty, RAW_LAYER)
+        self.msg_radiotap_negative = create_message(protocols_with_radiotap, TOP_LAYER)
+        self.msg_radiotap_raw = create_message(protocols_with_radiotap, RAW_LAYER)
+        self.msg_radiotap_l3_missing = create_message(protocols_with_radiotap, NETWORK_LAYER)
+        self.msg_radiotap_l4 = create_message(protocols_with_radiotap, TRANSPORT_LAYER)
+        self.msg_ethertype_raw = create_message(protocols_with_ethertype_only, RAW_LAYER)
+        self.msg_ethertype_l3 = create_message(protocols_with_ethertype_only, NETWORK_LAYER)
+        self.msg_ethertype_l4 = create_message(protocols_with_ethertype_only, TRANSPORT_LAYER)
+        self.msg_radiotap_ip_raw = create_message(protocols_with_radiotap_and_ethertype, RAW_LAYER)
+        self.msg_radiotap_ip_l3 = create_message(protocols_with_radiotap_and_ethertype, NETWORK_LAYER)
+        self.msg_ethertype_vlan_ip_l3 = create_message(protocols_ethertype_and_vlan, NETWORK_LAYER)
+        self.msg_ethertype_vlan_missing_l2 = create_message(protocols_ethertype_vlan_and_ethertype, LINK_LAYER)
+        self.msg_radiotap_vlan_ip_l3 = create_message(protocols_radiotap_ethertype_vlan, NETWORK_LAYER)
+        self.msg_eth_vlan_icmp_l2 = create_message(protocols_ethertype_vlan_and_icmp, LINK_LAYER)
+        self.msg_eth_vlan_icmp_l3 = create_message(protocols_ethertype_vlan_and_icmp, NETWORK_LAYER)
+        self.msg_eth_vlan_icmp_l4 = create_message(protocols_ethertype_vlan_and_icmp, TRANSPORT_LAYER)
+        self.msg_vlan_no_ethertype_icmp_l1 = create_message(protocols_vlan_without_ethertype_icmp, RAW_LAYER)
+        self.msg_vlan_no_ethertype_icmp_l2 = create_message(protocols_vlan_without_ethertype_icmp, LINK_LAYER)
+        self.msg_vlan_no_ethertype_icmp_l4 = create_message(protocols_vlan_without_ethertype_icmp, TRANSPORT_LAYER)
+        self.msg_vlan_no_ethertype_ip_l1 = create_message(protocols_vlan_without_ethertype_ip, RAW_LAYER)
+        self.msg_vlan_no_ethertype_ip_l2 = create_message(protocols_vlan_without_ethertype_ip, LINK_LAYER)
+        self.msg_vlan_no_ethertype_ip_l3 = create_message(protocols_vlan_without_ethertype_ip, NETWORK_LAYER)
+        self.msg_radiotap_eth_vlan_icmp_l1 = create_message(protocols_radiotap_ethertype_vlan_icmp, RAW_LAYER)
+        self.msg_radiotap_eth_vlan_icmp_l2 = create_message(protocols_radiotap_ethertype_vlan_icmp, LINK_LAYER)
+        self.msg_radiotap_eth_vlan_icmp_l4 = create_message(protocols_radiotap_ethertype_vlan_icmp, TRANSPORT_LAYER)
         self.msg_custom_udp_l5 = create_message(protocols_full_stack_custom_udp, 5)
 
     def test_absolute_layer_negative_no_protocols(self):
@@ -109,13 +110,15 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
 
     def test_absolute_layer_l3_lookup(self):
         """Test semantic lookup of layer 3 (ip)."""
-        # ['radiotap', 'ethertype', 'ip'] -> 'ip' is at index 2
-        self.assertEqual(2, self.msg_radiotap_ip_l3._absoluteLayerNumber)
+        # ['radiotap', 'ethertype', 'ip'] -> no payload of 'ip'
+        with self.assertRaises(DissectionInvalidError):
+            _ = self.msg_radiotap_ip_l3._absoluteLayerNumber
 
     def test_absolute_layer_l3_with_vlan(self):
         """Test semantic lookup of layer 3 across vlan tag."""
-        # ['ethertype', 'vlan', 'ip'] -> 'ip' is at index 2
-        self.assertEqual(2, self.msg_ethertype_vlan_ip_l3._absoluteLayerNumber)
+        # ['ethertype', 'vlan', 'ip'] -> 'ip' has no payload
+        with self.assertRaises(DissectionInvalidError):
+            _ = self.msg_ethertype_vlan_ip_l3._absoluteLayerNumber
 
     def test_absolute_layer_missing_l2_raises(self):
         """Test missing layer 2 (eth/wlan) raises DissectionInvalidError."""
@@ -125,8 +128,9 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
 
     def test_absolute_layer_l3_with_radiotap_and_vlan(self):
         """Test semantic lookup of layer 3 in stack with radiotap and vlan."""
-        # ['radiotap', 'ethertype', 'vlan', 'ethertype', 'ip'] -> 'ip' is at index 4
-        self.assertEqual(4, self.msg_radiotap_vlan_ip_l3._absoluteLayerNumber)
+        # ['radiotap', 'ethertype', 'vlan', 'ethertype', 'ip'] -> not payload of 'ip'
+        with self.assertRaises(DissectionInvalidError):
+            _ = self.msg_radiotap_vlan_ip_l3._absoluteLayerNumber
 
     def test_absolute_layer_empty_stack_raw(self):
         """Test boundary condition: empty stack with raw frame request."""
@@ -134,8 +138,8 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
 
     def test_absolute_layer_l2_lookup(self):
         """Test semantic lookup of layer 2 (eth)."""
-        # ['eth', 'ethertype', 'vlan', 'ethertype', 'icmp'] -> 'eth' is at index 0
-        self.assertEqual(0, self.msg_eth_vlan_icmp_l2._absoluteLayerNumber)
+        # ['eth', 'ethertype', 'vlan', 'ethertype', 'icmp'] -> payload of l2 is 'icmp' at index 4
+        self.assertEqual(4, self.msg_eth_vlan_icmp_l2._absoluteLayerNumber)
 
     def test_absolute_layer_l3_missing_in_eth_vlan_icmp(self):
         """Test layer 3 lookup when L3 is missing raises DissectionInvalidError."""
@@ -145,8 +149,9 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
 
     def test_absolute_layer_l4_lookup(self):
         """Test semantic lookup of layer 4 (icmp)."""
-        # ['eth', 'ethertype', 'vlan', 'ethertype', 'icmp'] -> 'icmp' is at index 4
-        self.assertEqual(4, self.msg_eth_vlan_icmp_l4._absoluteLayerNumber)
+        # ['eth', 'ethertype', 'vlan', 'ethertype', 'icmp'] -> 'icmp' has no payload
+        with self.assertRaises(DissectionInvalidError):
+            _ = self.msg_eth_vlan_icmp_l4._absoluteLayerNumber
 
     def test_absolute_layer_l1_in_vlan_without_ethertype(self):
         """Test layer 1 in stack without radiotap."""
@@ -155,13 +160,14 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
 
     def test_absolute_layer_l2_in_vlan_without_ethertype(self):
         """Test layer 2 (eth) in stack with vlan."""
-        # ['eth', 'vlan', 'icmp'] -> 'eth' is at index 0
-        self.assertEqual(0, self.msg_vlan_no_ethertype_icmp_l2._absoluteLayerNumber)
+        # ['eth', 'vlan', 'icmp'] -> payload of 'eth' is at index 2
+        self.assertEqual(2, self.msg_vlan_no_ethertype_icmp_l2._absoluteLayerNumber)
 
     def test_absolute_layer_l3_in_vlan_without_ethertype(self):
         """Test layer 3 (ip) in stack with vlan."""
-        # ['eth', 'vlan', 'ip'] -> 'ip' is at index 2
-        self.assertEqual(2, self.msg_vlan_no_ethertype_ip_l3._absoluteLayerNumber)
+        # ['eth', 'vlan', 'ip'] -> payload of 'ip' does not exist
+        with self.assertRaises(DissectionInvalidError):
+            _ = self.msg_vlan_no_ethertype_ip_l3._absoluteLayerNumber
 
     def test_absolute_layer_l1_radiotap_eth_vlan_icmp(self):
         """Test layer 1 with radiotap."""
@@ -170,18 +176,20 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
 
     def test_absolute_layer_l2_radiotap_eth_vlan_icmp(self):
         """Test layer 2 (eth) with radiotap."""
-        # ['radiotap', 'eth', 'vlan', 'ethertype', 'icmp'] -> 'eth' is at index 1
-        self.assertEqual(1, self.msg_radiotap_eth_vlan_icmp_l2._absoluteLayerNumber)
+        # ['radiotap', 'eth', 'vlan', 'ethertype', 'icmp'] -> payload of 'eth' is 'icmp' at index 4
+        self.assertEqual(4, self.msg_radiotap_eth_vlan_icmp_l2._absoluteLayerNumber)
 
     def test_absolute_layer_l4_radiotap_eth_vlan_icmp(self):
         """Test layer 4 (icmp) with radiotap."""
-        # ['radiotap', 'eth', 'vlan', 'ethertype', 'icmp'] -> 'icmp' is at index 4
-        self.assertEqual(4, self.msg_radiotap_eth_vlan_icmp_l4._absoluteLayerNumber)
+        # ['radiotap', 'eth', 'vlan', 'ethertype', 'icmp'] -> 'icmp' has no payload
+        with self.assertRaises(DissectionInvalidError):
+            _ = self.msg_radiotap_eth_vlan_icmp_l4._absoluteLayerNumber
 
     def test_absolute_layer_above_4_application_payload(self):
         """Test layer 5 (application layer above L4)."""
         # ['eth', 'ip', 'udp', 'custom_udp'] -> L4 is 'udp' at index 2, L5 is index 2 + (5 - 4) = 3
-        self.assertEqual(3, self.msg_custom_udp_l5._absoluteLayerNumber)
+        with self.assertRaises(DissectionInvalidError):
+            _ = self.msg_custom_udp_l5._absoluteLayerNumber
 
     def test_absolute_layer_0_invalid_raises_value_error(self):
         """Test requesting layernumber=0 raises ValueError."""

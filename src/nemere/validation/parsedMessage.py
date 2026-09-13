@@ -193,6 +193,8 @@ class ParsedMessage(ABC):
                 if payload_index < len(self.protocols):
                     while self.protocols[payload_index] in SKIP_LAYERS:
                         payload_index += 1
+                if payload_index >= len(self.protocols):
+                    raise DissectionInvalidError(f"Requested layer number {self.layernumber} is not present in at least one message the protocol stack of the given trace.")
                 return payload_index
 
         raise DissectionInvalidError(f"Requested layer number {self.layernumber} is not present in at least one message the protocol stack of the given trace.")
