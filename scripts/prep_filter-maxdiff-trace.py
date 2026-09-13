@@ -26,7 +26,7 @@ from nemere.core.loader import SpecimenLoader, BaseLoader
 from nemere.core import reportFolder
 
 from nemere.validation.dissectorMatcher import MessageComparator
-from nemere.validation.legacy.messageParser import DissectionIncomplete
+from nemere.validation import DissectionInvalidError
 from nemere.inference.segments import MessageSegment
 from nemere.inference.analyzers import Value
 from nemere.inference.segmentHandler import bcDeltaGaussMessageSegmentation, baseRefinements
@@ -247,7 +247,7 @@ if __name__ == '__main__':
             if writeHead:
                 cw.writerow(headers)
             cw.writerows(stats)
-    except (NotImplementedError, DissectionIncomplete) as e:
+    except (NotImplementedError, DissectionInvalidError) as e:
         print("Groundtruth not available for unknown protocol, comparison aborted.\n"
               "Original exception was: ", e)
     # # # # # # # # # # # # # # # # # # # # # # # # # # # #
