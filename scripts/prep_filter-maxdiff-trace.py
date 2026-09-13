@@ -253,15 +253,15 @@ if __name__ == '__main__':
     # # # # # # # # # # # # # # # # # # # # # # # # # # # #
     #
     # write back the packets
-    print("Re-read trace with scapy...")
-    packetList = sy.rdpcap(pcapfilename)
-    # # The order of packets is not constent for netzob's PCAPImporter and scapy's rdpcap, despite the following is true
-    # sorted([a.date for a in specimens.messagePool.values()]) == sorted([a.time for a in packetList])
-    packetMap = {bytes(packet): packet for packet in packetList}
-    filteredPackets = [packetMap[rawmsg.data] for rawmsg in filteredSpecimens.messagePool.values()]
-    sortedPackets = sorted(filteredPackets, key=lambda x: x.time)
+    linktype = specimens.getBaseLayerOfPCAP()
+    l2cls = sy.conf.l2types.get(linktype, sy.conf.raw_layer)
+    sortedPackets = []
+    for rawmsg in filteredSpecimens.messagePool.values():
+        pkt = l2cls(rawmsg.data)
+        pkt.time = rawmsg.date
+        sortedPackets.append(pkt)
     print("Write filtered trace to", outfile)
-    sy.wrpcap(outfile, sortedPackets, linktype=specimens.getBaseLayerOfPCAP())
+    sy.wrpcap(outfile, sortedPackets, linktype=linktype)
 
     if args.interactive:
         IPython.embed()
