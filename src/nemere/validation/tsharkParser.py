@@ -295,12 +295,15 @@ class TsharkParser:
                 # nemere.validation.dissectionHandler.DissectionHandler._dissectTrace
                 # through adding the appropriate field name to the PSEUDOFIELDS attribute of the ParsingConstants class
                 # for the respective tshark version and protocol
-                baseEntries = [entry for entry in layersInFrame
-                               if TsharkParser._fieldBasename(entry[0]) == currentLayerName]
-                warnings.warn(DissectionBroken(
-                    f"JSON broken: Encountered field with no raw value: {currentLayerName}.",
-                    baseEntries
-                ))
+                isZeroLengthField = (currentLayerInterpreted == "" or currentLayerInterpreted is None) and (
+                        currentLayerTree is None or len(currentLayerTree) == 0)
+                if not isZeroLengthField:
+                    baseEntries = [entry for entry in layersInFrame
+                                   if TsharkParser._fieldBasename(entry[0]) == currentLayerName]
+                    warnings.warn(DissectionBroken(
+                        f"JSON broken: Encountered field with no raw value: {currentLayerName}.",
+                        baseEntries
+                    ))
 
             TsharkParser._constructAndAppendLayer(fields,
                                                   currentLayerName, currentLayerRaw, currentLayerInterpreted,
@@ -343,7 +346,7 @@ class TsharkParser:
                                  layerName, layerRaw, layerInterpreted,
                                  layerTree, layerSupplement):
         if layerRaw is None or TsharkParser._isIgnoreField(layerName):
-            warning = TsharkParser._warningFeedback(layerName, layerTree)
+            warning = TsharkParser._warningFeedback(layerName, layerTree, layerInterpreted)
             if warning:
                 warnings.warn(UserWarning(warning))
         else:
@@ -361,8 +364,11 @@ class TsharkParser:
                     f"Field with empty but non-None subfields appended: {layerName}, {layerRaw[1]}, {layerRaw[2]}"))
 
     @staticmethod
-    def _warningFeedback(currentLayerName: str, currentLayerTree: dict) -> Optional[str]:
+    def _warningFeedback(currentLayerName: str, currentLayerTree: dict, currentLayerInterpreted: Any = None) -> Optional[str]:
         if TsharkParser._isIgnoreField(currentLayerName):
+            return None
+        if (currentLayerInterpreted == "" or currentLayerInterpreted is None) and (
+                currentLayerTree is None or len(currentLayerTree) == 0):
             return None
         if currentLayerTree is None:
             # Fine for:

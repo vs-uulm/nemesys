@@ -92,11 +92,11 @@ def main():
         filenames_to_process = [(datafolder, pcapsets[datafolder])]
 
     # configure
-    targetlayer = RAW_LAYER
+    # targetlayer = RAW_LAYER
     # targetlayer = LINK_LAYER
     # targetlayer = NETWORK_LAYER
     # targetlayer = TRANSPORT_LAYER
-    # targetlayer = TOP_LAYER
+    targetlayer = TOP_LAYER
 
     for datafolder, filenames in filenames_to_process:
         print(f"Available PCAPs: {len(filenames)}")
@@ -120,8 +120,8 @@ def main():
             print(f'\nLoaded PCAP in: {OKGREEN}specimens{ENDC}, messages in: {OKGREEN}pkt{ENDC}')
             print(f'Parsed messages in: {OKGREEN}dissectedMessages{ENDC}\n')
 
-            print("Example message fields (from first frame):")
-            print(tabulate([dissectedMessages[0].getFieldNames()]))
+            print("Example message fields (from first five frames):")
+            print(tabulate([dm.getFieldNames() for dm in dissectedMessages[:5]]))
 
 
             # Validate that everything checks out
