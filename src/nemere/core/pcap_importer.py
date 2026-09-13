@@ -187,8 +187,14 @@ class PCAPImporter:
                 elif actual_layer == NETWORK_LAYER:
                     if IP in pkt:
                         payload = bytes(pkt[IP].payload)
+                        if pkt[IP].len is not None:
+                            ip_len = pkt[IP].len
+                            ip_ihl = pkt[IP].ihl * 4 if pkt[IP].ihl is not None else 20
+                            payload = payload[:max(0, ip_len - ip_ihl)]
                     elif IPv6 in pkt:
                         payload = bytes(pkt[IPv6].payload)
+                        if pkt[IPv6].plen is not None:
+                            payload = payload[:pkt[IPv6].plen]
                     else:
                         if ignore_unsupported:
                             continue
@@ -207,8 +213,22 @@ class PCAPImporter:
                 elif actual_layer == TRANSPORT_LAYER:
                     if TCP in pkt:
                         payload = bytes(pkt[TCP].payload)
+                        if IP in pkt and pkt[IP].len is not None:
+                            ip_len = pkt[IP].len
+                            ip_ihl = pkt[IP].ihl * 4 if pkt[IP].ihl is not None else 20
+                            tcp_dataofs = pkt[TCP].dataofs * 4 if pkt[TCP].dataofs is not None else 20
+                            tcp_payload_len = (ip_len - ip_ihl) - tcp_dataofs
+                            payload = payload[:max(0, tcp_payload_len)]
+                        elif IPv6 in pkt and pkt[IPv6].plen is not None:
+                            ipv6_plen = pkt[IPv6].plen
+                            tcp_dataofs = pkt[TCP].dataofs * 4 if pkt[TCP].dataofs is not None else 20
+                            tcp_payload_len = ipv6_plen - tcp_dataofs
+                            payload = payload[:max(0, tcp_payload_len)]
                     elif UDP in pkt:
                         payload = bytes(pkt[UDP].payload)
+                        if pkt[UDP].len is not None:
+                            udp_payload_len = max(0, pkt[UDP].len - 8)
+                            payload = payload[:udp_payload_len]
                     else:
                         if ignore_unsupported:
                             continue
@@ -254,5 +274,3 @@ class PCAPImporter:
             ignore_unsupported=ignore_unsupported,
         )
         return Vector(layer_messages)
-
-    readPCAP = readFile

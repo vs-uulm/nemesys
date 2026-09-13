@@ -66,7 +66,7 @@ class DissectedMessage(ParsedMessage):
     flattendLayers: List[Field]
 
     def __init__(self, frame: Frame, message: Union[RawMessage, None], layernumber: int = NETWORK_LAYER):
-        if not (isinstance(frame.layers, list) and all(isinstance(l, (Layer, Field)) for l in frame.layers)):
+        if not (isinstance(frame.layers, list) and all(isinstance(l, (Layer, Field)) for l in frame.layers)) :
             raise TypeError("The layers need to be a list of nemere.validation.dissection.Layer or nemere.validation.dissection.Field. "
                             "Type of provided layer was {} from {}".format(
                 frame.layers.__class__.__name__, frame.layers.__class__.__module__))
@@ -147,6 +147,10 @@ class DissectedMessage(ParsedMessage):
                     break
             if lastLayer == self.protocollayer:
                 break
+        if protocolHexEnd is None:
+            lastLayer = self.frame.layers[-1]
+            if isinstance(lastLayer, Field) and lastLayer.offset is not None and lastLayer.length is not None:
+                protocolHexEnd = (lastLayer.offset + lastLayer.length) * 2
         return self.framebytes[protocolHexOffset:protocolHexEnd]
 
 
