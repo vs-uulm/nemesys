@@ -181,7 +181,7 @@ class FieldTypeMemento(BaseTypeMemento):
         """
         conf = self.mahalanobis(vector)
         # TODO move to be a parameterizable property of the FieldTypeMemento class
-        # make ids twice as unconfident
+        # make ids twice as inconfident
         if self.fieldtype == "id":
             conf *= 2
         return conf

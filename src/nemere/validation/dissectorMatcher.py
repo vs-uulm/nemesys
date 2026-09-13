@@ -412,7 +412,7 @@ class MessageComparator(BaseComparator):
                 rgb = numpy.random.rand(3, )
                 lightness = 0.5 * min(rgb) + 0.5 * max(rgb)
             # noinspection PyUnboundLocalVariable
-            ftcolors.append( f"\definecolor{{{tag}}}{{rgb}}{{{rgb[0]},{rgb[1]},{rgb[2]}}}" )
+            ftcolors.append( f"\\definecolor{{{tag}}}{{rgb}}{{{rgb[0]},{rgb[1]},{rgb[2]}}}" )
         texcode += "\n        ".join(ftcolors) + "\n"
 
         styles = ["every node/.style={font=\\ttfamily, text height=.7em, outer sep=0, inner sep=0}",
@@ -462,7 +462,7 @@ class MessageComparator(BaseComparator):
                 texcode += '\n' + '\n'.join(fitnodes)
 
         texcode += """
-\end{tikzpicture}
+\\end{tikzpicture}
 
 \\centering
 \\bigskip\ntrue fields: SPACE | inferred fields: framed box
@@ -580,7 +580,7 @@ True field type colors:\\\\
         >>> from nemere.core.loader import SpecimenLoader
         >>> from nemere.validation.dissectorMatcher import MessageComparator
         >>> from collections import Counter
-        >>> specimens = SpecimenLoader("../input/deduped-orig/ntp_SMIA-20111010_deduped-100.pcap", 2, True)
+        >>> specimens = SpecimenLoader("data/deduped-orig/ntp_SMIA-20111010_deduped-100.pcap", 4)
         >>> comparator = MessageComparator(specimens, 2, True, debug=False)
         >>> lv = comparator.lookupValues4FieldName("ntp.ppoll")
         >>> Counter(lv).most_common()

@@ -143,7 +143,7 @@ class DistanceCalculator(object):
         The order of the matrix elements in each row and column is the same as in self.segments.
 
         >>> from tabulate import tabulate
-        >>> from netzob.Model.Vocabulary.Messages.RawMessage import RawMessage
+        >>> from nemere.core.message import RawMessage
         >>> from nemere.inference.analyzers import Value
         >>>
         >>> bytedata = [
@@ -204,7 +204,7 @@ class DistanceCalculator(object):
         """
         >>> from tabulate import tabulate
         >>> import math
-        >>> from nemere.utils.baseAlgorithms import generateTestSegments
+        >>> from nemere.core.baseAlgorithms import generateTestSegments
         >>> from nemere.inference.templates import DistanceCalculator
         >>>
         >>> segments = generateTestSegments()
@@ -280,7 +280,7 @@ class DistanceCalculator(object):
         """
         Look up the indices of the given segments.
 
-        >>> from nemere.utils.baseAlgorithms import generateTestSegments
+        >>> from nemere.core.baseAlgorithms import generateTestSegments
         >>> segments = generateTestSegments()
         >>> DistanceCalculator.debug = False
         >>> dc = DistanceCalculator(segments)
@@ -288,7 +288,7 @@ class DistanceCalculator(object):
         >>> msgI = numpy.random.randint(len(dc.segments), size=10)
         >>> msgS = dc.segments2index([dc.segments[i] for i in msgI])
         >>> numpy.all([i==s for i, s in zip(msgI, msgS)])
-        True
+        np.True_
 
         :param segmentList: List of segments
         :return: List of indices for the given segments
@@ -302,7 +302,7 @@ class DistanceCalculator(object):
         Retrieve the distance between two segments.
 
         >>> from itertools import combinations
-        >>> from netzob.Model.Vocabulary.Messages.RawMessage import RawMessage
+        >>> from nemere.core.message import RawMessage
         >>> from nemere.inference.analyzers import Value
         >>>
         >>> bytedata = [
@@ -349,7 +349,7 @@ class DistanceCalculator(object):
                [0.679 , 1.    , 0.2144],
                [0.696 , 1.    , 0.3018]], dtype=float16)
         >>> (dc.distancesSubset(segments[:3], segments[-3:]) == dc.distanceMatrix[:3,-3:]).all()
-        True
+        np.True_
 
         :param As: List of segments
         :param Bs: List of segments
@@ -440,7 +440,7 @@ class DistanceCalculator(object):
 
 
         # TODO if this should become is a performance killer, drop support for cosine and correlation
-          of unsuitable segments altogether
+            of unsuitable segments altogether
 
         :param segments: List of the indices and length and values in format of self._quicksegments
         :param method: The distance method to use
@@ -488,16 +488,16 @@ class DistanceCalculator(object):
         ...              (3, 4, (1, 2, 3, 4)),
         ...              (4, 4, (3, 2, 3, 4))]
         >>> pprint(DistanceCalculator.calcDistances(testdata, 'canberra'))
-        [(0, 1, 3.446...),
-         (0, 2, 4.0),
-         (0, 3, 0.0),
-         (0, 4, 0.5),
-         (1, 2, 4.0),
-         (1, 3, 3.446...),
-         (1, 4, 3.392...),
-         (2, 3, 4.0),
-         (2, 4, 4.0),
-         (3, 4, 0.5)]
+        [(0, 1, np.float64(3.446...)),
+         (0, 2, np.float64(4.0)),
+         (0, 3, np.float64(0.0)),
+         (0, 4, np.float64(0.5)),
+         (1, 2, np.float64(4.0)),
+         (1, 3, np.float64(3.446...)),
+         (1, 4, np.float64(3.392...)),
+         (2, 3, np.float64(4.0)),
+         (2, 4, np.float64(4.0)),
+         (3, 4, np.float64(0.5))]
 
         :param segments: list of segments to calculate their similarity/distance for.
         :param method: The method to use for distance calculation. See scipy.spatial.distance.pdist.
@@ -624,21 +624,21 @@ class DistanceCalculator(object):
         ...             (7, 4, [0, 0, 0, 0]),
         ...             (8, 4, [3, 2, 3, 4])]
         >>> DistanceCalculator.embedSegment(testdata[1], testdata[0], method='canberra')
-        ('canberra', 1, (1, 0, 0.0))
+        ('canberra', np.int64(1), (1, 0, np.float64(0.0)))
         >>> DistanceCalculator.embedSegment(testdata[2], testdata[0])
-        ('canberra', 1, (2, 0, 0.3333...))
+        ('canberra', np.int64(1), (2, 0, np.float64(0.3333...)))
         >>> DistanceCalculator.embedSegment(testdata[3], testdata[2])
-        ('canberra', 1, (3, 2, 0.2...))
+        ('canberra', np.int64(1), (3, 2, np.float64(0.2...)))
         >>> DistanceCalculator.embedSegment(testdata[6], testdata[0])
-        ('canberra', 1, (6, 0, 2.037846856340007))
+        ('canberra', np.int64(1), (6, 0, np.float64(2.037846856340007)))
         >>> DistanceCalculator.embedSegment(testdata[7], testdata[5])
-        ('canberra', 0, (7, 5, 4.0))
+        ('canberra', np.int64(0), (7, 5, np.float64(4.0)))
         >>> DistanceCalculator.embedSegment(testdata[3], testdata[0])
-        ('canberra', 1, (3, 0, 0.1428...))
+        ('canberra', np.int64(1), (3, 0, np.float64(0.1428...)))
         >>> DistanceCalculator.embedSegment(testdata[4], testdata[0])
-        ('canberra', 1, (4, 0, 0.0))
+        ('canberra', np.int64(1), (4, 0, np.float64(0.0)))
         >>> DistanceCalculator.embedSegment(testdata[6], testdata[5])
-        ('canberra', 2, (6, 5, 0.8181...))
+        ('canberra', np.int64(2), (6, 5, np.float64(0.8181...)))
 
         # # TODO: these are test calls for validating embedSegment -> doctest?!
         # m, s, inters = DistanceCalculator.embedSegment(segsByLen[4][50], segsByLen[8][50])
@@ -684,10 +684,10 @@ class DistanceCalculator(object):
         Standard sigmoid threshold function to transform x.
 
         >>> DistanceCalculator.sigmoidThreshold(.42)
-        0.312261360...
+        np.float64(0.312261360...
 
         >>> DistanceCalculator.sigmoidThreshold(.23)
-        0.065083072...
+        np.float64(0.065083072...
 
         :param x: The (distance) value to transform.
         :param shift: The shift of the threshold between 0 and 1.
@@ -923,7 +923,7 @@ class DistanceCalculator(object):
         # noinspection PyUnresolvedReferences
         """
 
-        >>> from netzob.Model.Vocabulary.Messages.RawMessage import RawMessage
+        >>> from nemere.core.message import RawMessage
         >>> from nemere.inference.analyzers import Value
         >>>
         >>> bytedata = [
@@ -949,7 +949,7 @@ class DistanceCalculator(object):
         ...         dc.pairDistance(segments[2], segments[5]),
         ...         dc.pairDistance(segments[2], segments[6])]
         >>> nbrs
-        [(0, 0.3677), (1, 0.4146), (3, 0.696), (2, 0.7935)]
+        [(0, np.float16(0.3677)), (1, np.float16(0.4146)), (3, np.float16(0.696)), (2, np.float16(0.7935))]
         >>> [dsts[a] for a,b in nbrs] == [a[1] for a in nbrs]
         True
 
@@ -1682,8 +1682,8 @@ class TemplateGenerator(object):
         Generate templates for all clusters. Triggers a new clustering run.
 
         >>> from pprint import pprint
-        >>> from netzob.Model.Vocabulary.Messages.RawMessage import RawMessage
-        >>> from nemere.utils.loader import BaseLoader
+        >>> from nemere.core.message import RawMessage
+        >>> from nemere.core.loader import BaseLoader
         >>> from nemere.inference.analyzers import Value
         >>>
         >>> bytedata = [
@@ -1719,15 +1719,15 @@ class TemplateGenerator(object):
           MessageSegment 4 bytes at (0, 4): 46020304 | values: (70, 2, 3...,
           MessageSegment 4 bytes at (0, 4): 03020304 | values: (3, 2, 3...]]
         >>> pprint(clusterer.getClusters())
-        {0: [MessageSegment 4 bytes at (0, 4): 01020304 | values: (1, 2, 3...,
-             MessageSegment 3 bytes at (0, 3): 020304 | values: (2, 3, 4),
-             MessageSegment 3 bytes at (0, 3): 010304 | values: (1, 3, 4),
-             MessageSegment 2 bytes at (0, 2): 0204 | values: (2, 4),
-             MessageSegment 2 bytes at (0, 2): 0203 | values: (2, 3),
-             MessageSegment 7 bytes at (0, 7): 141e253245021e | values: (20, 30, 37...,
-             MessageSegment 3 bytes at (0, 3): 250545 | values: (37, 5, 69),
-             MessageSegment 4 bytes at (0, 4): 46020304 | values: (70, 2, 3...,
-             MessageSegment 4 bytes at (0, 4): 03020304 | values: (3, 2, 3...]}
+        {np.int64(0): [MessageSegment 4 bytes at (0, 4): 01020304 | values: (1, 2, 3...,
+               MessageSegment 3 bytes at (0, 3): 020304 | values: (2, 3, 4),
+               MessageSegment 3 bytes at (0, 3): 010304 | values: (1, 3, 4),
+               MessageSegment 2 bytes at (0, 2): 0204 | values: (2, 4),
+               MessageSegment 2 bytes at (0, 2): 0203 | values: (2, 3),
+               MessageSegment 7 bytes at (0, 7): 141e253245021e | values: (20, 30, 37...,
+               MessageSegment 3 bytes at (0, 3): 250545 | values: (37, 5, 69),
+               MessageSegment 4 bytes at (0, 4): 46020304 | values: (70, 2, 3...,
+               MessageSegment 4 bytes at (0, 4): 03020304 | values: (3, 2, 3...]}
 
         # Example, not to run by doctest:
         #
@@ -1857,8 +1857,8 @@ class AbstractClusterer(ABC):
 
         This test uses a non-symmetric matrix to detect bugs if any. This is NOT a use case example!
         >>> from pprint import pprint
-        >>> from netzob.Model.Vocabulary.Messages.RawMessage import RawMessage
-        >>> from nemere.utils.loader import BaseLoader
+        >>> from nemere.core.message import RawMessage
+        >>> from nemere.core.loader import BaseLoader
         >>> from nemere.inference.analyzers import Value
         >>>
         >>> bytedata = [
@@ -1879,7 +1879,7 @@ class AbstractClusterer(ABC):
          [0.3975 0.     0.5483]
          [0.125  0.5483 0.    ]]
         >>> clusterer._nearestPerNeigbor()
-        [(2, 0.125), (0, 0.3975), (0, 0.125)]
+        [(2, np.float16(0.125)), (0, np.float16(0.3975)), (0, np.float16(0.125))]
 
         :return: a list of the nearest neighbors of each segment in this clusterer object, omitting self identity.
         The position in the list is the index of the segment in the distance matrix.
@@ -2186,14 +2186,14 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         >>> from nemere.inference.templates import DistanceCalculator, DBSCANsegmentClusterer
         >>> from nemere.inference.analyzers import MessageAnalyzer, Value
         >>>
-        >>> specimens = SpecimenLoader("../input/deduped-orig/ntp_SMIA-20111010_deduped-100.pcap", 2, True)
+        >>> specimens = SpecimenLoader("data/deduped-orig/ntp_SMIA-20111010_deduped-100.pcap", 4)
         >>> segmentsPerMsg = MessageAnalyzer.convertAnalyzers(bcDeltaGaussMessageSegmentation(specimens, 1.2), Value)
         Segmentation by inflections of sigma-1.2-gauss-filtered bit-variance.
         >>> segments = list(chain.from_iterable(segmentsPerMsg))
         >>> dc = DistanceCalculator(segments)
         Calculated distances for 448879 segment pairs in ... seconds.
         >>> clusterer = DBSCANsegmentClusterer(dc, segments, S=24)
-        DBSCANsegmentClusterer: eps 0.200 autoconfigured (Kneedle on ECDF with S 24) from k 2
+        DBSCANsegmentClusterer: eps 0.204 autoconfigured (Kneedle on ECDF with S 24) from k 2
         >>> print(clusterer.k)
         2
         >>> kneels = list()
@@ -2208,17 +2208,17 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         >>>     plt.plot(knncdf[0], Ds_y, label=f"k = {k} (smoothed)")  # doctest: +SKIP
         >>> kneelist = [(k, locator.all_knees) for k, locator in enumerate(kneels,1)]
         >>> print(tabulate(kneelist))
-        -  ---------------------
-        1  {0.18154389003537735}
-        2  {0.19987050867290748}
-        3  {0.22025666655513917}
-        4  {0.237042781964657}
-        5  {0.24426345351319875}
-        6  {0.25393409495926683}
-        7  {0.2658486707566462}
-        8  {0.2716385690789474}
-        9  {0.27354003906249996}
-        -  ---------------------
+        -  --------------------
+        1  {np.float16(0.1826)}
+        2  {np.float16(0.2041)}
+        3  {np.float16(0.2244)}
+        4  {np.float16(0.2472)}
+        5  {np.float16(0.2444)}
+        6  {np.float16(0.2632)}
+        7  {np.float16(0.2783)}
+        8  {np.float16(0.2937)}
+        9  {np.float16(0.286)}
+        -  --------------------
         >>> plt.legend()  # doctest: +SKIP
         >>> plt.show()  # doctest: +SKIP
 
@@ -2416,17 +2416,17 @@ class DBSCANsegmentClusterer(AbstractClusterer):
                 diffshrink = 0.05
 
                 plt.plot(knncdf[0], knncdf[1], alpha=alpha, label=curvK, color='lime')
-                plt.plot(knncdf[0], smoothknn, label="$g(\cdot)$", color='red')
+                plt.plot(knncdf[0], smoothknn, label="$g(\\cdot)$", color='red')
                 plt.plot(knncdf[0][1:], diffshrink * diffknn / numpy.diff(knncdf[0]), linestyle="dashed", color='blue',
-                         label="$\Delta(g(\cdot))$")
-                plt.plot(knncdf[0][2:], 20 * diff2smooth, linestyle="-.", color='violet', label="$\Delta^2(g(\cdot))$")
+                         label="$\\Delta(g(\\cdot))$")
+                plt.plot(knncdf[0][2:], 20 * diff2smooth, linestyle="-.", color='violet', label="$\\Delta^2(g(\\cdot))$")
                 plt.scatter(knncdf[0][a+1], diffshrink * diffknn[a] / (knncdf[0][a+1] - knncdf[0][a]),
                             label="a = {:.3f}".format(knncdf[0][a+1]))
                 plt.scatter(knncdf[0][b+1], diffshrink * diffknn[b] / (knncdf[0][b+1] - knncdf[0][b]),
                             label="b = {:.3f}".format(knncdf[0][b+1]) )
                 # plt.plot(knncdf[0], diff3smooth * 100, linestyle="dotted",
                 #             label="$\Delta^3(g(\cdot))$")
-                plt.axvline(knncdf[0][diff2smooth.argmin()], color='indigo', label="$min(\Delta^2(\cdot))$")
+                plt.axvline(knncdf[0][diff2smooth.argmin()], color='indigo', label="$min(\\Delta^2(\\cdot))$")
 
             else:
                 plt.plot(knncdf[0], knncdf[1], alpha=alpha)
@@ -2866,9 +2866,9 @@ class DelegatingDC(DistanceCalculator):
         >>> segments = __testing_generateTestSegmentsWithDuplicates()
         >>> dc, ddc = __testing_generateTestDCandDDC(segments)
         >>> ddc.pairDistance(segments[0], segments[9])
-        0.125
+        np.float16(0.125)
         >>> dc.pairDistance(segments[0], segments[9])
-        0.125
+        np.float16(0.125)
 
         :param A: Segment A
         :param B: Segment B
@@ -2887,7 +2887,7 @@ class DelegatingDC(DistanceCalculator):
         >>> segments = __testing_generateTestSegmentsWithDuplicates()
         >>> dc, ddc = __testing_generateTestDCandDDC(segments)
         >>> (ddc.distancesSubset(segments) == dc.distanceMatrix).all()
-        True
+        np.True_
 
         :param As: List of segments
         :param Bs: List of segments

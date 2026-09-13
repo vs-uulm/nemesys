@@ -15,6 +15,7 @@ src/nemere/core/evaluationHelpers.py
 src/nemere/core/loader.py
 src/nemere/core/message.py
 src/nemere/core/pcap_importer.py
+src/nemere/core/symbol.py
 src/nemere/inference/__init__.py
 src/nemere/inference/analyzers.py
 src/nemere/inference/fieldTypeLibrary.py
@@ -22,7 +23,6 @@ src/nemere/inference/fieldTypes.py
 src/nemere/inference/formatRefinement.py
 src/nemere/inference/segmentHandler.py
 src/nemere/inference/segments.py
-src/nemere/inference/symbol.py
 src/nemere/inference/templates.py
 src/nemere/validation/__init__.py
 src/nemere/validation/dissectedMessage.py

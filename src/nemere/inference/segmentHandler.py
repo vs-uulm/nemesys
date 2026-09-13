@@ -54,11 +54,8 @@ def symbolsFromSegments(segmentsPerMsg: Iterable[Sequence[MessageSegment]]) -> L
     >>> from nemere.inference.segmentHandler import symbolsFromSegments
     >>> from nemere.inference.segments import MessageSegment
     >>> from nemere.inference.analyzers import Value
-    >>> from nemere.inference.symbol import Symbol
+    >>> from nemere.core.symbol import Symbol
     >>> from nemere.core.message import RawMessage
-    >>> # prevent Netzob from producing debug output.
-    >>> import logging
-    >>> logging.getLogger().setLevel(30)
     >>>
     >>> dummymsg = RawMessage(bytes(list(range(50, 70))))
     >>> dummyana = Value(dummymsg)
@@ -160,7 +157,7 @@ def fixedlengthSegmenter(length: int, specimens: BaseLoader,
     >>> from nemere.validation.dissectorMatcher import MessageComparator
     >>> from nemere.inference.analyzers import Value
     >>> from nemere.inference.segmentHandler import fixedlengthSegmenter
-    >>> specimens = SpecimenLoader("../input/deduped-orig/ntp_SMIA-20111010_deduped-100.pcap", 2, True)
+    >>> specimens = SpecimenLoader("data/deduped-orig/ntp_SMIA-20111010_deduped-100.pcap", 4)
     >>> comparator = MessageComparator(specimens, 2, True, debug=False)
     >>> segmentedMessages = fixedlengthSegmenter(4, specimens, Value, None)
     >>> areIdentical = True
@@ -259,7 +256,7 @@ def bcDeltaGaussMessageSegmentation(specimens, sigma=0.6) -> List[List[MessageSe
     Segment message by determining inflection points of gauss-filtered bit congruence deltas.
 
     >>> from nemere.core.loader import SpecimenLoader
-    >>> sl = SpecimenLoader('../input/hide/random-100-continuous.pcap', layer=0, relativeToIP=True)
+    >>> sl = SpecimenLoader('data/raw_pcaps/random-100-continuous.pcap', 1)
     >>> segmentsPerMsg = bcDeltaGaussMessageSegmentation(sl)
     Segmentation by inflections of sigma-0.6-gauss-filtered bit-variance.
     >>> for spm in segmentsPerMsg:
@@ -288,7 +285,7 @@ def bcDeltaGaussMessageSegmentationLE(specimens, sigma=0.6) -> List[List[Message
     Segment message by determining inflection points of gauss-filtered bit congruence deltas.
 
     >>> from nemere.core.loader import SpecimenLoader
-    >>> sl = SpecimenLoader('../input/hide/random-100-continuous.pcap', layer=0, relativeToIP=True)
+    >>> sl = SpecimenLoader('data/raw_pcaps/random-100-continuous.pcap', layer=3)
     >>> segmentsPerMsg = bcDeltaGaussMessageSegmentationLE(sl)
     Segmentation by inflections of sigma-0.6-gauss-filtered bit-variance for little endian.
     >>> for spm in segmentsPerMsg:

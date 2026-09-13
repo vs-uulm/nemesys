@@ -224,12 +224,12 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         """
         Bulk create ParsedMessages in one tshark run for better performance.
 
-        >> # noinspection PyUnresolvedReferences
-        >> from netzob.all import PCAPImporter
-        >> from nemere.validation.legacy.messageParser import DirectParsedMessage
-        >>
-        >> pkt = PCAPImporter.readFile("../input/deduped-orig/dns_ictf2010_deduped-100.pcap", importLayer=1).values()
-        >> pms = DirectParsedMessage.parseMultiple(pkt)
+        >>> # noinspection PyUnresolvedReferences
+        >>> from nemere.core.pcap_importer import PCAPImporter
+        >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
+        >>>
+        >>> pkt = PCAPImporter.readFile("data/deduped-orig/dns_ictf2010_deduped-100.pcap", importLayer=1).values()
+        >>> pms = DirectParsedMessage.parseMultiple(pkt)
         Wait for tshark output (max 20s)...
 
         :param messages: List of raw messages to parse
@@ -269,7 +269,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                 for m in msgChunk:
                     if not isinstance(m, RawMessage):
                         raise TypeError(
-                            "The messages need to be of type netzob.Model.Vocabulary.Messages.RawMessage. "
+                            "The messages need to be of type nemere.core.message.RawMessage. "
                             "Type of provided message was {} from {}".format(
                                 m.__class__.__name__, m.__class__.__module__))
                     DirectParsedMessage._tshark.writePacket(m.data)
@@ -792,15 +792,15 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         Prints to the console.
 
         Example:
-        >> # noinspection PyUnresolvedReferences
-        >> from netzob.all import PCAPImporter
-        >> from nemere.validation.legacy.messageParser import DirectParsedMessage
-        >>
-        >> dhcp = PCAPImporter.readFile("../input/deduped-orig/dhcp_SMIA2011101X_deduped-100.pcap",
-        ..                              importLayer=1).values()
-        >> pms = DirectParsedMessage.parseMultiple(dhcp)
+        >>> # noinspection PyUnresolvedReferences
+        >>> from nemere.core.pcap_importer import PCAPImporter
+        >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
+        >>>
+        >>> dhcp = PCAPImporter.readFile("data/deduped-orig/dhcp_SMIA2011101X_deduped-100.pcap",
+        ...                              importLayer=1).values()
+        >>> pms = DirectParsedMessage.parseMultiple(dhcp)
         Wait for tshark output (max 20s)...
-        >> for parsed in pms.values(): parsed.printUnknownTypes()
+        >>> for parsed in pms.values(): parsed.printUnknownTypes()
         """
         CONSTANTS_CLASS = DirectParsedMessage.getCompatibleConstants()
         headerprinted = False

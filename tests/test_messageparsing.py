@@ -195,8 +195,6 @@ class TestParsedMessage(unittest.TestCase):
 
     def setUp(self) -> None:
         """Import DHCP and DNS traces as samples using netzob's PCAPImporter."""
-        # prevent Netzob from producing debug output.
-        logging.getLogger().setLevel(30)
         self.dhcp = PCAPImporter.readFile(TESTDHCP, importLayer = 1).values()
         self.dns  = PCAPImporter.readFile(TESTDNS,  importLayer = 1).values()
         self.dhcpPms = DirectParsedMessage.parseMultiple(self.dhcp)
@@ -249,7 +247,7 @@ if __name__ == '__main__':
 # cd src/
 # from netzob.all import PCAPImporter
 # from nemere.validation.messageParser import DirectParsedMessage
-# TESTDHCP = "../input/deduped-orig/dhcp_SMIA2011101X_deduped-100.pcap"
+# TESTDHCP = "data/deduped-orig/dhcp_SMIA2011101X_deduped-100.pcap"
 # dhcp = PCAPImporter.readFile(TESTDHCP, importLayer = 1).values()
 # dhcpPms = DirectParsedMessage.parseMultiple(dhcp)
 # from collections import Counter, defaultdict
