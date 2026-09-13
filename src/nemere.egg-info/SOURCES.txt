@@ -22,6 +22,7 @@ src/nemere/inference/fieldTypes.py
 src/nemere/inference/formatRefinement.py
 src/nemere/inference/segmentHandler.py
 src/nemere/inference/segments.py
+src/nemere/inference/symbol.py
 src/nemere/inference/templates.py
 src/nemere/validation/__init__.py
 src/nemere/validation/dissectedMessage.py
@@ -56,8 +57,12 @@ src/nemere/visualization/__init__.py
 src/nemere/visualization/bcolors.py
 src/nemere/visualization/coloreDiff.py
 src/nemere/visualization/simplePrint.py
+tests/test_dissectorparsing.py
+tests/test_frame.py
+tests/test_frameinspector.py
 tests/test_integration_pcap_dissection.py
 tests/test_message.py
+tests/test_messageparsing.py
 tests/test_netzob_compat.py
 tests/test_parsedMessage.py
 tests/test_parsing_constants.py

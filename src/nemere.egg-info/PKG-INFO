@@ -28,3 +28,4 @@ Requires-Dist: colorhash>=2.3.0
 Requires-Dist: kneed>=0.8.6
 Requires-Dist: bistring>=0.5.0
 Requires-Dist: pyitlib>=0.3.1
+Requires-Dist: bitstring>=4.4.0

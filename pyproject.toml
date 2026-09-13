@@ -33,6 +33,7 @@ dependencies = [
     "kneed>=0.8.6",
     "bistring>=0.5.0",
     "pyitlib>=0.3.1",
+    "bitstring>=4.4.0",
 ]
 
 [project.scripts]

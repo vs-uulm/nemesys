@@ -27,10 +27,11 @@ from nemere.core import reportFolder
 
 from nemere.validation.dissectorMatcher import MessageComparator
 from nemere.validation.legacy.messageParser import DissectionIncomplete
-# from nemere.inference.segments import MessageSegment
-# from nemere.inference.analyzers import Value
-# from nemere.inference.templates import DelegatingDC, Template
+from nemere.inference.segments import MessageSegment
+from nemere.inference.analyzers import Value
 # from nemere.inference.segmentHandler import bcDeltaGaussMessageSegmentation, baseRefinements
+# from nemere.inference.templates import DelegatingDC, Template
+
 
 
 PACKET_LIMIT = 100
