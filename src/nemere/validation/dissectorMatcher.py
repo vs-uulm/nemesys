@@ -9,21 +9,18 @@ from abc import ABC, abstractmethod
 from itertools import chain
 from typing import List, Tuple, Dict, Iterable, Generator, Union, Sequence
 from collections import OrderedDict
-import copy
+import copy, math, numpy
 
-import math, numpy
-
+from nemere.core.message import L2NetworkMessage, AbstractMessage, RawMessage
+from nemere.core import LINKTYPES
 from nemere.validation.dissectionHandler import DissectionHandler
 from nemere.validation.legacy.messageParser import DirectParsedMessage
 from nemere.validation.parsedMessage import ParsedMessage
-from nemere.core.message import L2NetworkMessage, AbstractMessage
-from numpy import argmin
-
-from netzob import all as netzob
-
-import nemere.visualization.bcolors as bcolors
-from nemere.core import LINKTYPES
 from nemere.inference.segments import MessageSegment, TypedSegment
+import nemere.visualization.bcolors as bcolors
+
+# from netzob import all as netzob
+
 
 
 # TODO find a suitable value
@@ -84,7 +81,7 @@ class MessageComparator(BaseComparator):
     """
     import nemere.core.loader as sl
 
-    __messageCellCache = dict()  # type: Dict[(netzob.Symbol, AbstractMessage), List]
+    __messageCellCache = dict()  # type: Dict[Tuple[netzob.Symbol, AbstractMessage], List]
 
     def __init__(self, specimens: sl.SpecimenLoader, layer: int = -1, relativeToIP: bool = False,
                  failOnUndissectable=True, debug = False, dissectOneshot=True):
@@ -93,8 +90,8 @@ class MessageComparator(BaseComparator):
         self._failOnUndissectable = failOnUndissectable
 
         # Cache messages that already have been parsed and labeled
-        self._messageCache = dict()  # type: Dict[netzob.RawMessage, ParsedMessage]
-        self._dissections: Dict[netzob.RawMessage, ParsedMessage]
+        self._messageCache = dict()  # type: Dict[RawMessage, ParsedMessage]
+        self._dissections: Dict[RawMessage, ParsedMessage]
         if dissectOneshot:
             dissectionHandler = DissectionHandler(specimens)
             self._dissections = {dissection.message: dissection
@@ -103,7 +100,7 @@ class MessageComparator(BaseComparator):
             self._dissections = self._dissectAndLabel(self.messages.values())
 
 
-    def _dissectAndLabel(self, messages: Iterable[netzob.RawMessage]) -> Dict[netzob.RawMessage, DirectParsedMessage]:
+    def _dissectAndLabel(self, messages: Iterable[RawMessage]) -> Dict[RawMessage, DirectParsedMessage]:
         """
         :param messages: List of messages to be dissected - needs to be hashable
         :return: dict of {message: format}, where format is a list of
@@ -133,7 +130,7 @@ class MessageComparator(BaseComparator):
                     raise e
 
         for m in messages:
-            if not isinstance(m, netzob.RawMessage):
+            if not isinstance(m, RawMessage):
                 raise TypeError("Message needs to be a RawMessage to be parseable by tshark. Message type was ",
                                 m.__class__.__name__)
 
@@ -153,11 +150,11 @@ class MessageComparator(BaseComparator):
 
 
     @property
-    def dissections(self) -> Dict[netzob.RawMessage, Tuple[Tuple[str, int],...]]:
+    def dissections(self) -> Dict[RawMessage, Tuple[Tuple[str, int],...]]:
         return {message: dissected.getTypeSequence() for message, dissected in self._dissections.items()}
 
     @property
-    def parsedMessages(self) -> Dict[netzob.RawMessage, ParsedMessage]:
+    def parsedMessages(self) -> Dict[RawMessage, ParsedMessage]:
         return self._dissections
 
     @staticmethod
@@ -216,7 +213,7 @@ class MessageComparator(BaseComparator):
 
 
     def fieldEndsPerMessage(self, message: AbstractMessage):
-        if type(message) == netzob.RawMessage:
+        if type(message) == RawMessage:
             rawMessage = message
         else:
             rawMessage = self.specimens.messagePool[message]
@@ -656,7 +653,7 @@ class AbstractDissectorMatcher(ABC):
             ininscope = [infe for infe in self._inferredFields if piv[0] <= infe <= piv[1]]
             if len(ininscope) == 0:
                 continue
-            closest = argmin([abs(dife - infe) for infe in ininscope]).astype(int)
+            closest = numpy.argmin([abs(dife - infe) for infe in ininscope]).astype(int)
             # noinspection PyTypeChecker
             nearmatches[dife] = ininscope[closest]
         return nearmatches

@@ -10,3 +10,6 @@ LINKTYPES = {
     'RadioTap': 23,
     'IEEE802_11_RADIO': 127,
 }
+
+reportFolder = "reports"
+cacheFolder = "cache"

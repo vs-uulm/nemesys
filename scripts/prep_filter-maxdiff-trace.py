@@ -22,16 +22,15 @@ from typing import List
 from tabulate import tabulate
 
 from nemere.core.message import AbstractMessage
-
 from nemere.core.loader import SpecimenLoader, BaseLoader
-from nemere.utils.evaluationHelpers import reportFolder
+from nemere.core import reportFolder
+
 from nemere.validation.dissectorMatcher import MessageComparator
 from nemere.validation.legacy.messageParser import DissectionIncomplete
-
-from nemere.inference.segmentHandler import bcDeltaGaussMessageSegmentation, baseRefinements
 from nemere.inference.segments import MessageSegment
-from nemere.inference.templates import DelegatingDC, Template
 from nemere.inference.analyzers import Value
+# from nemere.inference.templates import DelegatingDC, Template
+# from nemere.inference.segmentHandler import bcDeltaGaussMessageSegmentation, baseRefinements
 
 
 PACKET_LIMIT = 100
