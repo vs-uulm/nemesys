@@ -19,7 +19,7 @@ from nemere.validation.parsedMessage import ParsedMessage
 from nemere.inference.segments import MessageSegment, TypedSegment
 import nemere.visualization.bcolors as bcolors
 
-from nemere.inference.symbol import Symbol, Field, Raw, TypeEncodingFunction, HexaString
+from nemere.core.symbol import Symbol, Field, Raw, TypeEncodingFunction, HexaString
 
 
 # TODO find a suitable value

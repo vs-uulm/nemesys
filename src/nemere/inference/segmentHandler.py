@@ -7,7 +7,7 @@ import numpy
 import copy
 from typing import List, Dict, Tuple, Union, Sequence, TypeVar, Iterable
 
-from nemere.inference.symbol import Symbol, Field
+from nemere.core.symbol import Symbol, Field
 
 from nemere.core.loader import BaseLoader
 from nemere.inference.segments import MessageSegment, HelperSegment, TypedSegment, AbstractSegment
