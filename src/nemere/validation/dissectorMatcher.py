@@ -262,12 +262,8 @@ class MessageComparator(BaseComparator):
                 tformat = self.dissections[l2msg]
                 msglen = len(msg.data)
                 tfe = MessageComparator.fieldEndsFromLength([l for t, l in tformat])
-                try:
-                    # catch WatchdogTimeout in callers of fieldEndsPerSymbol
-                    ife = [0] + MessageComparator.fieldEndsPerSymbol(sym, msg)
-                    ife += [msglen] if ife[-1] < msglen else []
-                except WatchdogTimeout as e:
-                    ife = e
+                ife = [0] + MessageComparator.fieldEndsPerSymbol(sym, msg)
+                ife += [msglen] if ife[-1] < msglen else []
                 msgfes.append((msg, tfe, ife))
             symfes.append(msgfes)
         return symfes
@@ -301,11 +297,7 @@ class MessageComparator(BaseComparator):
 
                     # add the actual value
                     hexdata.append('{:02x}'.format(by))
-                if isinstance(ife, WatchdogTimeout):
-                    # handle Netzob WatchdogTimeout in fieldEndsPerSymbol
-                    print(str(ife), end="   ")
-                else:
-                    hexdata.append(bc.ENDC)
+                hexdata.append(bc.ENDC)
 
                 print(''.join(hexdata))
         print('true fields: SPACE | inferred fields: color change')
@@ -335,7 +327,7 @@ class MessageComparator(BaseComparator):
                         hexdata.append(tfemarker)
 
                     # have a different color per each inferred field
-                    if not isinstance(ife, WatchdogTimeout) and po in ife:
+                    if po in ife:
                         if po > 0:
                             hexdata.append(ifeendmarker)
                         if po < len(msg.data):
@@ -343,12 +335,8 @@ class MessageComparator(BaseComparator):
 
                     # add the actual value
                     hexdata.append('{:02x}'.format(by))
-                if isinstance(ife, WatchdogTimeout):
-                    # handle Netzob WatchdogTimeout in fieldEndsPerSymbol
-                    note = str(ife) + "\\hspace{3em}"
-                else:
-                    hexdata.append(ifeendmarker)
-                    note = ""
+                hexdata.append(ifeendmarker)
+                note = ""
                 texcode += '\\noindent\n' + note + '\\texttt{' + ''.join(hexdata) + '}\n\n'
         texcode += '\\bigskip\ntrue fields: SPACE | inferred fields: framed box'
         return texcode
@@ -421,17 +409,11 @@ class MessageComparator(BaseComparator):
 
                 # have a frame per each inferred field
                 fitnodes = list()
-                if isinstance(ife, WatchdogTimeout):
-                    # handle Netzob WatchdogTimeout in fieldEndsPerSymbol
+                for pol, por in zip(ife[:-1], ife[1:]):
                     fitnodes.append(
-                        '\\node[] at (m{}f0) {{{}}};'.format(smid, str(ife))
+                        '\\node[fit=(m{}f{})(m{}f{}), tfe] {{}};'.format(smid, pol+1, smid, por)
                     )
-                else:
-                    for pol, por in zip(ife[:-1], ife[1:]):
-                        fitnodes.append(
-                            '\\node[fit=(m{}f{})(m{}f{}), tfe] {{}};'.format(smid, pol+1, smid, por)
-                        )
-                        # TODO add the inferred field's "most true" type as label
+                    # TODO add the inferred field's "most true" type as label
                 texcode += '\n' + '\n'.join(fitnodes)
 
         texcode += """
@@ -824,12 +806,7 @@ class DissectorMatcher(AbstractDissectorMatcher):
 
         self._inferredSymbol = inferredSymbol
         """Symbol from inference"""
-        try:
-            self._inferredFields, self._dissectionFields = self._inferredandtrueFieldEnds(inferredSymbol)
-            """Lists of field ends including message end"""
-        except RuntimeError as e:
-            print("Runtime error (probably due to a Netzob message parsing error) gracefully handled.")
-            raise e
+        self._inferredFields, self._dissectionFields = self._inferredandtrueFieldEnds(inferredSymbol)
 
     def _inferredandtrueFieldEnds(self, nsymbol: Symbol, tformat: List[Tuple]=None) \
             -> Tuple[List[int],List[int]]:
@@ -940,25 +917,10 @@ class DissectorMatcher(AbstractDissectorMatcher):
         matchprecisions = OrderedDict()
         for counter, symbol in enumerate(symbols):
             symbol.name = "{:s}{:2d}".format(symbol.name, counter)
-            try:
-                try:
-                    dm = DissectorMatcher(mc, symbol)
-                except WatchdogTimeout as e:
-                    print(e, "Continuing with next symbol...")
-                    for msg in symbol.messages:
-                        matchprecisions[msg] = FormatMatchScore(msg, symbol)  # add empty dummy FMS
-                    continue
-                fmslist = dm.calcFMS()
-                for fms in fmslist:
-                    matchprecisions[fms.message] = fms
-            except RuntimeError as e:
-                print("\n\n# # # Messages # # #\n")
-                for msg in symbol.messages:
-                    # # add dummy entries without values to denote (most probably) failed message parsing by Netzob
-                    # matchprecisions[msg] = FormatMatchScore(msg, symbol)
-                    print(msg.data.hex())
-                print()
-                raise e
+            dm = DissectorMatcher(mc, symbol)
+            fmslist = dm.calcFMS()
+            for fms in fmslist:
+                matchprecisions[fms.message] = fms
 
         return matchprecisions
 
