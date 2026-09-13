@@ -228,7 +228,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>> from nemere.core.pcap_importer import PCAPImporter
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>>
-        >>> pkt = PCAPImporter.readFile("data/deduped-orig/dns_ictf2010_deduped-100.pcap", importLayer=1).values()
+        >>> pkt = PCAPImporter.readFile("data/deduped-orig/dns_ictf2010_deduped-100.pcap", importLayer=1)
         >>> pms = DirectParsedMessage.parseMultiple(pkt)
         Wait for tshark output (max 20s)...
 
@@ -797,7 +797,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>>
         >>> dhcp = PCAPImporter.readFile("data/deduped-orig/dhcp_SMIA2011101X_deduped-100.pcap",
-        ...                              importLayer=1).values()
+        ...                              importLayer=1)
         >>> pms = DirectParsedMessage.parseMultiple(dhcp)
         Wait for tshark output (max 20s)...
         >>> for parsed in pms.values(): parsed.printUnknownTypes()

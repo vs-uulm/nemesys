@@ -50,19 +50,6 @@ class ImportException(Exception):
         self.code = code
 
 
-class Vector(list):
-    """
-    Compatibility wrapper matching legacy Netzob vector interface.
-    Allows list of Messages to support slicing, indexed access, and .values().
-    """
-    def __init__(self, items=None):
-        super().__init__(items or [])
-
-    def values(self):
-        """Compatibility method for dictionary-like / sequence iteration."""
-        return self
-
-
 class PCAPImporter:
     """
     Ingests PCAP / PCAPNG packet captures and parses them into nemere Message representations.
@@ -262,9 +249,9 @@ class PCAPImporter:
         maxMessages: Optional[int] = None,
         bpfFilter: str = "",
         ignore_unsupported: bool = False,
-    ) -> Vector:
+    ) -> List[AbstractMessage]:
         """
-        Reads a PCAP file and returns a Vector of layer-specific Messages.
+        Reads a PCAP file and returns a List of layer-specific Messages.
         """
         layer_messages, _, _ = PCAPImporter.readMessagesAndRaw(
             filePath=filePath,
@@ -273,4 +260,4 @@ class PCAPImporter:
             bpfFilter=bpfFilter,
             ignore_unsupported=ignore_unsupported,
         )
-        return Vector(layer_messages)
+        return layer_messages

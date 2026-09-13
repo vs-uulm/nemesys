@@ -99,8 +99,8 @@ def test_pcap_importer_multiple_packets(tmp_path: Path) -> None:
     assert msg1.data[:6] != msg2.data[:6]  # Different source MACs
 
 
-def test_vector_iteration_and_slicing(tmp_path: Path) -> None:
-    """Test Vector class iteration and slicing functionality."""
+def test_imported_messages_iteration_and_slicing(tmp_path: Path) -> None:
+    """Test imported messages iteration and slicing functionality."""
     pkt = (
         Ether(src="00:00:00:00:00:01", dst="00:00:00:00:00:02")
         / IP(src="192.168.1.1", dst="192.168.1.2")
@@ -119,19 +119,6 @@ def test_vector_iteration_and_slicing(tmp_path: Path) -> None:
     # Test slicing
     sliced = vec[:1]
     assert len(sliced) == 1
-
-
-def test_vector_values_method(tmp_path: Path) -> None:
-    """Test Vector.values() method."""
-    pkt = (
-        Ether(src="00:00:00:00:00:01", dst="00:00:00:00:00:02")
-        / IP(src="192.168.1.1", dst="192.168.1.2")
-    )
-    wrpcap(str(tmp_path / "test.pcap"), [pkt])
-
-    vec = PCAPImporter.readFile(tmp_path / "test.pcap", importLayer=3)
-    values = list(vec.values())
-    assert len(values) == len(vec)
 
 
 def test_pcap_importer_layer_type_compliance(tmp_path: Path) -> None:
@@ -213,8 +200,8 @@ def test_pcap_importer_layer_order(tmp_path: Path) -> None:
     assert l4_count == 2
 
 
-def test_pcap_importer_vector_len_method(tmp_path: Path) -> None:
-    """Test Vector.__len__() method."""
+def test_pcap_importer_len_method(tmp_path: Path) -> None:
+    """Test list length after readFile()."""
     pkt = (
         Ether(src="00:00", dst="11:11")
         / IP(src="1.1", dst="2.2")
