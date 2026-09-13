@@ -48,6 +48,7 @@ pcapsets = {
     ],
     "data/set-2025/": [
         # 'dhcp_digitalcorpora-m57-patents.pcap',
+        # 'dhcp_digitalcorpora-m57-patents_filtered.pcapng',
         # 'smbtorture_filtered-1000.pcap',
         # 'smbtorture_filtered-10000.pcap',
         # 'smbtorture_filtered.pcap',

@@ -173,7 +173,7 @@ class PCAPImporter:
                         if ignore_unsupported:
                             continue
                         raise ImportException(
-                            f"Unsupported layer 2 protocol: {pkt}. Must be Ether, Dot3, or Dot11.",
+                            f"Unsupported layer 2 protocol in frame {i}: {pkt}. Must be Ether, Dot3, or Dot11.",
                             ImportException.INVALID_LAYER2
                         )
                     msg = L2NetworkMessage(
@@ -193,7 +193,7 @@ class PCAPImporter:
                         if ignore_unsupported:
                             continue
                         raise ImportException(
-                            f"Unsupported layer 3 protocol: {pkt}. Must be IP or IPv6.",
+                            f"Unsupported layer 3 protocol in frame {i}: {pkt}. Must be IP or IPv6.",
                             ImportException.INVALID_LAYER3
                         )
                     msg = L3NetworkMessage(
@@ -213,7 +213,7 @@ class PCAPImporter:
                         if ignore_unsupported:
                             continue
                         raise ImportException(
-                            f"Unsupported layer 4 protocol: {pkt}. Must be TCP or UDP.",
+                            f"Unsupported layer 4 protocol in frame {i}: {pkt}. Must be TCP or UDP.",
                             ImportException.INVALID_LAYER4
                         )
                     if not payload:
@@ -228,7 +228,7 @@ class PCAPImporter:
                         protocol_stack=stack_info,
                     )
                 else:
-                    raise ValueError(f"Invalid import layer: {actual_layer}")
+                    raise ValueError(f"Invalid import layer in frame {i}: {actual_layer}")
 
                 layer_messages.append(msg)
                 raw_messages.append(raw_msg)

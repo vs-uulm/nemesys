@@ -19,8 +19,7 @@ from nemere.validation.parsedMessage import ParsedMessage
 from nemere.inference.segments import MessageSegment, TypedSegment
 import nemere.visualization.bcolors as bcolors
 
-# from netzob import all as netzob
-
+from nemere.inference.symbol import Symbol, Field, Raw, TypeEncodingFunction, HexaString
 
 
 # TODO find a suitable value
@@ -64,7 +63,7 @@ class BaseComparator(object):
 
     def __init__(self, specimens: sl.SpecimenLoader, layer: int = -1, relativeToIP: bool = False, debug = False):
         self.specimens = specimens
-        self.messages = specimens.messagePool  # type: OrderedDict[AbstractMessage, netzob.RawMessage]
+        self.messages = specimens.messagePool  # type: OrderedDict[AbstractMessage, RawMessage]
         """:type messages: OrderedDict[AbstractMessage, RawMessage]"""
         self.baselayer = specimens.getBaseLayerOfPCAP()
         self.debug = debug
@@ -81,7 +80,7 @@ class MessageComparator(BaseComparator):
     """
     import nemere.core.loader as sl
 
-    __messageCellCache = dict()  # type: Dict[Tuple[netzob.Symbol, AbstractMessage], List]
+    __messageCellCache = dict()  # type: Dict[Tuple[Symbol, AbstractMessage], List]
 
     def __init__(self, specimens: sl.SpecimenLoader, layer: int = -1, relativeToIP: bool = False,
                  failOnUndissectable=True, debug = False, dissectOneshot=True):
@@ -158,7 +157,7 @@ class MessageComparator(BaseComparator):
         return self._dissections
 
     @staticmethod
-    def fieldEndsPerSymbol(nsymbol: netzob.Symbol, message: AbstractMessage):
+    def fieldEndsPerSymbol(nsymbol: Symbol, message: AbstractMessage):
         """
         we need to use concrete message values for each field to determine length
         otherwise gaps of alignment get wrongly cumulated
@@ -272,7 +271,7 @@ class MessageComparator(BaseComparator):
         cprinter.toConsole([rawmsg], mark, messageSlice)
 
 
-    def __prepareMessagesForPPrint(self, symbols: Iterable[netzob.Symbol]) \
+    def __prepareMessagesForPPrint(self, symbols: Iterable[Symbol]) \
             -> List[List[Tuple[AbstractMessage, List[int], Union[List[int], WatchdogTimeout]]]]:
         """
         Iterate symbols and their messages, determine boundary lists of true and inferred formats.
@@ -283,7 +282,7 @@ class MessageComparator(BaseComparator):
         symfes = list()
         for sym in symbols:
             msgfes = list()
-            for msg in sym.messages:  # type: netzob.L4NetworkMessage
+            for msg in sym.messages:  # type: L4NetworkMessage
                 if not msg in self.messages:
                     raise ValueError('Message in input symbol unknown by this comparator.')
                 l2msg = self.messages[msg]
@@ -301,7 +300,7 @@ class MessageComparator(BaseComparator):
         return symfes
 
 
-    def pprintInterleaved(self, symbols: List[netzob.Symbol]):
+    def pprintInterleaved(self, symbols: List[Symbol]):
         """
         Print terminal output visualizing the interleaved true and inferred format upon the byte values
         of each message in the symbols.
@@ -339,7 +338,7 @@ class MessageComparator(BaseComparator):
         print('true fields: SPACE | inferred fields: color change')
 
 
-    def lprintInterleaved(self, symbols: List[netzob.Symbol]):
+    def lprintInterleaved(self, symbols: List[Symbol]):
         """
         Generate LaTeX source code visualizing the interleaved true and inferred format upon the byte values
         of each message in the symbols.
@@ -382,7 +381,7 @@ class MessageComparator(BaseComparator):
         return texcode
 
 
-    def tprintInterleaved(self, symbols: Sequence[netzob.Symbol]):
+    def tprintInterleaved(self, symbols: Sequence[Symbol]):
         """
         Generate tikz source code visualizing the interleaved true and inferred format upon the byte values
         of each message in the symbols.
@@ -831,7 +830,7 @@ class DissectorMatcher(AbstractDissectorMatcher):
     with tshark nor any knowledge of layer, relativeToIP, and failOnUndissectable.
     """
 
-    def __init__(self, mc: MessageComparator, inferredSymbol: netzob.Symbol, message: AbstractMessage=None):
+    def __init__(self, mc: MessageComparator, inferredSymbol: Symbol, message: AbstractMessage=None):
         """
         Prepares matching of one message's (or message type's) inference with its dissector.
 
@@ -859,14 +858,14 @@ class DissectorMatcher(AbstractDissectorMatcher):
             print("Runtime error (probably due to a Netzob message parsing error) gracefully handled.")
             raise e
 
-    def _inferredandtrueFieldEnds(self, nsymbol: netzob.Symbol, tformat: List[Tuple]=None) \
+    def _inferredandtrueFieldEnds(self, nsymbol: Symbol, tformat: List[Tuple]=None) \
             -> Tuple[List[int],List[int]]:
         """
         Determines the field ends of an inferred Symbol
         and the true field ends for the first message in the Symbol
         (probably filtering the messages in the Symbol according to a specific given true format).
 
-        :param nsymbol: a netzob symbol
+        :param nsymbol: a symbol
         :param tformat: the format tuple (see LabelMessages.dissectAndLabel()).
             If not given, determines and uses the true format of the first message in the Symbol.
 
@@ -910,13 +909,13 @@ class DissectorMatcher(AbstractDissectorMatcher):
         tfieldlengths = [ fieldlength for sfieldtype, fieldlength in tformat ]
         for fieldlength in tfieldlengths:
             # By reduceBitsToBytes we don't consider fields smaller than one byte
-            tfields.append(netzob.Field(netzob.Raw(nbBytes=fieldlength), name='Field{:02d}'.format(counter)))
+            tfields.append(Field(Raw(nbBytes=fieldlength), name='Field{:02d}'.format(counter)))
             counter += 1
             offset += fieldlength
 
         if self.debug:
-            ssymbol = netzob.Symbol(name="Tshark Dissection", fields=tfields, messages=[samplemessage])
-            ssymbol.addEncodingFunction(netzob.TypeEncodingFunction(netzob.HexaString))
+            ssymbol = Symbol(name="Tshark Dissection", fields=tfields, messages=[samplemessage])
+            ssymbol.addEncodingFunction(TypeEncodingFunction(HexaString))
             print(bcolors.HEADER + "Tshark Dissection:" + bcolors.ENDC)
             print(ssymbol)
 
@@ -924,9 +923,9 @@ class DissectorMatcher(AbstractDissectorMatcher):
         # prepare inferred format
         # fist, make a copy of nsymbol to only retain the first message
         if self.debug:
-            ncsymbol = netzob.Symbol(copy.deepcopy(nsymbol.fields), nsymbol.messages, name=nsymbol.name)
+            ncsymbol = Symbol(copy.deepcopy(nsymbol.fields), nsymbol.messages, name=nsymbol.name)
             ncsymbol.clearEncodingFunctions()
-            ncsymbol.addEncodingFunction(netzob.TypeEncodingFunction(netzob.HexaString))
+            ncsymbol.addEncodingFunction(TypeEncodingFunction(HexaString))
             ncsymbol.clearMessages()
             ncsymbol.messages = [samplemessage]
             print("\n{}Inference:{}".format(bcolors.HEADER, bcolors.ENDC))
@@ -957,7 +956,7 @@ class DissectorMatcher(AbstractDissectorMatcher):
         return fmslist
 
     @staticmethod
-    def symbolListFMS(mc: MessageComparator, symbols: List[netzob.Symbol]) -> Dict[AbstractMessage, FormatMatchScore]:
+    def symbolListFMS(mc: MessageComparator, symbols: List[Symbol]) -> Dict[AbstractMessage, FormatMatchScore]:
         """
         Calculate Format Matching Score for a list of symbols and name the symbols by adding a sequence number.
 
@@ -992,7 +991,7 @@ class DissectorMatcher(AbstractDissectorMatcher):
 
     @staticmethod
     def thresymbolListsFMS(mc: MessageComparator,
-                           threshSymbTfmt: Dict[int, Dict[netzob.Symbol, List[List[Tuple[str, int]]]]]) \
+                           threshSymbTfmt: Dict[int, Dict[Symbol, List[List[Tuple[str, int]]]]]) \
             ->  Dict[Tuple[int, AbstractMessage], FormatMatchScore]:
         """
         Annotates a hierarchical dict of (parameters : Symbols : Formats) with each entry's Format Match Sore.

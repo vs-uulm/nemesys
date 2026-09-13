@@ -99,6 +99,11 @@ class AbstractMessage(Message):
         self.protocol_stack = protocol_stack if protocol_stack is not None else {}
 
     @property
+    def id(self) -> int:
+        """Netzob compatibility unique ID (stable across processes)."""
+        return hash(self)
+
+    @property
     def date(self) -> float:
         """Netzob compatibility alias for timestamp."""
         return self.timestamp
