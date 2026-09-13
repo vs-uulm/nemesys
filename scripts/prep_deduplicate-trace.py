@@ -1,136 +1,140 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 """
-Limit the number of message in a trace to a fixed value of unique packets (PACKET_LIMIT).
+Limit the number of messages in a trace to a fixed value of unique packets (PACKET_LIMIT).
 This way, generates comparable traces as evaluation input.
 """
 
+import warnings
+from cryptography.utils import CryptographyDeprecationWarning
+warnings.filterwarnings("ignore", category=CryptographyDeprecationWarning)
+
 import argparse
-from os.path import exists,isfile,splitext
-from collections import OrderedDict
-from collections.abc import Sequence
-
-import logging  # hide warnings of scapy: https://stackoverflow.com/questions/24812604/hide-scapy-warning-message-ipv6
-
-from scapy.layers.dot11 import RadioTap
+import logging
+from os.path import exists, isfile, splitext
+from typing import List, Tuple
 
 logging.getLogger("scapy.runtime").setLevel(logging.ERROR)
-from scapy.layers.inet import IP
-from scapy.layers.l2 import Ether
-from scapy.all import sniff, wrpcap
+from scapy.utils import RawPcapWriter
 
-from nemere.core import LINKTYPES
+from nemere.core.message import RawMessage
+from nemere.core.pcap_importer import (
+    PCAPImporter,
+    RAW_LAYER,
+    LINK_LAYER,
+    NETWORK_LAYER,
+    TRANSPORT_LAYER,
+    TOP_LAYER,
+)
 
 PACKET_LIMIT = 1000
+
 
 class Deduplicate(object):
     """Class to detect identical payloads and de-duplicate traces in this regard."""
 
-    def __init__(self, targetlayer, packetlimit):
+    def __init__(self, targetlayer: int, packetlimit: int, ignore_unsupported: bool = True):
         """
         Setup the de-duplicator.
 
-        :param targetlayer: Layer of interest to have unique content
-        :param packetlimit: The number of messages to limit the output trace to
+        :param targetlayer: OSI Layer of interest to have unique content.
+        :param packetlimit: The number of messages to limit the output trace to.
+        :param ignore_unsupported: Gracefully skip packets that do not reach the target layer.
         """
         self.TARGETLAYER = targetlayer
         self.PACKET_LIMIT = packetlimit
-        # use an ordered dictionary to remove identical payloads and still retain the ordering of messages
-        self.unique_packets = OrderedDict()
+        self.ignore_unsupported = ignore_unsupported
 
-
-    def dedup(self, packet):
+    def deduplicate(self, pcap_path: str) -> Tuple[List[RawMessage], int]:
         """
-        Execute the deduplication in combination with Scapy's sniff:
-        Works as a filter method for Scapy's sniff(..., stop_filter=dedup, ...)
-        Saves each input packet into self.unique_packets and returns False (meaning to continue), as long as
-            1. packet's TARGETLAYER content is not already in self.unique_packets
-            2. self.unique_packets is not larger then PACKET_LIMIT
+        Ingest the PCAP using PCAPImporter and extract unique packets based on the target layer payload.
 
-        :param packet: packet data
-        :return: True if packet sniffing should continue, False if number of unique messages reaches PACKET_LIMIT
+        :param pcap_path: Path to input PCAP.
+        :return: Tuple of (unique_raw_messages, linktype).
         """
-        try:
-            # select target network layer
-            if isinstance(self.TARGETLAYER, int):
-                targetpacket = packet[self.TARGETLAYER]
-            else:
-                targetpacket = packet[self.TARGETLAYER[0]][self.TARGETLAYER[1]]
+        layer_messages, raw_messages, linktype = PCAPImporter.readMessagesAndRaw(
+            filePath=pcap_path,
+            importLayer=self.TARGETLAYER,
+            ignore_unsupported=self.ignore_unsupported,
+        )
+
+        unique_raw_messages: List[RawMessage] = []
+        seen_payloads = set()
+
+        for layer_msg, raw_msg in zip(layer_messages, raw_messages):
+            payload = bytes(layer_msg.data)
+            if not payload:
+                continue
+
+            if payload not in seen_payloads:
+                seen_payloads.add(payload)
+                unique_raw_messages.append(raw_msg)
+                if len(unique_raw_messages) >= self.PACKET_LIMIT:
+                    break
+
+        return unique_raw_messages, linktype
 
 
-            self.unique_packets[str(targetpacket)] = packet
-            if len(self.unique_packets) >= PACKET_LIMIT:
-                return True
-        except IndexError:
-            if isinstance(self.TARGETLAYER, str):
-                layername = self.TARGETLAYER
-            elif isinstance(self.TARGETLAYER, Sequence):
-                layername = f'{self.TARGETLAYER[0]} + {self.TARGETLAYER[1]}'
-            else:
-                layername = self.TARGETLAYER
-            print('Protocol layer ' + str(layername) + ' not available in the following packet:')
-            print('\n\n' + repr(packet) + '\n\n')
-        return False
+def main(filename: str, outputfile: str, targetlayer: int, packetlimit: int, ignore_unsupported: bool = True):
+    dedup = Deduplicate(targetlayer, packetlimit, ignore_unsupported=ignore_unsupported)
+    unique_messages, linktype = dedup.deduplicate(filename)
 
+    if not unique_messages:
+        print("No matching packets found to write.")
+        return
 
-def main(filename, outputfile, targetlayer, packetlimit):
-    dedup = Deduplicate(targetlayer, packetlimit)
+    with RawPcapWriter(outputfile, linktype=linktype) as writer:
+        writer.write_header(unique_messages[0].data)
+        for msg in unique_messages:
+            s = int(msg.date)
+            u = int(round((msg.date - s) * 1_000_000))
+            writer.write_packet(msg.data, sec=s, usec=u)
 
-    # TODO sniff waits indefinitely if the input-pcap file contains less # packets < PACKET_LIMIT; break with ctrl+c
-    # sniff has the advantage to NOT read the whole file into the memory initially. This saves memory for huge pcaps.
-    sniff(offline=filename, stop_filter=dedup.dedup, store=0)
+    layer_desc = {
+        RAW_LAYER: "L1 (Raw Frame)",
+        LINK_LAYER: "L2 (Link Payload)",
+        NETWORK_LAYER: "L3 (Network Payload)",
+        TRANSPORT_LAYER: "L4 (Transport / App Payload)",
+        TOP_LAYER: "Top Layer Payload",
+    }.get(targetlayer, f"Layer {targetlayer}")
 
-    # get the first packet (we assume all have the same linktype)
-    eplpkt = next(iter(dedup.unique_packets.values()))
-    if isinstance(eplpkt, Ether):
-        lt = LINKTYPES["ETHERNET"] # 0x1
-    elif isinstance(eplpkt, IP):
-        lt = LINKTYPES["RAW_IP"] # 0x65
-    elif isinstance(eplpkt, RadioTap):
-         lt = LINKTYPES["IEEE802_11_RADIO"]  # 0x7f
-    else:
-        raise Exception("Check linktype ({}).".format(eplpkt.name))
-
-    wrpcap(outputfile, dedup.unique_packets.values(), linktype=lt)
-    print("Deduplication of {:s} of pcap written to {:s}".format(
-        targetlayer if isinstance(targetlayer, str) else
-            f"{targetlayer[0]} + {targetlayer[1]}" if isinstance(targetlayer, Sequence) else str(targetlayer),
-        outfile))
-
+    print(f"Deduplication of {layer_desc} ({len(unique_messages)} packets) written to {outputfile}")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=
-                                     'Limit number of packets in pcap outfile to fixed number of unique packets.')
-    parser.add_argument('pcapfilename', help='pcapfilename')
-    parser.add_argument('-l', '--layer', type=int, default=2,
-                        help='Protocol layer relative to IP to consider. Default is 2 layers above IP '
-                             '(typically the payload of a transport protocol).')
-    parser.add_argument('-r', '--relativeToIP', default=False, action='store_true')
-    parser.add_argument('-p', '--packetcount', nargs='?', type= int,
-                        help='packet count (default: {:d})'.format(PACKET_LIMIT), default=PACKET_LIMIT)
+    parser = argparse.ArgumentParser(
+        description='Limit number of packets in pcap outfile to fixed number of unique packets.'
+    )
+    parser.add_argument('pcapfilename', help='Path to input PCAP file')
+    parser.add_argument(
+        '-l', '--layer', type=int, default=TRANSPORT_LAYER,
+        help='OSI layer to consider for deduplication. '
+             '1: Raw Frame (L1), '
+             '2: Link Payload (L2), '
+             '3: Network Payload (L3), '
+             '4: Transport / Application Payload (L4, default), '
+             '-1: Top Layer.'
+    )
+    parser.add_argument(
+        '-p', '--packetcount', type=int, default=PACKET_LIMIT,
+        help=f'Packet count limit (default: {PACKET_LIMIT})'
+    )
+    parser.add_argument(
+        '--strict', default=False, action='store_true',
+        help='Fail if capture contains packets lacking the requested layer (default: False, skip gracefully).'
+    )
     args = parser.parse_args()
 
-    FILENAME = args.pcapfilename # 'file.pcap'
+    FILENAME = args.pcapfilename
     PACKET_LIMIT = args.packetcount
-    if not args.relativeToIP:
-        TARGETLAYER = (0, args.layer)
-    else:
-        TARGETLAYER = ('IP', args.layer)
 
     if not isfile(FILENAME):
-        print('File not found: ' + FILENAME)
+        print(f'File not found: {FILENAME}')
         exit(1)
 
-    infile,ext = splitext(FILENAME)
-    outfile = infile + "_deduped-{:d}".format(PACKET_LIMIT) + ext
+    infile, ext = splitext(FILENAME)
+    outfile = f"{infile}_deduped-{PACKET_LIMIT}{ext}"
     if exists(outfile):
-        print('Output file exists: ' + outfile)
+        print(f'Output file exists: {outfile}')
         exit(1)
 
-    main(FILENAME, outfile, TARGETLAYER, PACKET_LIMIT)
-
-
-
-
-
-
+    main(FILENAME, outfile, args.layer, PACKET_LIMIT, ignore_unsupported=not args.strict)

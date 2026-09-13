@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import List, Tuple, Union, Optional
 from scapy.utils import PcapReader
 from scapy.layers.l2 import Ether, Dot3
-from scapy.layers.dot11 import Dot11
+from scapy.layers.dot11 import Dot11, RadioTap
 from scapy.layers.inet import IP, TCP, UDP
 from scapy.layers.inet6 import IPv6
 
@@ -74,6 +74,7 @@ class PCAPImporter:
         importLayer: int = TRANSPORT_LAYER,
         maxMessages: Optional[int] = None,
         bpfFilter: str = "",
+        ignore_unsupported: bool = False,
     ) -> Tuple[List[AbstractMessage], List[RawMessage], int]:
         """
         Reads a PCAP file and returns layer-specific messages, raw L1 messages, and the base linktype
@@ -83,6 +84,8 @@ class PCAPImporter:
         :param importLayer: -1 (top layer), 1 (raw), 2 (L2), 3 (L3), or 4 (L4).
         :param maxMessages: Optional maximum number of packets to read.
         :param bpfFilter: Optional Berkeley Packet Filter string.
+        :param ignore_unsupported: If True, gracefully skip packets lacking the requested layer.
+                                   If False (default), raise ImportException on unsupported packets.
         :return: Tuple of (layerMessages, rawMessages, linktype)
         """
         path = Path(filePath)
@@ -102,7 +105,15 @@ class PCAPImporter:
                 linktype = LINKTYPE_TRANSLATION.get(raw_linktype, raw_linktype)
 
             for i, pkt in enumerate(reader):
-                if maxMessages is not None and i >= maxMessages:
+                if linktype == LINKTYPES['undecoded'] or linktype == -1:
+                    if Ether in pkt or isinstance(pkt, Ether):
+                        linktype = LINKTYPES['ETHERNET']
+                    elif Dot11 in pkt or isinstance(pkt, Dot11) or RadioTap in pkt:
+                        linktype = LINKTYPES['IEEE802_11']
+                    elif (IP in pkt or IPv6 in pkt) and not (Ether in pkt or Dot11 in pkt):
+                        linktype = LINKTYPES['RAW_IP']
+
+                if maxMessages is not None and len(layer_messages) >= maxMessages:
                     break
 
                 ts = float(pkt.time)
@@ -159,6 +170,8 @@ class PCAPImporter:
                     elif Dot11 in pkt:
                         payload = bytes(pkt[Dot11].payload)
                     else:
+                        if ignore_unsupported:
+                            continue
                         raise ImportException(
                             f"Unsupported layer 2 protocol: {pkt}. Must be Ether, Dot3, or Dot11.",
                             ImportException.INVALID_LAYER2
@@ -177,6 +190,8 @@ class PCAPImporter:
                     elif IPv6 in pkt:
                         payload = bytes(pkt[IPv6].payload)
                     else:
+                        if ignore_unsupported:
+                            continue
                         raise ImportException(
                             f"Unsupported layer 3 protocol: {pkt}. Must be IP or IPv6.",
                             ImportException.INVALID_LAYER3
@@ -195,9 +210,11 @@ class PCAPImporter:
                     elif UDP in pkt:
                         payload = bytes(pkt[UDP].payload)
                     else:
+                        if ignore_unsupported:
+                            continue
                         raise ImportException(
                             f"Unsupported layer 4 protocol: {pkt}. Must be TCP or UDP.",
-                            ImportException.INVALID_LAYER3
+                            ImportException.INVALID_LAYER4
                         )
                     if not payload:
                         continue  # Skip pure ACKs / empty L4 payloads
@@ -224,6 +241,7 @@ class PCAPImporter:
         importLayer: int = TRANSPORT_LAYER,
         maxMessages: Optional[int] = None,
         bpfFilter: str = "",
+        ignore_unsupported: bool = False,
     ) -> Vector:
         """
         Reads a PCAP file and returns a Vector of layer-specific Messages.
@@ -233,6 +251,7 @@ class PCAPImporter:
             importLayer=importLayer,
             maxMessages=maxMessages,
             bpfFilter=bpfFilter,
+            ignore_unsupported=ignore_unsupported,
         )
         return Vector(layer_messages)
 
