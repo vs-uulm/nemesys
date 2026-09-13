@@ -169,37 +169,10 @@ class MessageComparator(BaseComparator):
         if not message in nsymbol.messages:
             raise ValueError('Message in input symbol unknown by this comparator.')
 
-        from concurrent.futures.process import ProcessPoolExecutor
-        from concurrent.futures import TimeoutError as FutureTOError
-
-        # since netzob.Symbol.getMessageCells is EXTREMELY inefficient,
-        # we try to have it run as seldom as possible by caching its output
         if (nsymbol, message) not in MessageComparator.__messageCellCache:
-            # DHCP fails due to a very deep recursion here:
-            #   Wrap Symbols.getMessageCell in watchdog: run it in process and abort it after a timeout.
-            #   TODO Look for my previous solution in siemens repos
-            #   Wait only messageparsetimeout seconds for Netzob's MessageParser to return the result
-            with ProcessPoolExecutor(max_workers=1) as executor:
-                try:
-                    future = executor.submit(nsymbol.getMessageCells, encoded=False)
-                    mcells = future.result(messageparsetimeout)  # dict of cells keyed by message
-                    msgIdMap = {msg.id: msg for msg in nsymbol.messages}
-                except FutureTOError:
-                    stop_process_pool(executor)
-                    raise WatchdogTimeout(f"Parsing of Netzob symbol {nsymbol.name} timed out after "
-                                          f"{messageparsetimeout} seconds.")
-            # Non-process call:
-            # mcells = nsymbol.getMessageCells(encoded=False)  # dict of cells keyed by message
-            # for msg, fields in mcells.items():
-            #     MessageComparator.__messageCellCache[(nsymbol, msg)] = fields
-            #
-            # IPC breaks the identity check of messages, since the object instance needs to be copied.
-            #   Look up and use the correct message instances.
-            # TODO Keep in mind that this might break something since the fields
-            #  still do contain references to the copied messages in:
-            #       .messages and .parent.messages
+            mcells = nsymbol.getMessageCells(encoded=False)  # dict of cells keyed by message
             for msg, fields in mcells.items():
-                MessageComparator.__messageCellCache[(nsymbol, msgIdMap[msg.id])] = fields
+                MessageComparator.__messageCellCache[(nsymbol, msg)] = fields
 
         mcontent = MessageComparator.__messageCellCache[(nsymbol, message)]
         nfieldlengths = [len(field) for field in mcontent]
