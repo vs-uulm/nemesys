@@ -168,6 +168,7 @@ class ParsedMessage(ABC):
             3: {'ip', 'ipv6', 'arp'},
             4: {'udp', 'tcp', 'icmp'}
         }
+        SKIP_LAYERS = {'vlan', 'ethertype'}
 
         # Negative layer numbers target topmost layer
         if self.layernumber < 0:
@@ -182,22 +183,20 @@ class ParsedMessage(ABC):
         # Handle raw frame (layer 1)
         if self.layernumber == 1:
             return 0 if 'radiotap' not in self.protocols else self.protocols.index('radiotap') + 1
-        elif self.layernumber in LAYERn_PROTOCOLS:
-            for lidx, layer in enumerate(self.protocols):
-                if layer in LAYERn_PROTOCOLS[self.layernumber]:
-                    return lidx
-            raise DissectionInvalidError(f"No Layer {self.layernumber} in protocol stack {self.protocols}")
-        elif self.layernumber > 4:
-            l4idx = -1
-            for lidx, layer in enumerate(self.protocols):
-                if layer in LAYERn_PROTOCOLS[4]:
-                    l4idx = lidx
-            if l4idx > -1 and len(self.protocols) > l4idx + (self.layernumber - 4):
-                return l4idx + (self.layernumber - 4)
-            raise DissectionInvalidError(f"No Layer {self.layernumber} in protocol stack {self.protocols}")
-        else:
-            baselayer = 0 if 'radiotap' not in self.protocols else self.protocols.index('radiotap') + 1
-            return baselayer + self.layernumber
+
+        # payload of the respective layer
+        if self.layernumber in LAYERn_PROTOCOLS.keys():
+            first_index = next((i for i, val in enumerate(self.protocols)
+                                if val in LAYERn_PROTOCOLS[self.layernumber]), None)
+            if first_index is not None:
+                payload_index = first_index + 1
+                if payload_index < len(self.protocols):
+                    while self.protocols[payload_index] in SKIP_LAYERS:
+                        payload_index += 1
+                return payload_index
+
+        raise DissectionInvalidError(f"Requested layer number {self.layernumber} is not present in at least one message the protocol stack of the given trace.")
+
 
     ###  #############################################
     ###  Management stuff

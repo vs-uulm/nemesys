@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from typing import List, Tuple, Union, Any
 import warnings
 
+from nemere.core.pcap_importer import NETWORK_LAYER
 from nemere.validation import DissectionInvalidError
 from nemere.validation.dissection import Layer, Field
 from nemere.validation.parsedMessage import ParsedMessage
@@ -64,7 +65,7 @@ class DissectedMessage(ParsedMessage):
     frame: Frame
     flattendLayers: List[Field]
 
-    def __init__(self, frame: Frame, message: Union[RawMessage, None], layernumber: int = 2):
+    def __init__(self, frame: Frame, message: Union[RawMessage, None], layernumber: int = NETWORK_LAYER):
         if not (isinstance(frame.layers, list) and all(isinstance(l, (Layer, Field)) for l in frame.layers)):
             raise TypeError("The layers need to be a list of nemere.validation.dissection.Layer or nemere.validation.dissection.Field. "
                             "Type of provided layer was {} from {}".format(

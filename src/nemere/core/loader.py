@@ -101,7 +101,7 @@ class SpecimenLoader(BaseLoader):
     Prepares and represents messages to support further analysis.
     """
 
-    def __init__(self, pcap: str, layer: int = NETWORK_LAYER):
+    def __init__(self, pcap: str, layer: int = TRANSPORT_LAYER):
         """
         Load the messages from the PCAP file of the given name.
 
