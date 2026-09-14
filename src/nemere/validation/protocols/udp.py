@@ -51,3 +51,5 @@ class UDP362(UDP):
 
 class UDP422(UDP362):
     COMPATIBLE_TO = Version('4.2.2')
+
+    IGNORE_WHEN_FLATTENING = [ 'udp.payload' ]
