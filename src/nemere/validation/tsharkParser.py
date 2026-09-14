@@ -383,9 +383,13 @@ class TsharkParser:
             if warning:
                 warnings.warn(UserWarning(warning))
         else:
+            raw_length = int(layerRaw[2])
+            if raw_length == 0 and isinstance(layerRaw[0], str) and len(layerRaw[0]) > 0 and layerName in ('cotp.segment_data', 'tcp.segment_data'):
+                raw_length = len(layerRaw[0]) // 2
+
             fields.append(Field(
                 name=layerName,
-                raw=layerRaw[0], offset=int(layerRaw[1]), length=int(layerRaw[2]),
+                raw=layerRaw[0], offset=int(layerRaw[1]), length=raw_length,
                 value3=layerRaw[3], value4=layerRaw[4],
                 interpretation=layerInterpreted,
                 subfields=TsharkParser._parseLayerStructure(layerTree),
@@ -652,7 +656,12 @@ class Frame:
             Ensures that only one assignment of an offset to a subfield exists within one super-field.
         """
         logging.getLogger(__name__).debug(f"Flattening layers of frame #{self.number}")
-        for layer, nextlayer in zip(self.layers[:-1], self.layers[1:]):
+        active_layers = [
+            l for l in self.layers
+            if l.name not in parsingConstants.IGNORE_WHEN_FLATTENING
+            and not (l.name == 'data' and l.offset == 0 and l.name not in self.protocols)
+        ]
+        for layer, nextlayer in zip(active_layers[:-1], active_layers[1:]):
             # for handling the special cases:
             #   * udp.payload: last of layer's field.offset + .length == next layer .offset + .length
             #   * raw: field.offset + .length == final layer .offset + .length
@@ -672,13 +681,15 @@ class Frame:
                 warnings.warn(UserWarning(f"Remove payload duplicate {removed.name} from {layer.name}."))
             yield from Frame._flattenFields(layer)
         # handle final field / completely ignore if in IGNORE_WHEN_FLATTENING
-        upmost: Field = self.layers[-1]
-        if upmost.name not in parsingConstants.IGNORE_WHEN_FLATTENING:
-            yield from Frame._flattenFields(self.layers[-1])
+        if len(active_layers) > 0:
+            upmost: Field = active_layers[-1]
+            # yield from Frame._flattenFields(upmost)
+            yielded_fields = list(Frame._flattenFields(upmost))
+            yield from yielded_fields
 
-            # handle broken frames, i.e., containing tcp.segment_data
+            # handle broken frames, i.e., containing tcp.segment_data or cotp.segment_data
             segment_data = Frame.checkForBrokenFrame(upmost)
-            if segment_data:
+            if segment_data and segment_data not in yielded_fields:
                 # yield the segment_data as its own "protocol layer"
                 yield segment_data
 
@@ -692,6 +703,12 @@ class Frame:
         if upmost.name == 'tcp':
             segment_data = next(
                 filter(lambda framelayer: framelayer.name == 'tcp.segment_data', upmost.subfields),
+                False
+            )
+            return segment_data
+        elif upmost.name == 'cotp':
+            segment_data = next(
+                filter(lambda framelayer: framelayer.name == 'cotp.segment_data', upmost.subfields),
                 False
             )
             return segment_data
@@ -788,7 +805,11 @@ class FrameInspector:
         # print(f"{OKGREEN}Frame {frame.frame.number} inspection finished{ENDC}")
 
     def validateStack(self) -> bool:
-        return self.frame.protocols == [layer.name for layer in self.frame.layers if layer.name not in parsingConstants.IGNORE_IN_PROTOCOL_STACK]
+        return self.frame.protocols == [
+            layer.name for layer in self.frame.layers
+            if layer.name not in parsingConstants.IGNORE_IN_PROTOCOL_STACK
+            and not (layer.name == 'data' and layer.offset == 0 and layer.name not in self.frame.protocols)
+        ]
 
     def protocolMap(self, target_offset: int) -> List[Field]:
         # Collect all layers where the offset falls within the layer's range
@@ -834,13 +855,17 @@ class FrameInspector:
                     # in all likelihood this matches only once:
                     last_offset += fcsField.length
 
-        # TCP with undissected payload, see also Frame.flattenLayers()
-        upmost: Layer = self.frame.layers[-1]
+        # TCP / COTP with undissected payload, see also Frame.flattenLayers()
+        active_layers = [
+            l for l in self.frame.layers
+            if l.name not in parsingConstants.IGNORE_WHEN_FLATTENING
+            and not (l.name == 'data' and l.offset == 0 and l.name not in self.frame.protocols)
+        ]
+        upmost: Layer = active_layers[-1] if len(active_layers) > 0 else self.frame.layers[-1]
         segment_data = Frame.checkForBrokenFrame(upmost)
         # there exists no layer above tcp in the dissection
         if segment_data:
-            segment_data: Field = upmost.subfields[-1]
-            if segment_data.offset == last_offset:
+            if isinstance(segment_data, Field) and segment_data.offset == last_offset:
                 last_offset += segment_data.length
 
         return last_offset
@@ -856,7 +881,11 @@ class FrameInspector:
         current_offset = 0
         lastLayerName = "frame start"
         for layer in self.frame.layers:
-            if not isinstance(layer, Field):
+            if (
+                not isinstance(layer, Field)
+                or layer.name in parsingConstants.IGNORE_WHEN_FLATTENING
+                or (layer.name == 'data' and layer.offset == 0 and layer.name not in self.frame.protocols)
+            ):
                 continue
             if layer.offset > current_offset:
                 # Get the frame and its number
@@ -904,16 +933,18 @@ class FrameInspector:
     @staticmethod
     def _validateLayerScope(layer: Layer) -> bool:
         """
-        Validate that all subfields are in scope of offset/length of the super-field.
+        :return: True if the subfields of the layer are completely covered by the layer's offset and length.
+            The check is not exhaustive and might accept malformed layers if its inner layers are valid.
         """
         if not isinstance(layer, Field):
             warnings.warn(f"{layer.name} is not a field")
             return True
-        if layer.subfields is None:
+        if layer.subfields is None or len(layer.subfields) == 0:
             warnings.warn(f"{layer.name} has no subfields")
             return True
 
         firstNodeFields = [FrameInspector._firstNodeField(subfield) for subfield in layer.subfields]
+        firstNodeFields = [field for field in firstNodeFields if field is not None]
         if len(firstNodeFields) == 0:
             warnings.warn(f"{layer.name} has no subfields")
             return True
@@ -927,12 +958,16 @@ class FrameInspector:
                 return False
 
         lastNodeFields = [FrameInspector._firstNodeField(subfield, True) for subfield in layer.subfields]
+        lastNodeFields = [field for field in lastNodeFields if field is not None]
         layerEnd = layer.offset + layer.length
         fieldEnd = 0
         for nodeField in lastNodeFields:
             if not isinstance(nodeField, Field):
                 fieldName = nodeField.name if isinstance(nodeField, Layer) else nodeField
                 warnings.warn(SyntaxWarning(f"Subfield {fieldName} is not a node"))
+                continue
+            # Allow segment_data fields (e.g. cotp.segment_data, tcp.segment_data) to extend beyond layer boundary
+            if nodeField.name in ('cotp.segment_data', 'tcp.segment_data'):
                 continue
             fieldEnd = nodeField.offset + nodeField.length
             if layerEnd < fieldEnd:
@@ -993,20 +1028,12 @@ class FrameInspector:
         return [(layer.name, layer.offset, layer.length) for layer in self.frame.layers if isinstance(layer, Field)]
 
     def assembleFieldsByRawValues(self) -> List[Field]:
-        flattenedLayers = [flatField for flatField in sorted(self.frame.flattenLayers(), key=lambda f: f.offset)]
-        rawValues = "  " * self.frame.length
-        assembledFields = list()
-        for layer in flattenedLayers:
-            if layer.offset < 0 or layer.offset * 2 > len(rawValues):
-                raise ValueError("Offset is out of bounds.")
-            if all(char == " " for char in rawValues[layer.offset * 2:(layer.offset+layer.length) * 2]):
-                rawValues = (rawValues[:layer.offset * 2] + layer.raw + rawValues[(layer.offset + layer.length) * 2:])
-                assembledFields.append(layer)
-            else:
-                warnings.warn(f"Omitted overlapping field {layer.name}")
-        if any(value == " " for value in rawValues):
-            warnings.warn(f"Field assembly incomplete: {rawValues}")
-        return assembledFields
+        flatFields = [flatField for flatField in sorted(self.frame.flattenLayers(), key=lambda f: f.offset)]
+        for flatField in flatFields:
+            if flatField.raw is None:
+                raise ValueError(f"Field '{flatField.name}' has no raw value.")
+
+        return flatFields
 
     def inspectUncoveredOffsets(self) -> Generator[Tuple[int, int, str, str], None, None]:
         """

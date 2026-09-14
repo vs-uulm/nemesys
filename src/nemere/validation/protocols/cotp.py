@@ -47,12 +47,22 @@ class COTP(ParsingConstants):
 
     PSEUDOFIELDS = [
         'cotp.destref',
+        'cotp.segment.count',
+        'cotp.reassembled.length',
+        'cotp.segment',
         'data.len',
     ]
-    IGNORE_WHEN_FLATTENING = []
-    IGNORE_IN_PROTOCOL_STACK = []
+    IGNORE_WHEN_FLATTENING = [
+        'cotp.segments',
+    ]
+    IGNORE_IN_PROTOCOL_STACK = [
+        'cotp.segments',
+    ]
     INCOMPLETEFIELDS = [
         'cotp.destref',
+        'cotp.segment.count',
+        'cotp.reassembled.length',
+        'cotp.segment',
         'data.len',
     ]
     KNOWNNONCOVERED = []
@@ -79,6 +89,11 @@ class COTP(ParsingConstants):
         'cotp.tpdu_size': 'int',
         'cotp.tpdu-number': 'int',
         'cotp.eot': 'flags',
+        'cotp.segment.count': 'int',
+        'cotp.reassembled.length': 'int',
+        'cotp.segment': 'unknown',
+        'cotp.segment_data': 'unknown',
+        'cotp.segments': 'bytes',
         'data': 'bytes',
         'data.data': 'bytes',
     }
@@ -99,9 +114,21 @@ class COTP422(COTP362):
 
     PSEUDOFIELDS = [
         'cotp.destref',
+        'cotp.segment.count',
+        'cotp.reassembled.length',
+        'cotp.segment',
         'data.len',
     ]
     INCOMPLETEFIELDS = [
         'cotp.destref',
+        'cotp.segment.count',
+        'cotp.reassembled.length',
+        'cotp.segment',
         'data.len',
+    ]
+    IGNORE_WHEN_FLATTENING = [
+        'cotp.segments',
+    ]
+    IGNORE_IN_PROTOCOL_STACK = [
+        'cotp.segments',
     ]

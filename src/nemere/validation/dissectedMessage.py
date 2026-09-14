@@ -34,7 +34,7 @@ Usage:
 """
 
 from dataclasses import dataclass
-from typing import List, Tuple, Union, Any
+from typing import List, Tuple, Union, Any, Dict, Optional
 import warnings
 
 from nemere.core.pcap_importer import NETWORK_LAYER
@@ -42,8 +42,11 @@ from nemere.validation import DissectionInvalidError
 from nemere.validation.dissection import Layer, Field
 from nemere.validation.parsedMessage import ParsedMessage
 from nemere.validation.parsingConstants import ParsingConstants
+from nemere.validation.tsharkConnector import TsharkOneshot
 from nemere.validation.tsharkParser import Frame
 from nemere.core.message import RawMessage
+
+parsingConstants = ParsingConstants.getCompatibleConstants(TsharkOneshot.checkTsharkCompatibility()[0])
 
 @dataclass
 class DissectedMessage(ParsedMessage):
@@ -95,12 +98,24 @@ class DissectedMessage(ParsedMessage):
         self.protocolname = self._extractProtocolName()
         self.protocolbytes = self._extractProtocolbytes()
 
+        # Ensure that the dissected layers actually cover the message (bytes match the layer fields)
+        dissectedBytes = "".join(f.raw for f in self.flattendLayers if f.raw is not None)
+        if self.protocolbytes != dissectedBytes:
+            from .tsharkParser import DissectionBroken
+            warnings.warn(DissectionBroken(f"The byte values of the dissected frame {self.frame.number} do not match the raw message "
+                                           f"(Dissected vs. raw: {dissectedBytes} vs {self.protocolbytes})."))
+
     def _extractProtocolLayer(self) -> Field:
         try:
+            active_layers = [
+                l for l in self.frame.layers
+                if l.name not in parsingConstants.IGNORE_IN_PROTOCOL_STACK
+                and not (l.name == 'data' and l.offset == 0 and l.name not in self.frame.protocols)
+            ]
             if self.layernumber < 0:
-                layer = self.frame.layers[-1]
+                layer = active_layers[-1] if len(active_layers) > 0 else self.frame.layers[-1]
             else:
-                layer = self.frame.layers[self._absoluteLayerNumber]
+                layer = active_layers[self._absoluteLayerNumber] if len(active_layers) > self._absoluteLayerNumber else self.frame.layers[self._absoluteLayerNumber]
             if not isinstance(layer, Field):
                 raise ValueError(f"Layer {layer} has no offset and raw value.")
             return layer
@@ -140,7 +155,7 @@ class DissectedMessage(ParsedMessage):
         protocolHexEnd = None
         for lastLayer in self.frame.layers[-1::-1]:
             if isinstance(lastLayer, Field):
-                # handle broken frames, i.e., containing tcp.segment_data
+                # handle broken frames, i.e., containing tcp.segment_data or cotp.segment_data
                 protocolHexEnd = DissectedMessage._handleBrokenFrame(lastLayer)
                 if protocolHexEnd is not None:
                     break
@@ -155,9 +170,9 @@ class DissectedMessage(ParsedMessage):
 
     @staticmethod
     def _handleBrokenFrame(lastLayer: Field) -> Union[int, None]:
-        segment_data_fields = [f for f in Frame.walkFields(lastLayer) if f.name == 'tcp.segment_data']
+        segment_data_fields = [f for f in Frame.walkFields(lastLayer) if f.name in ('tcp.segment_data', 'cotp.segment_data')]
         if len(segment_data_fields) > 0:
-            return segment_data_fields[0].offset * 2
+            return (segment_data_fields[-1].offset + segment_data_fields[-1].length) * 2
         return None
 
     def getFieldNames(self) -> List[str]:
@@ -180,8 +195,43 @@ class DissectedMessage(ParsedMessage):
             retVal.append((typelookup[field.name], field.length))
         return tuple(retVal)
 
-    def getValuesByName(self, fieldname) -> List[str]:
-        return [field.raw for field in self.flattendLayers if field.name == fieldname]
+    def getUnknownTypes(self) -> List[str]:
+        """
+        Identify fields in this message that have unknown/unsupported types in the protocol specification.
+
+        This method checks all flattened fields in the message against the protocol's
+        registered field types and returns a list of field names that are mapped to
+        'UNKNOWN'. Useful for identifying fields that need to be added to the protocol's
+        TYPELOOKUP dictionary.
+
+        Returns:
+            List[str]: List of field names that have 'UNKNOWN' type mappings in the
+                      protocol's TYPELOOKUP. May be empty if all fields are recognized.
+
+        Example:
+            msg = DissectedMessage(frame, raw_msg, layer=3)
+            unknown = msg.getUnknownTypes()
+            if unknown:
+                print(f"Need to define types for: {unknown}")
+        """
+        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.getCompatibleConstants()
+        typelookup = CONSTANTS_CLASS.TYPELOOKUP
+        return [field.name for field in self.flattendLayers if field.name not in typelookup or typelookup[field.name] == 'UNKNOWN']
+
+    def getValuesByName(self, fieldname: Optional[str] = None) -> Union[List[str], Dict[str, Any]]:
+        """from flattened fields"""
+        if fieldname is not None:
+            return [field.raw for field in self.flattendLayers if field.name == fieldname]
+        # return {field.name: field.value for field in self.flattendLayers}
+        fieldsByName = dict()
+        for field in self.flattendLayers:
+            if field.name in fieldsByName:
+                if not isinstance(fieldsByName[field.name], list):
+                    fieldsByName[field.name] = [fieldsByName[field.name]]
+                fieldsByName[field.name].append(field.value)
+            else:
+                fieldsByName[field.name] = field.value
+        return fieldsByName
 
     def printUnknownTypes(self) -> None:
         CONSTANTS_CLASS: ParsingConstants = ParsedMessage.getCompatibleConstants()

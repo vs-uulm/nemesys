@@ -47,25 +47,22 @@ pcapsets = {
         'random-9999-fields.pcap'
     ],
     "data/set-2025/": [
-        # 'dhcp_digitalcorpora-m57-patents.pcap',
-        # 'dhcp_digitalcorpora-m57-patents_filtered.pcapng',
-        # 'smbtorture_filtered-1000.pcap',
-        # 'smbtorture_filtered-10000.pcap',
-        # 'smbtorture_filtered.pcap',
-        'smbtorture_filtered_maxdiff-valcom-100.pcap',
-        'smbtorture_filtered_maxdiff-valcom-1000.pcap',
-
-        # 'smbtorture_prefiltered_1.pcap',
-        # 'debug_tcp.pcapng',
-
-        # 'smb_maccdc2012.pcap',
-        # 'smb_maccdc2012_filtered.pcap',
-        'smb_maccdc2012_filtered_maxdiff-valcom-100.pcap',
-        'smb_maccdc2012_filtered_maxdiff-valcom-1000.pcap',
-        # 'smb_maccdc2012_prefiltered_1.pcap',
-        # 'smb_maccdc2012_prefiltered_2.pcap',
-        # 'smb_maccdc2012_prefiltered_3.pcap',
-        # 'smb_maccdc2012_prefiltered_4.pcap',
+        "dhcp_digitalcorpora-m57-patents_filtered_maxdiff-valcom-100.pcapng",
+        "dhcp_digitalcorpora-m57-patents_filtered_maxdiff-valcom-1000.pcapng",
+        "dhcp_wrccdc-inv5.2025_filtered_maxdiff-valcom-100.pcapng",
+        "dhcp_wrccdc-inv5.2025_filtered_maxdiff-valcom-1000.pcapng",
+        "dns_SMIA20111011_maxdiff-valcom-100.pcap",
+        "dns_SMIA20111011_maxdiff-valcom-1000.pcap",
+        "dns_digitalcorpora-m57-patents_maxdiff-valcom-100.pcap",
+        "dns_digitalcorpora-m57-patents_maxdiff-valcom-1000.pcap",
+        "ntp_digitalcorpora-m57-patents_maxdiff-valcom-100.pcap",
+        "ntp_digitalcorpora-m57-patents_maxdiff-valcom-1000.pcap",
+        "ntp_maccdc2012_filtered_1_maxdiff-valcom-100.pcapng",
+        "ntp_maccdc2012_filtered_1_maxdiff-valcom-1000.pcapng",
+        "smb_maccdc2012_filtered_maxdiff-valcom-100.pcap",
+        "smb_maccdc2012_filtered_maxdiff-valcom-1000.pcap",
+        "smbtorture_filtered_maxdiff-valcom-100.pcap",
+        "smbtorture_filtered_maxdiff-valcom-1000.pcap",
     ]
 }
 
