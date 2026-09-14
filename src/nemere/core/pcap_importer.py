@@ -7,11 +7,17 @@ replacing deprecated Netzob PCAP parsing capabilities.
 
 from pathlib import Path
 from typing import List, Tuple, Union, Optional
+import warnings
 from scapy.utils import PcapReader
-from scapy.layers.l2 import Ether, Dot3
+from scapy.layers.l2 import Ether, Dot3, CookedLinux
 from scapy.layers.dot11 import Dot11, RadioTap
 from scapy.layers.inet import IP, TCP, UDP
 from scapy.layers.inet6 import IPv6
+from scapy.layers.vxlan import VXLAN
+try:
+    from scapy.layers.l2 import CookedLinuxV2
+except ImportError:
+    CookedLinuxV2 = None
 
 from nemere.core import LINKTYPES
 from nemere.core.message import (
@@ -56,6 +62,62 @@ class PCAPImporter:
     """
 
     @staticmethod
+    def decapsulatePacket(pkt) -> Tuple[object, bool, Optional[str]]:
+        """
+        Decapsulates nested tunnels (VXLAN, GRE, IP-in-IP) down to inner payload
+        and normalizes Linux Cooked Capture (SLL / SLL2) into standard Ethernet frames.
+
+        :param pkt: Raw Scapy packet.
+        :return: (decapsulated_pkt, was_decapsulated, tunnel_type)
+        """
+        curr = pkt
+        was_decapsulated = False
+        tunnel_type = None
+
+        while True:
+            if VXLAN in curr:
+                vx = curr[VXLAN]
+                inner = vx.payload
+                if isinstance(inner, (Ether, Dot3)):
+                    curr = inner
+                else:
+                    curr = Ether(dst="ff:ff:ff:ff:ff:ff", src="00:00:00:00:00:00") / inner
+                was_decapsulated = True
+                tunnel_type = "VXLAN"
+                continue
+
+            # GRE tunnel check (scapy GRE layer)
+            if curr.haslayer("GRE"):
+                gre = curr.getlayer("GRE")
+                inner = gre.payload
+                if isinstance(inner, (Ether, Dot3)):
+                    curr = inner
+                elif isinstance(inner, (IP, IPv6)):
+                    curr = Ether(dst="ff:ff:ff:ff:ff:ff", src="00:00:00:00:00:00") / inner
+                else:
+                    curr = inner
+                was_decapsulated = True
+                tunnel_type = "GRE"
+                continue
+
+            # IP-in-IP tunnel check (e.g. IP / IP or IP / IPv6)
+            if IP in curr and (IP in curr[IP].payload or IPv6 in curr[IP].payload):
+                inner = curr[IP].payload
+                curr = Ether(dst="ff:ff:ff:ff:ff:ff", src="00:00:00:00:00:00") / inner
+                was_decapsulated = True
+                tunnel_type = "IP-in-IP"
+                continue
+
+            break
+
+        # Normalize Linux Cooked capture (SLL / SLL2) to Ether so all frames in the trace share linktype 1 (Ethernet)
+        if isinstance(curr, CookedLinux) or (CookedLinuxV2 is not None and isinstance(curr, CookedLinuxV2)):
+            curr = Ether(dst="ff:ff:ff:ff:ff:ff", src="00:00:00:00:00:00") / curr.payload
+            was_decapsulated = True
+
+        return curr, was_decapsulated, tunnel_type
+
+    @staticmethod
     def readMessagesAndRaw(
         filePath: Union[str, Path],
         importLayer: int = TRANSPORT_LAYER,
@@ -85,6 +147,8 @@ class PCAPImporter:
         layer_messages: List[AbstractMessage] = []
         raw_messages: List[RawMessage] = []
         linktype = LINKTYPES['undecoded']
+        encapsulation_detected = False
+        encapsulation_types = set()
 
         with PcapReader(str(path)) as reader:
             raw_linktype = getattr(reader, 'linktype', None)
@@ -92,12 +156,18 @@ class PCAPImporter:
                 linktype = LINKTYPE_TRANSLATION.get(raw_linktype, raw_linktype)
 
             for i, pkt in enumerate(reader):
+                decapsulated_pkt, was_decapsulated, t_type = PCAPImporter.decapsulatePacket(pkt)
+                if was_decapsulated:
+                    encapsulation_detected = True
+                    if t_type:
+                        encapsulation_types.add(t_type)
+
                 if linktype == LINKTYPES['undecoded'] or linktype == -1:
-                    if Ether in pkt or isinstance(pkt, Ether):
+                    if Ether in decapsulated_pkt or isinstance(decapsulated_pkt, Ether):
                         linktype = LINKTYPES['ETHERNET']
-                    elif Dot11 in pkt or isinstance(pkt, Dot11) or RadioTap in pkt:
+                    elif Dot11 in decapsulated_pkt or isinstance(decapsulated_pkt, Dot11) or RadioTap in decapsulated_pkt:
                         linktype = LINKTYPES['IEEE802_11']
-                    elif (IP in pkt or IPv6 in pkt) and not (Ether in pkt or Dot11 in pkt):
+                    elif (IP in decapsulated_pkt or IPv6 in decapsulated_pkt) and not (Ether in decapsulated_pkt or Dot11 in decapsulated_pkt):
                         linktype = LINKTYPES['RAW_IP']
 
                 if maxMessages is not None and len(layer_messages) >= maxMessages:
@@ -107,29 +177,29 @@ class PCAPImporter:
                 stack_info: dict = {}
 
                 # Capture Ethernet / L2 info
-                if Ether in pkt:
-                    stack_info["l2"] = {"src": pkt[Ether].src, "dst": pkt[Ether].dst, "type": pkt[Ether].type}
-                elif Dot3 in pkt:
-                    stack_info["l2"] = {"src": pkt[Dot3].src, "dst": pkt[Dot3].dst}
-                elif Dot11 in pkt:
-                    stack_info["l2"] = {"src": pkt[Dot11].addr1, "dst": pkt[Dot11].addr2, "type": pkt[Dot11].type}
+                if Ether in decapsulated_pkt:
+                    stack_info["l2"] = {"src": decapsulated_pkt[Ether].src, "dst": decapsulated_pkt[Ether].dst, "type": decapsulated_pkt[Ether].type}
+                elif Dot3 in decapsulated_pkt:
+                    stack_info["l2"] = {"src": decapsulated_pkt[Dot3].src, "dst": decapsulated_pkt[Dot3].dst}
+                elif Dot11 in decapsulated_pkt:
+                    stack_info["l2"] = {"src": decapsulated_pkt[Dot11].addr1, "dst": decapsulated_pkt[Dot11].addr2, "type": decapsulated_pkt[Dot11].type}
 
                 # Capture IP / L3 info
                 src_ip, dst_ip = None, None
-                if IP in pkt:
-                    src_ip, dst_ip = pkt[IP].src, pkt[IP].dst
-                    stack_info["l3"] = {"src": src_ip, "dst": dst_ip, "proto": pkt[IP].proto}
-                elif IPv6 in pkt:
-                    src_ip, dst_ip = pkt[IPv6].src, pkt[IPv6].dst
-                    stack_info["l3"] = {"src": src_ip, "dst": dst_ip, "nh": pkt[IPv6].nh}
+                if IP in decapsulated_pkt:
+                    src_ip, dst_ip = decapsulated_pkt[IP].src, decapsulated_pkt[IP].dst
+                    stack_info["l3"] = {"src": src_ip, "dst": dst_ip, "proto": decapsulated_pkt[IP].proto}
+                elif IPv6 in decapsulated_pkt:
+                    src_ip, dst_ip = decapsulated_pkt[IPv6].src, decapsulated_pkt[IPv6].dst
+                    stack_info["l3"] = {"src": src_ip, "dst": dst_ip, "nh": decapsulated_pkt[IPv6].nh}
 
                 # Capture L4 info
                 src_port, dst_port = None, None
-                if TCP in pkt:
-                    src_port, dst_port = pkt[TCP].sport, pkt[TCP].dport
+                if TCP in decapsulated_pkt:
+                    src_port, dst_port = decapsulated_pkt[TCP].sport, decapsulated_pkt[TCP].dport
                     stack_info["l4"] = {"sport": src_port, "dport": dst_port, "proto": "TCP"}
-                elif UDP in pkt:
-                    src_port, dst_port = pkt[UDP].sport, pkt[UDP].dport
+                elif UDP in decapsulated_pkt:
+                    src_port, dst_port = decapsulated_pkt[UDP].sport, decapsulated_pkt[UDP].dport
                     stack_info["l4"] = {"sport": src_port, "dport": dst_port, "proto": "UDP"}
 
                 actual_layer = importLayer
@@ -143,24 +213,26 @@ class PCAPImporter:
                     else:
                         actual_layer = RAW_LAYER
 
-                raw_bytes = getattr(pkt, 'original', bytes(pkt))
+                raw_bytes = bytes(decapsulated_pkt) if was_decapsulated else getattr(pkt, 'original', bytes(pkt))
                 raw_msg = RawMessage(raw_bytes, date=ts)
+                if was_decapsulated:
+                    raw_msg.is_decapsulated = True
 
                 # Extract payload & create specific Message subclass
                 if actual_layer == RAW_LAYER:
                     msg = raw_msg
                 elif actual_layer == LINK_LAYER:
-                    if Ether in pkt:
-                        payload = bytes(pkt[Ether].payload)
-                    elif Dot3 in pkt:
-                        payload = bytes(pkt[Dot3].payload)
-                    elif Dot11 in pkt:
-                        payload = bytes(pkt[Dot11].payload)
+                    if Ether in decapsulated_pkt:
+                        payload = bytes(decapsulated_pkt[Ether].payload)
+                    elif Dot3 in decapsulated_pkt:
+                        payload = bytes(decapsulated_pkt[Dot3].payload)
+                    elif Dot11 in decapsulated_pkt:
+                        payload = bytes(decapsulated_pkt[Dot11].payload)
                     else:
                         if ignore_unsupported:
                             continue
                         raise ImportException(
-                            f"Unsupported layer 2 protocol in frame {i}: {pkt}. Must be Ether, Dot3, or Dot11.",
+                            f"Unsupported layer 2 protocol in frame {i}: {decapsulated_pkt}. Must be Ether, Dot3, or Dot11.",
                             ImportException.INVALID_LAYER2
                         )
                     msg = L2NetworkMessage(
@@ -172,21 +244,21 @@ class PCAPImporter:
                     )
 
                 elif actual_layer == NETWORK_LAYER:
-                    if IP in pkt:
-                        payload = bytes(pkt[IP].payload)
-                        if pkt[IP].len is not None:
-                            ip_len = pkt[IP].len
-                            ip_ihl = pkt[IP].ihl * 4 if pkt[IP].ihl is not None else 20
+                    if IP in decapsulated_pkt:
+                        payload = bytes(decapsulated_pkt[IP].payload)
+                        if decapsulated_pkt[IP].len is not None:
+                            ip_len = decapsulated_pkt[IP].len
+                            ip_ihl = decapsulated_pkt[IP].ihl * 4 if decapsulated_pkt[IP].ihl is not None else 20
                             payload = payload[:max(0, ip_len - ip_ihl)]
-                    elif IPv6 in pkt:
-                        payload = bytes(pkt[IPv6].payload)
-                        if pkt[IPv6].plen is not None:
-                            payload = payload[:pkt[IPv6].plen]
+                    elif IPv6 in decapsulated_pkt:
+                        payload = bytes(decapsulated_pkt[IPv6].payload)
+                        if decapsulated_pkt[IPv6].plen is not None:
+                            payload = payload[:decapsulated_pkt[IPv6].plen]
                     else:
                         if ignore_unsupported:
                             continue
                         raise ImportException(
-                            f"Unsupported layer 3 protocol in frame {i}: {pkt}. Must be IP or IPv6.",
+                            f"Unsupported layer 3 protocol in frame {i}: {decapsulated_pkt}. Must be IP or IPv6.",
                             ImportException.INVALID_LAYER3
                         )
                     msg = L3NetworkMessage(
@@ -198,29 +270,29 @@ class PCAPImporter:
                     )
 
                 elif actual_layer == TRANSPORT_LAYER:
-                    if TCP in pkt:
-                        payload = bytes(pkt[TCP].payload)
-                        if IP in pkt and pkt[IP].len is not None:
-                            ip_len = pkt[IP].len
-                            ip_ihl = pkt[IP].ihl * 4 if pkt[IP].ihl is not None else 20
-                            tcp_dataofs = pkt[TCP].dataofs * 4 if pkt[TCP].dataofs is not None else 20
+                    if TCP in decapsulated_pkt:
+                        payload = bytes(decapsulated_pkt[TCP].payload)
+                        if IP in decapsulated_pkt and decapsulated_pkt[IP].len is not None:
+                            ip_len = decapsulated_pkt[IP].len
+                            ip_ihl = decapsulated_pkt[IP].ihl * 4 if decapsulated_pkt[IP].ihl is not None else 20
+                            tcp_dataofs = decapsulated_pkt[TCP].dataofs * 4 if decapsulated_pkt[TCP].dataofs is not None else 20
                             tcp_payload_len = (ip_len - ip_ihl) - tcp_dataofs
                             payload = payload[:max(0, tcp_payload_len)]
-                        elif IPv6 in pkt and pkt[IPv6].plen is not None:
-                            ipv6_plen = pkt[IPv6].plen
-                            tcp_dataofs = pkt[TCP].dataofs * 4 if pkt[TCP].dataofs is not None else 20
+                        elif IPv6 in decapsulated_pkt and decapsulated_pkt[IPv6].plen is not None:
+                            ipv6_plen = decapsulated_pkt[IPv6].plen
+                            tcp_dataofs = decapsulated_pkt[TCP].dataofs * 4 if decapsulated_pkt[TCP].dataofs is not None else 20
                             tcp_payload_len = ipv6_plen - tcp_dataofs
                             payload = payload[:max(0, tcp_payload_len)]
-                    elif UDP in pkt:
-                        payload = bytes(pkt[UDP].payload)
-                        if pkt[UDP].len is not None:
-                            udp_payload_len = max(0, pkt[UDP].len - 8)
+                    elif UDP in decapsulated_pkt:
+                        payload = bytes(decapsulated_pkt[UDP].payload)
+                        if decapsulated_pkt[UDP].len is not None:
+                            udp_payload_len = max(0, decapsulated_pkt[UDP].len - 8)
                             payload = payload[:udp_payload_len]
                     else:
                         if ignore_unsupported:
                             continue
                         raise ImportException(
-                            f"Unsupported layer 4 protocol in frame {i}: {pkt}. Must be TCP or UDP.",
+                            f"Unsupported layer 4 protocol in frame {i}: {decapsulated_pkt}. Must be TCP or UDP.",
                             ImportException.INVALID_LAYER4
                         )
                     if not payload:
@@ -239,6 +311,13 @@ class PCAPImporter:
 
                 layer_messages.append(msg)
                 raw_messages.append(raw_msg)
+
+        if encapsulation_detected:
+            type_str = ", ".join(sorted(encapsulation_types)) if encapsulation_types else "SLL/Tunnel"
+            warnings.warn(
+                f"Trace contains encapsulated tunnel layers ({type_str}). Decapsulated packets to inner frames.",
+                UserWarning
+            )
 
         return layer_messages, raw_messages, linktype
 
@@ -261,3 +340,14 @@ class PCAPImporter:
             ignore_unsupported=ignore_unsupported,
         )
         return layer_messages
+
+    importMessages = readFile
+    readPCAP = readFile
+
+    @staticmethod
+    def getLinktype(filePath: Union[str, Path]) -> int:
+        """
+        Returns the base linktype of a PCAP file.
+        """
+        _, _, linktype = PCAPImporter.readMessagesAndRaw(filePath=filePath, maxMessages=1)
+        return linktype

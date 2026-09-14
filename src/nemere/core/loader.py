@@ -4,98 +4,99 @@ Loader Module for Specimens and PCAP Captures.
 Provides BaseLoader for memory-based specimen pools and SpecimenLoader
 for ingesting and managing messages from PCAP capture files.
 """
-
-from typing import Iterable, Union, Optional
-from os.path import isfile
-from collections import OrderedDict
 import logging
+from os.path import isfile
+from typing import List, Tuple, Dict, Sequence, Iterable, Optional, Union
 
-from scapy.layers.dot11 import Dot11, Dot11FCS
+from nemere.core.message import AbstractMessage, RawMessage
+from nemere.core.pcap_importer import (
+    PCAPImporter,
+    TRANSPORT_LAYER,
+)
 
-from nemere.core import LINKTYPES
-from nemere.core.pcap_importer import PCAPImporter, ImportException, RAW_LAYER, NETWORK_LAYER, TRANSPORT_LAYER
-from nemere.core.message import AbstractMessage, RawMessage, L2NetworkMessage
 
-
-class BaseLoader(object):
+class MessagePool(object):
     """
-    Wrapper for loading messages from memory as specimens.
-    Prepares and represents messages to support further analysis.
-    Especially useful for on-the-fly creation of test cases.
+    Superclass to hold a pool of messages and access it by several features.
     """
 
-    def __init__(
-        self,
-        l5msgs: Iterable[Union[AbstractMessage, RawMessage]],
-        l1msgs: Optional[Iterable[RawMessage]] = None,
-        baselayer: Optional[int] = None,
-    ):
+    def __init__(self, l5messages: Sequence[AbstractMessage], l1messages: Optional[Sequence[RawMessage]] = None, baselayer=1):
         """
-        Load messages from memory. Base class for other loaders, e.g. loading from PCAP file.
+        Creates a new MessagePool instance by matching network payloads to their corresponding raw frames.
 
-        :param l5msgs: Sequence of parsed / layer messages.
-        :param l1msgs: Sequence of corresponding raw messages.
-        :param baselayer: Optionally, set the base link layer explicitly.
+        :param l5messages: Parsed message layer payload representations (e.g. transport, network, or data layer)
+        :param l1messages: Raw frame representations capturing full packet byte streams from capture file
+        :param baselayer: DLT linktype indicator for the underlying packet capture structure
         """
+        if l1messages is None:
+            l1messages = l5messages
         if not hasattr(self, 'pcapFileName'):
             self.pcapFileName = 'from-memory'
-        if not l1msgs:
-            l1msgs = l5msgs
-        self.messagePool: OrderedDict[AbstractMessage, RawMessage] = OrderedDict(zip(l5msgs, l1msgs))
-        """maps the message representations for Netzob and tshark: dict of { application layer L5Messages : RawMessage }"""
-        self._baselayer = baselayer
+        self._messagePool: Dict[AbstractMessage, RawMessage] = {
+            l5m: l1m for l5m, l1m in zip(l5messages, l1messages)
+        }
+        self.baseLayerOfPCAP = baselayer
+
+    @property
+    def messagePool(self) -> Dict[AbstractMessage, RawMessage]:
+        """
+        Dict of Netzob messages as keys and their corresponding RawMessages as values.
+        """
+        return self._messagePool
+
+    @property
+    def messages(self) -> List[AbstractMessage]:
+        """
+        A list of Netzob messages. The order of messages is arbitrary.
+        """
+        return list(self._messagePool.keys())
+
+    @property
+    def isDecapsulated(self) -> bool:
+        """Indicates if any messages in the pool were decapsulated or normalized from encapsulation tunnels."""
+        return any(getattr(m, 'is_decapsulated', False) for m in self._messagePool.values())
 
     def getBaseLayerOfPCAP(self) -> int:
         """
-        Determine lowest encapsulating layer of PCAP.
-        See nemere.core.LINKTYPES.
-
-        :return: Linktype constant integer.
+        Returns the baselayer of the PCAP from which the messages were loaded.
+        Netzob defines the following baselayers:
+        - 1: ETHERNET
+        - 2: RAW_IP
+        - 3: IEEE802_11
+        - 4: IEEE802_11_RADIO
+        - 5: PRISM
         """
-        if self._baselayer is not None:
-            return self._baselayer
+        return self.baseLayerOfPCAP
 
-        try:
-            al5msg = next(iter(self.messagePool.keys()))
-        except StopIteration:
-            raise ValueError('No message could be imported. See previous errors for more details.')
 
-        if isinstance(al5msg, L2NetworkMessage):
-            if al5msg.l2Protocol == 'Ethernet':
-                return LINKTYPES['ETHERNET']
-            elif al5msg.l2Protocol == Dot11().name or al5msg.l2Protocol == Dot11FCS().name:
-                return LINKTYPES['IEEE802_11']
-            elif al5msg.l2Protocol == 'None':
-                if al5msg.l3Protocol == 'IP':
-                    return LINKTYPES['RAW_IP']
-                else:
-                    raise NotImplementedError(f"Linktype on layer 3 unknown. Protocol is {al5msg.l3Protocol}")
-            else:
-                raise NotImplementedError(f"Linktype on layer 2 unknown. Protocol is {al5msg.l2Protocol}")
-        else:
-            return LINKTYPES['undecoded']
+# BaseLoader alias for backwards compatibility
+BaseLoader = MessagePool
 
-    def __repr__(self) -> str:
-        return f"{type(self).__name__}: {self.pcapFileName} on layer {self.getBaseLayerOfPCAP()}"
+
+class MessageList(MessagePool):
+    """
+    MessagePool whose messages maintain a fixed order.
+    """
+
+    def __init__(self, messages: Sequence[Tuple[AbstractMessage, RawMessage]], baselayer=1):
+        """
+        Creates an ordered MessagePool instance from an explicit sequence of message-frame pairs.
+
+        :param messages: Sequence of tuples pairing parsed message payloads with their source raw frame objects
+        :param baselayer: DLT linktype indicator for the underlying packet capture structure
+        """
+        super().__init__([msg[0] for msg in messages], [msg[1] for msg in messages], baselayer=baselayer)
+        self._messages = [msg[0] for msg in messages]
 
     @property
-    def maximumMessageLength(self) -> int:
+    def messages(self) -> List[AbstractMessage]:
         """
-        :return: The maximum message length in bytes of the relevant network layer without its encapsulation for
-            the messages in this specimen's pool.
+        A list of Netzob messages. The order of messages corresponds to the order in the constructor parameter `messages`.
         """
-        return max(len(line.data) for line in self.messagePool.keys())
-
-    @property
-    def cumulatedMessageLength(self) -> int:
-        """
-        :return: The sum of all message lengths in bytes of the relevant network layer without its encapsulation for
-            the messages in this specimen's pool. I. e., the cumulated size of all payload in the trace.
-        """
-        return sum(len(line.data) for line in self.messagePool.keys())
+        return self._messages
 
 
-class SpecimenLoader(BaseLoader):
+class SpecimenLoader(MessagePool):
     """
     Wrapper for loading messages from a PCAP file as specimens.
     Prepares and represents messages to support further analysis.

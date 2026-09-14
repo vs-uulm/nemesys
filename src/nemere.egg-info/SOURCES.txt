@@ -48,10 +48,12 @@ src/nemere/validation/protocols/ipv6.py
 src/nemere/validation/protocols/irc.py
 src/nemere/validation/protocols/nbns.py
 src/nemere/validation/protocols/ntp.py
+src/nemere/validation/protocols/sll.py
 src/nemere/validation/protocols/smb.py
 src/nemere/validation/protocols/smtp.py
 src/nemere/validation/protocols/tcp.py
 src/nemere/validation/protocols/udp.py
+src/nemere/validation/protocols/vxlan.py
 src/nemere/validation/protocols/wlan.py
 src/nemere/visualization/__init__.py
 src/nemere/visualization/bcolors.py

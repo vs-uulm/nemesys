@@ -16,10 +16,11 @@ See Also:
     nemere.validation.parsedMessage - Base parsed message interface
 """
 
-import json, logging, pprint, warnings
+import json, logging, pprint, warnings, os, tempfile
 from dataclasses import dataclass
 from typing import List, Tuple, Dict, Optional, Union, Iterable, Sequence, Any, Generator
 from tqdm import tqdm
+import scapy.all as sy
 
 from nemere.validation import DissectionInvalidError, SOURCE_KEY, LAYERS_KEY, FRAME_KEY, PROTOCOLS_KEY, RAW_KEY, SUB_KEY
 from nemere.validation.dissection import Field, Layer, OffsetMap
@@ -50,7 +51,39 @@ class TsharkParser:
         self.interactive = interactive
         self.specimens = specimens
         self.tshark = TsharkOneshot()
-        self.jsontext = self.tshark.readfile(specimens.pcapFileName)
+
+        self._temp_pcap = None
+        # if getattr(specimens, 'isDecapsulated', False):
+        is_decap = getattr(specimens, 'isDecapsulated', False)
+        if isinstance(is_decap, bool) and is_decap:
+            temp_pcap = tempfile.NamedTemporaryFile(suffix='.pcap', delete=False)
+            self._temp_pcap = temp_pcap.name
+            temp_pcap.close()
+
+            # linktype = specimens.getBaseLayerOfPCAP()
+            linktype = specimens.getBaseLayerOfPCAP() if callable(getattr(specimens, 'getBaseLayerOfPCAP', None)) else 1
+            if not isinstance(linktype, int):
+                linktype = 1
+            l2cls = sy.conf.l2types.get(linktype, sy.conf.raw_layer)
+            pkts = []
+            for rawmsg in specimens.messagePool.values():
+                pkt = l2cls(rawmsg.data)
+                pkt.time = rawmsg.date
+                pkts.append(pkt)
+            sy.wrpcap(self._temp_pcap, pkts, linktype=linktype)
+            pcap_to_read = self._temp_pcap
+        else:
+            pcap_to_read = specimens.pcapFileName
+
+        # self.jsontext = self.tshark.readfile(specimens.pcapFileName)
+        self.jsontext = self.tshark.readfile(pcap_to_read)
+        if self._temp_pcap and os.path.exists(self._temp_pcap):
+            try:
+                os.remove(self._temp_pcap)
+            except OSError:
+                pass
+            self._temp_pcap = None
+
         # noinspection PyTypeChecker
         self.dissectjson: List[List] = json.loads(self.jsontext, object_pairs_hook=list)
         self.frames: List[Frame] = list()

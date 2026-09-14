@@ -186,10 +186,11 @@ class ParsedMessage(ABC):
 
         # payload of the respective layer
         if self.layernumber in LAYERn_PROTOCOLS.keys():
-            first_index = next((i for i, val in enumerate(self.protocols)
-                                if val in LAYERn_PROTOCOLS[self.layernumber]), None)
-            if first_index is not None:
-                payload_index = first_index + 1
+            matching_indices = [i for i, val in enumerate(self.protocols)
+                                if val in LAYERn_PROTOCOLS[self.layernumber]]
+            if matching_indices:
+                # Target the innermost (last) occurrence of the layer in case of encapsulation/tunneling
+                payload_index = matching_indices[-1] + 1
                 if payload_index < len(self.protocols):
                     while self.protocols[payload_index] in SKIP_LAYERS:
                         payload_index += 1
