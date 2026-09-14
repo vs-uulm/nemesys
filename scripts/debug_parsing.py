@@ -38,7 +38,7 @@ pcapsets = {
         "smb_SMIA20111010-one-rigid1_maxdiff-100.pcap",
         "smb_SMIA20111010-one-rigid1_maxdiff-1000.pcap",
     ],
-    "data/raw_pcaps/": [  # only NETWORK_LAYER!
+    "data/raw-pcaps/": [  # only NETWORK_LAYER!
         'binaryprotocols_merged_500.pcap',
         'binaryprotocols_merged_5000.pcap',
         'random-100-continuous.pcap',
@@ -87,7 +87,7 @@ def main():
     else:
         # Default behavior
         datafolder = "data/maxdiff-fromOrig/"
-        # datafolder = "data/raw_pcaps/"
+        # datafolder = "data/raw-pcaps/"
         # datafolder = "data/set-2025/"
         filenames_to_process = [(datafolder, pcapsets[datafolder])]
 

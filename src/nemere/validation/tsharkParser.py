@@ -745,7 +745,7 @@ class FrameInspector:
 
         if not self.validateStack():
             print(f"{FAIL}Stack invalid{ENDC} for frame {self.frame.number} (parsed from tshark metadata vs. existing layers in tshark dissection):")
-            print(f"{self.frame.protocols} vs. {[layer.name for layer in self.frame.layers]}")
+            print(f"{self.frame.protocols} vs. {[layer.name for layer in self.frame.layers if layer.name not in parsingConstants.IGNORE_IN_PROTOCOL_STACK]}")
         try:
             if not self._validateLayersCoverage():
                 print(f"{FAIL}Invalid layer offsets and length{ENDC} for frame {self.frame.number}")
@@ -788,7 +788,7 @@ class FrameInspector:
         # print(f"{OKGREEN}Frame {frame.frame.number} inspection finished{ENDC}")
 
     def validateStack(self) -> bool:
-        return self.frame.protocols == [layer.name for layer in self.frame.layers]
+        return self.frame.protocols == [layer.name for layer in self.frame.layers if layer.name not in parsingConstants.IGNORE_IN_PROTOCOL_STACK]
 
     def protocolMap(self, target_offset: int) -> List[Field]:
         # Collect all layers where the offset falls within the layer's range
