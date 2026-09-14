@@ -88,8 +88,7 @@ class DissectedMessage(ParsedMessage):
             (
                 field for field in self.frame.flattenLayers()
                 if field.offset >= self.protocollayer.offset  # omit fields out of scope (lower layers)
-                        and isinstance(field.parent, Field)
-                        and field.parent.offset >= self.protocollayer.offset  # prevent trailing field from embedded layers (e.g., eth.fcs)
+                        and (not isinstance(field.parent, Field) or field.parent.offset >= self.protocollayer.offset)  # prevent trailing field from embedded layers (e.g., eth.fcs)
             ),
             key=lambda f: f.offset
         )
