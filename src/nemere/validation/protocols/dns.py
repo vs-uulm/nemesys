@@ -121,6 +121,18 @@ class DNS325(DNS):
     TYPELOOKUP['dns.opt.len'] = 'int'  # has value: 0008
     TYPELOOKUP['dns.opt.data'] = 'bytes'  # has value: 6429df77dc6cf1a1
 
+    # RFC 2136 DNS Dynamic Updates
+    TYPELOOKUP['dns.count.zones'] = 'int'  # has value: 0001
+    TYPELOOKUP['dns.count.prerequisites'] = 'int'  # has value: 0002
+    TYPELOOKUP['dns.count.updates'] = 'int'  # has value: 0000
+
+    # RFC 2782 DNS SRV Resource Record
+    TYPELOOKUP['dns.srv.service'] = 'chars'  # has value: c00c
+    TYPELOOKUP['dns.srv.priority'] = 'int'  # has value: 0000
+    TYPELOOKUP['dns.srv.weight'] = 'int'  # has value: 0064
+    TYPELOOKUP['dns.srv.port'] = 'int'  # has value: 0185
+    TYPELOOKUP['dns.srv.target'] = 'chars'  # has value: 0764632d626c756505626c75653202657800
+
 
 class DNS422(DNS325):
     COMPATIBLE_TO = Version('4.2.2')
