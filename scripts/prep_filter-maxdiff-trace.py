@@ -4,13 +4,8 @@ For the maximum difference, multiple approaches are conceivable. Here we impleme
 the metric of the average least common segment values per message.
 """
 
-import logging  # hide warnings of scapy: https://stackoverflow.com/questions/24812604/hide-scapy-warning-message-ipv6
-logging.getLogger("scapy.runtime").setLevel(logging.ERROR)
-
-import warnings
-# https://stackoverflow.com/questions/73075947/warning-messages-from-scapy
-from cryptography.utils import CryptographyDeprecationWarning
-warnings.filterwarnings("ignore", category=CryptographyDeprecationWarning)
+# import the module to ignore scapy's warning
+import nemere
 
 import argparse, bisect, csv, IPython, numpy, os, time
 import scapy.all as sy
@@ -157,6 +152,7 @@ def valueCommonalityFilter(refinedPerMsg: List[List[MessageSegment]], packetcoun
     filteredMsgs = list(uniqueMsgs.values())[:packetcount]
     # filteredMsgs = list(uniqueMsgs.values())[-packetcount:]  # TODO
     return filteredMsgs
+
 
 
 filterOptions = ["candis", "coscom", "valcom"]

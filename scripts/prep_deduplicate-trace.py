@@ -4,9 +4,8 @@ Limit the number of messages in a trace to a fixed value of unique packets (PACK
 This way, generates comparable traces as evaluation input.
 """
 
-import warnings
-from cryptography.utils import CryptographyDeprecationWarning
-warnings.filterwarnings("ignore", category=CryptographyDeprecationWarning)
+# import the module to ignore scapy's warning
+import nemere
 
 import argparse
 import logging
