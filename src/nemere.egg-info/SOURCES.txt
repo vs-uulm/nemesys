@@ -15,6 +15,7 @@ src/nemere/core/evaluationHelpers.py
 src/nemere/core/loader.py
 src/nemere/core/message.py
 src/nemere/core/pcap_importer.py
+src/nemere/core/reportWriter.py
 src/nemere/core/symbol.py
 src/nemere/inference/__init__.py
 src/nemere/inference/analyzers.py
@@ -25,6 +26,7 @@ src/nemere/inference/segmentHandler.py
 src/nemere/inference/segments.py
 src/nemere/inference/templates.py
 src/nemere/validation/__init__.py
+src/nemere/validation/clusterInspector.py
 src/nemere/validation/dissectedMessage.py
 src/nemere/validation/dissection.py
 src/nemere/validation/dissectionHandler.py
@@ -59,6 +61,9 @@ src/nemere/validation/protocols/wlan.py
 src/nemere/visualization/__init__.py
 src/nemere/visualization/bcolors.py
 src/nemere/visualization/coloreDiff.py
+src/nemere/visualization/distancesPlotter.py
+src/nemere/visualization/multiPlotter.py
+src/nemere/visualization/plotter.py
 src/nemere/visualization/simplePrint.py
 tests/test_dissectorparsing.py
 tests/test_frame.py

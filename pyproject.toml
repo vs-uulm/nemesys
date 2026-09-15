@@ -34,6 +34,9 @@ dependencies = [
     "bistring>=0.5.0",
     "pyitlib>=0.3.1",
     "bitstring>=4.4.0",
+    "factor-analyzer>=0.5.1",
+    "humanhash>=0.0.1",
+    "networkx>=3.4.2",
 ]
 
 [project.scripts]

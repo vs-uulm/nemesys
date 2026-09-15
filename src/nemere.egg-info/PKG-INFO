@@ -29,3 +29,6 @@ Requires-Dist: kneed>=0.8.6
 Requires-Dist: bistring>=0.5.0
 Requires-Dist: pyitlib>=0.3.1
 Requires-Dist: bitstring>=4.4.0
+Requires-Dist: factor-analyzer>=0.5.1
+Requires-Dist: humanhash>=0.0.1
+Requires-Dist: networkx>=3.4.2
