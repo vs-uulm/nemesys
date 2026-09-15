@@ -400,11 +400,12 @@ class MessageComparator(BaseComparator):
                 hexdata.append('\n\n\\coordinate(m{}f0) at (0,{});'.format(smid, -smid))
                 for po, by in enumerate(msg.data, start=1):
                     # add the actual value
+                    type_style = ftstyles[offset2type[po-1]] if po-1 < len(offset2type) and offset2type[po-1] in ftstyles else ""
                     hexdata.append('\\node[right={}of m{}f{}, {}{}] (m{}f{}) {{{:02x}}};'.format(
                         # have a 1ex space in place of each true field end in the hex data.
                         tfemarker if po-1 in tfe else '', smid, po-1,
                         # style for the field type
-                        ftstyles[offset2type[po-1]],
+                        type_style,
                         f", label={{[tfelabel]below:\\sffamily\\tiny {offset2name[po-1]}}}" if po-1 in offset2name else "",
                         smid, po, by)
                     )
@@ -423,7 +424,8 @@ class MessageComparator(BaseComparator):
 \\end{tikzpicture}
 
 \\centering
-\\bigskip\ntrue fields: SPACE | inferred fields: framed box
+\\bigskip
+true fields: SPACE | inferred fields: framed box
 
 True field type colors:\\\\
 """
