@@ -165,6 +165,13 @@ class Symbol:
             result[msg] = cells
         return result
 
+    def getCells(self, encoded: bool = False) -> List[List[bytes]]:
+        """
+        Extract field byte slices (cells) for each message in self.messages as a list of lists.
+        Compatible with legacy Netzob Symbol.getCells().
+        """
+        return list(self.getMessageCells(encoded=encoded).values())
+
     def str_data(self) -> str:
         """
         Format symbol fields and message data as a text table.

@@ -94,7 +94,7 @@ class MultiMessagePlotter(MessagePlotter):
 
     def scatterInEachAx(self, valuesList: List[Tuple[List, List]], marker='_', color=uulmColors["uulm"]):
         """
-        Scatter plot of the given values. Each pair of value-sequences is plotted into a separate subplot.
+        Scatter plot of the given values. Each value-sequence pair is plotted into a separate subplot.
 
         :param valuesList: List of value-sequence pairs. First sequence are x-values, second y-values.
         :param marker: The marker to use in the plot.
@@ -334,11 +334,11 @@ class MultiMessagePlotter(MessagePlotter):
         Plot values to selected subfigure.
 
         >>> import nemere.visualization.multiPlotter
-        >>> import nemere.utils.loader
+        >>> import nemere.core.loader
         >>> import numpy
-        >>> loader = nemere.utils.loader.SpecimenLoader("../input/maxdiff-fromOrig/dns_ictf2010-new_maxdiff-100.pcap")
-        >>> mmp = nemere.visualization.multiPlotter.MultiMessagePlotter(loader, "test", 4)
-        >>> mmp.plotToSubfig(2, numpy.random.poisson(5,100))
+        >>> loader = nemere.core.loader.SpecimenLoader("data/maxdiff-fromOrig/dns_ictf2010-new_maxdiff-100.pcap")  # doctest: +SKIP
+        >>> mmp = nemere.visualization.multiPlotter.MultiMessagePlotter(loader, "test", 4)  # doctest: +SKIP
+        >>> mmp.plotToSubfig(2, numpy.random.poisson(5,100))  # doctest: +SKIP
 
         :param subfigid: Subfigure id to plot to.
         :param values: Values to plot.
@@ -450,5 +450,3 @@ class PlotGroups:
     def appendSegment(self, cid: int, pid: int, title: str, segment: TypedSegment):
         self.plotGroups[cid][1][pid][1].append((title, segment))
         return len(self.plotGroups[cid][1][pid][1]) - 1
-
-

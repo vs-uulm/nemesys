@@ -167,6 +167,16 @@ class TestSymbol:
         cells = s.getMessageCells(encoded=False)
         assert cells[msg] == [b"\xaa\xbb\xcc"]
 
+    def test_symbol_get_cells(self) -> None:
+        msg1 = RawMessage(b"ABCD1234")
+        msg2 = RawMessage(b"EFGH5678")
+        f1 = Field(4, name="Letters")
+        f2 = Field(4, name="Numbers")
+        s = Symbol(fields=[f1, f2], messages=[msg1, msg2], name="AlphaNum")
+
+        cells = s.getCells()
+        assert cells == [[b"ABCD", b"1234"], [b"EFGH", b"5678"]]
+
     def test_symbol_str_data_no_fields(self) -> None:
         s = Symbol("EmptySym")
         assert s.str_data() == "Symbol EmptySym (no fields)"

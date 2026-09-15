@@ -154,8 +154,8 @@ class DistancesPlotter(MessagePlotter):
         If segments is a list of `TypedSegment` or `MessageSegment`, this function plots the feature values of each
         given segment overlaying each other besides the distances; they are colored according to the given labels.
 
-        >>> from netzob.Model.Vocabulary.Messages.RawMessage import RawMessage
-        >>> from nemere.utils.loader import BaseLoader
+        >>> from nemere.core.message import RawMessage
+        >>> from nemere.core.loader import BaseLoader
         >>> from nemere.inference.analyzers import Value
         >>>
         >>> bytedata = [
