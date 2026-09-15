@@ -5,112 +5,128 @@ if [ ! -d "src" ] || [ ! -d "reports" ]; then
     exit 1
 fi
 
-#input=data/maxdiff-fromOrig/*-100.pcap
-#input=data/maxdiff-fromOrig/*-1000.pcap
-#input="data/maxdiff-fromOrig/*-100.pcap data/maxdiff-fromOrig/*-1000.pcap"
+# Load batch configuration
+CONFIG_FILE="${1:-batch/configs/default.env}"
+if [ ! -f "${CONFIG_FILE}" ]; then
+    echo "Error: Configuration file '${CONFIG_FILE}' not found." >&2
+    echo "Usage: $0 [path/to/config.env]" >&2
+    exit 1
+fi
 
-#input="data/maxdiff-fromOrig/*-100.pcap"
-input=data/maxdiff-fromOrig/*-100*.pcap
+source "${CONFIG_FILE}"
 
-#input="data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap"
+if [ "${#input[@]}" -eq 0 ] || [ "${#sigmas[@]}" -eq 0 ] || [ "${#refines[@]}" -eq 0 ]; then
+    echo "Error: '${CONFIG_FILE}' must define non-empty arrays for 'input', 'sigmas', and 'refines'." >&2
+    exit 1
+fi
 
-# full
-#sigmas="0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.1 2.2 2.3"
-# default
-sigmas="1.2"
-#sigmas="0.9 1.2"
-#sigmas="0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.2"
-
-# full
-# "original" is the WOOT refinement
-#refines="base original nemetyl PCA PCA1 PCAmoco zerocharPCAmoco zerocharPCAmocoSF"
-# default
-#refines="original nemetyl zerocharPCAmocoSF emzcPCAmocoSF"
-refines="original"
-
-L1PROTOS="data/*/ari_*"
-L2PROTOS="data/*/awdl-* input/*/au-* input/*/wlan-beacons-*"
-# for reference see nemesys-le-compare.ods
-LEPROTOS="data/*/awdl-* data/*/au-* data/*/smb* data/*/smb* data/*/wlan-beacons-* data/*/smbtorture_*"
-
+MAX_JOBS=${MAX_JOBS:-$(nproc 2>/dev/null || echo 4)}
 prefix="nemesys"
 
-cftnpad="250"
-for f in reports/${prefix}-* ; do
-  if [ -e "$f" ] ; then
-    cftnext=$(expr 1 + "$(ls -d reports/${prefix}-* | sed "s/^.*${prefix}-\([0-9]*\)-.*$/\1/" | sort | tail -1)")
-    cftnpad=$(printf "%03d" ${cftnext})
-  fi
-  break
-done
+# Determine next report directory sequence numbe
+latest_num=$(find reports -maxdepth 1 -type d -name "${prefix}-*-refinement-*" 2>/dev/null \
+  | sed -E "s/^.*${prefix}-([0-9]+)-.*$/\1/" \
+  | sort -n \
+  | tail -1)
+cftnpad=$(printf "%03d" "$(( ${latest_num:-499} + 1 ))")
 currcomm=$(git log -1 --format="%h")
-report=reports/${prefix}-${cftnpad}-refinement-${currcomm}
-mkdir ${report}
+report="reports/${prefix}-${cftnpad}-refinement-${currcomm}"
+mkdir -p "${report}"
 
-for ref in ${refines} ; do
-  for sig in ${sigmas} ; do
+# Save exact configuration into report folder for provenance and reproducibility
+cp "${CONFIG_FILE}" "${report}/experiment.env"
+
+echo "=================================================="
+echo "Report Destination : ${report}"
+echo "Configuration File : ${CONFIG_FILE}"
+[ -n "${DESCRIPTION:-}" ] && echo "Description        : ${DESCRIPTION}"
+echo "Inputs (${#input[@]})     : ${input[*]}"
+echo "Sigmas             : ${sigmas[*]}"
+echo "Refinement Methods : ${refines[*]}"
+echo "Max Concurrent Jobs: ${MAX_JOBS}"
+echo "=================================================="
+
+failed_count=0
+
+for ref in "${refines[@]}" ; do
+  for sig in "${sigmas[@]}" ; do
 
     pids=()
-    for fn in ${input} ; do
-      for proto in ${L2PROTOS} ; do
-        if [[ "${fn}" == ${proto} ]] ; then
-          # replace
-          optargs="-l 2"
-        fi
-      done
-      for proto in ${L1PROTOS} ; do
-        if [[ "${fn}" == ${proto} ]] ; then
-          # replace
-          optargs="-l 1"
-        fi
-      done
-      for proto in ${LEPROTOS} ; do
-        if [[ "${fn}" == $proto ]] ; then
-          # echo "Compare with and without little endian optimization"
-          # then append
-          optargs="${optargs} -e"  # -e: little endian
-        fi
-      done
+    for fn in "${input[@]}" ; do
+      layer=""
+      endian=""
 
-      bn=$(basename -- ${fn})
+      # Protocol layer matching
+      case "${fn}" in
+        */ari_*)
+          layer="-l 1"
+          ;;
+        */awdl-*|*/au-*|*/wlan-beacons-*)
+          layer="-l 2"
+          ;;
+      esac
+
+      # Little-endian optimization matching (see nemesys-le-compare.ods)
+      case "${fn}" in
+        */awdl-*|*/au-*|*/smb*|*/wlan-beacons-*|*/smbtorture_*)
+          endian="-e"
+          ;;
+      esac
+
+      bn=$(basename -- "${fn}")
       strippedname="${bn%.*}"
-      uv run scripts/nemesys_pca-refinement.py -s ${sig} ${optargs} -f ${ref} ${fn} >> "${report}/${strippedname}.log" &
+      echo "Starting nemesys_pca-refinement.py -s ${sig} ${layer} ${endian} -f ${ref} ${fn}..."
+      uv run scripts/nemesys_pca-refinement.py -s "${sig}" ${layer} ${endian} -f "${ref}" "${fn}" >> "${report}/${strippedname}.log" 2>&1 &
       pids+=( $! )
 
-      # Compare with and without little endian optimization
-      #uv run scripts/nemesys_pca-refinement.py -s ${sig} ${optargs} -e -f ${ref} ${fn}
-
-      # dynamic sigma
-      #uv run scripts/nemesys_pca-refinement.py -f ${ref} ${fn}
+      # Limit concurrent background jobs
+      if [ "${#pids[@]}" -ge "${MAX_JOBS}" ]; then
+        pid="${pids[0]}"
+        pids=( "${pids[@]:1}" )
+        printf 'Waiting for %d...' "$pid"
+        if wait "$pid"; then
+          echo 'done.'
+        else
+          echo 'FAILED.'
+          ((failed_count++))
+        fi
+      fi
     done
 
+    # Wait for remaining jobs in this batch
     for pid in "${pids[@]}"; do
-            printf 'Waiting for %d...' "$pid"
-            wait $pid
-            echo 'done.'
+      printf 'Waiting for %d...' "$pid"
+      if wait "$pid"; then
+        echo 'done.'
+      else
+        echo 'FAILED.'
+        ((failed_count++))
+      fi
     done
   done
 done
 
+if [ "$failed_count" -gt 0 ]; then
+  echo "Warning: $failed_count job(s) failed during execution." >&2
+fi
 
-
-# copy all lines of the "ScoreStatistics.csv" files together into one per trace
-mv reports/*.pdf ${report}/ 2>/dev/null
-for fn in ${input};
-do
-    bn=$(basename -- ${fn})
+# Move generated report artifacts into target report directory
+mv reports/*.pdf "${report}/" 2>/dev/null
+for fn in "${input[@]}"; do
+    bn=$(basename -- "${fn}")
     strippedname="${bn%.*}"
-    mv reports/${strippedname} ${report}/ 2>/dev/null
+    mv reports/"${strippedname}" "${report}/" 2>/dev/null
 done
 
-# combine PCA refinement condition statistics into a single  "...-combined.csv"
-cd ${report}/
-ln -s ../combine-stats.sh .
-./combine-stats.sh
-cd -
-# combine all ScoreStatistics into one file with a sheet for each trace in a xls file
-uv run reports/combine-nemesys-fms.py ${report}/
+# Combine PCA refinement condition statistics into a single "...-combined.csv"
+(
+  cd "${report}/" || exit 1
+  ln -sf ../combine-stats.sh .
+  ./combine-stats.sh
+)
 
+# Combine all ScoreStatistics into one file with a sheet for each trace in an xls file
+uv run reports/combine-nemesys-fms.py "${report}/"
 
 echo "Report written to folder ${report}"
 spd-say "Bin fertig!" 2>/dev/null || true
