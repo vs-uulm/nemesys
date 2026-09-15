@@ -27,10 +27,10 @@ class IP(ParsingConstants):
     INCLUDE_SUBFIELDS = []
     RECORD_STRUCTURE = []
 
-    PSEUDOFIELDS = []
+    PSEUDOFIELDS = [ 'ip.checksum.status', 'ip.ttl.too_small' ]
     IGNORE_WHEN_FLATTENING = []
     IGNORE_IN_PROTOCOL_STACK = []
-    INCOMPLETEFIELDS = []
+    INCOMPLETEFIELDS = [ 'ip.checksum.status', 'ip.ttl.too_small' ]
     KNOWNNONCOVERED = []
     IGNORENONCOVERED = []
 

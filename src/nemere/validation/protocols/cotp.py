@@ -70,6 +70,7 @@ class COTP(ParsingConstants):
     FLATTEN_SUBFIELDS_WITH_GAPS = ['tpkt']
 
     TYPELOOKUP: Dict[str, str] = {
+        'tpkt': 'unknown',
         'tpkt.version': 'int',
         'tpkt.reserved': 'pad',
         'tpkt.length': 'int',

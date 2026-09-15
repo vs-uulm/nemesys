@@ -30,8 +30,6 @@ from nemere.visualization.bcolors import FAIL, ENDC, WARNING
 from nemere.visualization.coloreDiff import coloreDiff
 
 import logging
-logging.getLogger(__name__).setLevel(level=logging.DEBUG)
-logging.getLogger(__name__).debug(f"Log level: {logging.getLevelName(logging.getLogger(__name__).getEffectiveLevel())}")
 
 parsingConstants = ParsingConstants.getCompatibleConstants(TsharkOneshot.checkTsharkCompatibility()[0])
 
@@ -330,7 +328,13 @@ class TsharkParser:
                 # for the respective tshark version and protocol
                 isZeroLengthField = (currentLayerInterpreted == "" or currentLayerInterpreted is None) and (
                         currentLayerTree is None or len(currentLayerTree) == 0)
-                if not isZeroLengthField:
+                isIgnoreField = (
+                    currentLayerName in parsingConstants.PSEUDOFIELDS
+                    or currentLayerName in parsingConstants.INCOMPLETEFIELDS
+                    or currentLayerName.startswith('_ws.')
+                    or currentLayerName.startswith('expert.')
+                )
+                if not isZeroLengthField and not isIgnoreField:
                     baseEntries = [entry for entry in layersInFrame
                                    if TsharkParser._fieldBasename(entry[0]) == currentLayerName]
                     warnings.warn(DissectionBroken(
@@ -350,6 +354,7 @@ class TsharkParser:
         """Check if it looks like a top-level protocol structure."""
         return (isinstance(layer, list) and
                 all(isinstance(sublayer, tuple) and isinstance(sublayer[0], str) for sublayer in layer))
+
 
     @staticmethod
     def _isRecordFieldStructure(layer):
@@ -449,40 +454,28 @@ class TsharkParser:
                 return frameLayer
             if frameLayer.parent:
                 return TsharkParser._superRaw(frameLayer.parent, depth + 1, max_depth)
-        raise ValueError(f"No raw value found for layer {frameLayer.name}.")
+        raise ValueError(f"No raw value found for layer {frameLayer.name if hasattr(frameLayer, 'name') else frameLayer}.")
 
     @staticmethod
-    def fixBrokenRawValues(frameLayer: Union['Frame', 'Layer']):
-        if isinstance(frameLayer, Layer):
-            if frameLayer.subfields:
-                for sublayer in frameLayer.subfields:
-                    if isinstance(sublayer, Field):
-                        superraw = TsharkParser._superRaw(frameLayer)
-                        if isinstance(superraw, Field):
-                            offset = 2 * (sublayer.offset - superraw.offset)
-                            endset = offset + 2 * sublayer.length
-                            if endset > len(superraw.raw):
-                                parent = superraw.parent
-                                while parent and not isinstance(parent, Frame):
-                                    parent = parent.parent
-                                if isinstance(parent, Frame):
-                                    superraw = parent
-                                    offset = 2 * sublayer.offset
-                                    endset = offset + 2 * sublayer.length
-                        if isinstance(superraw, Frame):
-                            offset = 2 * sublayer.offset
-                            endset = offset + 2 * sublayer.length
-                        elif not isinstance(superraw, Field):
-                            raise ValueError(f"Invalid layer structure at layer {frameLayer}")
-                        correctRaw = superraw.raw[offset:endset]
-                        if len(correctRaw) > 1 and correctRaw != sublayer.raw:
-                            # warnings.warn(f"Replacing {sublayer.raw} by {correctRaw} in field {sublayer.name}")
-                            sublayer.originalRaw = sublayer.raw
-                            sublayer.raw = correctRaw
-                    TsharkParser.fixBrokenRawValues(sublayer)
-        elif isinstance(frameLayer, Frame):
-            for layer in frameLayer.layers:
-                TsharkParser.fixBrokenRawValues(layer)
+    def fixBrokenRawValues(frame: 'Frame'):
+        """Fixes raw values that were missing or incorrectly calculated during dissection."""
+        for field in frame.walkLayers():
+            # if isinstance(field, Field) and field.raw is None:
+            if isinstance(field, Field) and (field.raw is None or len(field.raw) != field.length * 2):
+                # find a parent with a raw value
+                if field.parent is None:
+                    continue
+                superfield = TsharkParser._superRaw(field.parent)
+                while isinstance(superfield, Field) and (superfield.raw is None or len(superfield.raw) != superfield.length * 2):
+                    if superfield.parent is None:
+                        break
+                    superfield = TsharkParser._superRaw(superfield.parent)
+                soffset = superfield.offset if isinstance(superfield, (Field, Layer)) else 0
+                superfieldHexOffset = (field.offset - soffset) * 2
+                field.raw = superfield.raw[superfieldHexOffset:superfieldHexOffset+field.length*2]
+                field.originalRaw = field.raw
+                # warnings.warn(f"Fixed raw value of field {field.name} in frame {frame.number} to {field.raw}.")
+
 
 @dataclass
 class Frame:
@@ -496,7 +489,7 @@ class Frame:
     @property
     def length(self):
         framelen = self.metadata['frame.len']
-        if not isinstance(framelen, str) and not framelen.isdigit():
+        if not framelen.isdigit():
             raise ValueError("Invalid frame length value in dissector result.")
         return int(self.metadata['frame.len'])
 
@@ -514,6 +507,10 @@ class Frame:
     @property
     def number(self) -> int:
         return int(self.metadata['frame.number'])
+
+    @property
+    def epoch(self) -> float:
+        return float(self.metadata['frame.time_epoch'])
 
     @staticmethod
     def walkFields(layer: 'Layer') -> Generator['Field',None,None]:
@@ -540,26 +537,6 @@ class Frame:
         > # 85 131 ['smb.bcc', 'smb.account']
         > # 89 111 ['smb.bcc', 'smb.native_os']
         > # 91 123 ['smb.service', 'smb.native_fs']
-        > typicalFieldSequence = list()
-        > for insp in dissectionHandler.inspectors:
-        >     fbn = insp.frame.getFieldsByName('smb.bcc')
-        >     for preField in fbn:
-        >         gapFieldList = insp.frame.getFieldsByOffset(preField.offset + preField.length)
-        >         if gapFieldList:
-        >             gapField = gapFieldList[-1]
-        >             if gapField.name == 'smb':
-        >                 continue
-        >         else:
-        >             gapField = None
-        >         postFieldList = insp.frame.getFieldsByOffset(preField.offset + preField.length + 1)
-        >         postField = postFieldList[-1] if postFieldList else None
-        >         typicalFieldSequence.append((insp.frame.number,
-        >                                      preField.name,
-        >                                      gapField.name if isinstance(gapField, Field) else gapField,
-        >                                      postField.name if isinstance(postField, Field) else postField,
-        >                                      insp.frame.length,
-        >                                      ))
-        > print(tabulate(typicalFieldSequence, headers=["frame", "preField", "gap", "post", "frame length"]))
         """
         return [walkedField for walkedField in self.walkLayers()
                 if walkedField.offset <= offset < walkedField.offset + walkedField.length]
@@ -701,17 +678,21 @@ class Frame:
         #   mismatch of the dissected vs. raw protocol bytes for tcp. We fix this here, specifically.
         #   see also `FrameInspector._layerCoverageSpecialTreatmentPostHook()`
         if upmost.name == 'tcp':
-            segment_data = next(
-                filter(lambda framelayer: framelayer.name == 'tcp.segment_data', upmost.subfields),
-                False
-            )
-            return segment_data
+            if upmost.subfields:
+                segment_data = next(
+                    filter(lambda framelayer: framelayer.name in ('tcp.segment_data', 'tcp.payload'), upmost.subfields),
+                    False
+                )
+                return segment_data
+            return False
         elif upmost.name == 'cotp':
-            segment_data = next(
-                filter(lambda framelayer: framelayer.name == 'cotp.segment_data', upmost.subfields),
-                False
-            )
-            return segment_data
+            if upmost.subfields:
+                segment_data = next(
+                    filter(lambda framelayer: framelayer.name in ('cotp.segment_data',), upmost.subfields),
+                    False
+                )
+                return segment_data
+            return False
         return False
 
 

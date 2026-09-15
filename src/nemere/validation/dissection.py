@@ -17,7 +17,7 @@ class Layer:
     interpretation: Optional[str]
     subfields: Optional[List['Layer']]
     supplement: Optional[List[Tuple]]
-    parent: Optional[Union['Layer', 'Frame']] = field(init=False, repr=False, default=None)
+    parent: Optional[Union['Layer', 'Frame']] = field(init=False, repr=False, compare=False, default=None)
 
 
 @dataclass
@@ -28,7 +28,7 @@ class Field(Layer):
     length: int
     value3: int
     value4: int
-    originalRaw: Optional[str] = field(init=False, repr=False, default=None)
+    originalRaw: Optional[str] = field(init=False, repr=False, compare=False, default=None)
 
 
 class OffsetMap(Sized):

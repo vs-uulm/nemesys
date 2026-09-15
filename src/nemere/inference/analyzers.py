@@ -10,7 +10,8 @@ import numpy
 import pandas
 from bitstring import Bits
 from typing import Dict, List, Tuple, Union, Type
-from scipy.ndimage.filters import gaussian_filter1d
+# from scipy.ndimage.filters import gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d
 
 from nemere.core.message import AbstractMessage
 # The analyzer implementations heavily depend on the MessageAnalyzer base class

@@ -147,7 +147,7 @@ class DissectedMessage(ParsedMessage):
             raise DissectionInvalidError(
                 f"Requested layer number {self.layernumber} is not present "
                 f"in frame {self.frame.number} of the protocol stack of the given trace.",
-                offending_frame=self.frame
+                offending_frame=self.frame,
             )
 
     def _extractProtocolbytes(self) -> str:
@@ -170,7 +170,7 @@ class DissectedMessage(ParsedMessage):
 
     @staticmethod
     def _handleBrokenFrame(lastLayer: Field) -> Union[int, None]:
-        segment_data_fields = [f for f in Frame.walkFields(lastLayer) if f.name in ('tcp.segment_data', 'cotp.segment_data')]
+        segment_data_fields = [f for f in Frame.walkFields(lastLayer) if f.name in ('tcp.segment_data', 'cotp.segment_data', 'tcp.payload')]
         if len(segment_data_fields) > 0:
             return (segment_data_fields[-1].offset + segment_data_fields[-1].length) * 2
         return None

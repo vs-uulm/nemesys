@@ -25,10 +25,27 @@ class TCP(ParsingConstants):
     INCLUDE_SUBFIELDS = [  ]
     RECORD_STRUCTURE = [  ]
 
-    PSEUDOFIELDS = [  ]
-    IGNORE_WHEN_FLATTENING = []
-    IGNORE_IN_PROTOCOL_STACK = []
-    INCOMPLETEFIELDS = [  ]
+    PSEUDOFIELDS = [
+        'tcp.seq', 'tcp.ack',
+        'tcp.stream', 'tcp.completeness', 'tcp.len', 'tcp.nxtseq', 'tcp.checksum.status', 'Timestamps',
+        'tcp.time_relative', 'tcp.time_delta', 'tcp.completeness.syn', 'tcp.completeness.ack',
+        'tcp.completeness.syn-ack', 'tcp.completeness.rst', 'tcp.completeness.fin', 'tcp.completeness.data',
+        'tcp.completeness.str', 'tcp.segment.count', 'tcp.reassembled.length',
+    ]
+    IGNORE_WHEN_FLATTENING = [
+        'tcp.payload',
+        'tcp.segments',
+    ]
+    IGNORE_IN_PROTOCOL_STACK = [
+        'tcp.segments',
+    ]
+    INCOMPLETEFIELDS = [
+        'tcp.seq', 'tcp.ack',
+        'tcp.stream', 'tcp.completeness', 'tcp.len', 'tcp.nxtseq', 'tcp.checksum.status', 'tcp.time_relative',
+        'tcp.time_delta', 'tcp.completeness.syn', 'tcp.completeness.ack',
+        'tcp.completeness.syn-ack', 'tcp.completeness.rst', 'tcp.completeness.fin', 'tcp.completeness.data',
+        'tcp.completeness.str', 'tcp.segment.count', 'tcp.reassembled.length',
+    ]
     KNOWNNONCOVERED = []
     IGNORENONCOVERED = []
 
@@ -51,7 +68,8 @@ class TCP422(TCP362):
     """
     COMPATIBLE_TO = Version('4.2.2')
 
-    IGNORE_WHEN_FLATTENING = [ 'tcp.payload' ]
+    IGNORE_WHEN_FLATTENING = [ 'tcp.payload', 'tcp.segments' ]
+    IGNORE_IN_PROTOCOL_STACK = [ 'tcp.segments' ]
 
     PSEUDOFIELDS = [
         'tcp.seq', 'tcp.ack',
@@ -66,8 +84,7 @@ class TCP422(TCP362):
         'tcp.stream', 'tcp.completeness', 'tcp.len', 'tcp.nxtseq', 'tcp.checksum.status', 'tcp.time_relative',
         'tcp.time_delta', 'tcp.completeness.syn', 'tcp.completeness.ack',
         'tcp.completeness.syn-ack', 'tcp.completeness.rst', 'tcp.completeness.fin', 'tcp.completeness.data',
-        'tcp.completeness.str', 'tcp.segment.count', 'tcp.reassembled.length', 'tcp.segment.count',
-        'tcp.reassembled.length',
+        'tcp.completeness.str', 'tcp.segment.count', 'tcp.reassembled.length',
     ]
 
     TYPELOOKUP: Dict[str, str] = dict()

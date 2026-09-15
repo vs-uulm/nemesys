@@ -75,7 +75,7 @@ class TsharkBase(object):
         if version < Version('2.1.1'):
             raise Exception('ERROR: The installed tshark does not support JSON output, which is required for '
                             'dissection parsing. Found tshark version {}. '
-                            'Upgrade!\”'.format(versionnumber.decode()))
+                            'Upgrade!'.format(versionnumber.decode()))
         if version not in (
                 Version('2.2.6'), Version('2.6.3'), Version('2.6.5'), Version('2.6.8'),
                 Version('3.2.3'), Version('3.2.5'), Version('3.6.2'), Version('4.2.2'),
@@ -140,7 +140,8 @@ class TsharkConnector(TsharkBase):
     #       prevent error messages associated with the circumstance that it is no true trace tshark gets to dissect
     #       here. Spares the necessity of restarting the tshark process after every packet.
     __tsharkline = [_binary(), "-Q", "-a", "duration:600", "-l", "-n", "-i", "-", "-T", "json", "-x",
-                  "-o", "tcp.analyze_sequence_numbers:FALSE"]
+                  "-o", "tcp.analyze_sequence_numbers:FALSE",
+                  "-o", "tcp.desegment_tcp_streams:FALSE"]
 
     def __init__(self, linktype : int):
         super().__init__()
@@ -328,7 +329,8 @@ class TsharkConnector(TsharkBase):
 
 class TsharkOneshot(TsharkBase):
     __tsharkline = [_binary(), "-Q", "-l", "-n", "-T", "json", "-x",
-                  "-o", "tcp.analyze_sequence_numbers:FALSE", "-r"]
+                  "-o", "tcp.analyze_sequence_numbers:FALSE",
+                  "-o", "tcp.desegment_tcp_streams:FALSE", "-r"]
 
     def __init__(self):
         super().__init__()

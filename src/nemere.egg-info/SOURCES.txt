@@ -39,6 +39,7 @@ src/nemere/validation/protocols/__init__.py
 src/nemere/validation/protocols/ari.py
 src/nemere/validation/protocols/autounlock.py
 src/nemere/validation/protocols/awdl.py
+src/nemere/validation/protocols/cotp.py
 src/nemere/validation/protocols/dhcp.py
 src/nemere/validation/protocols/dns.py
 src/nemere/validation/protocols/eth.py
