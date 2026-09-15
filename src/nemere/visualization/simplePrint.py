@@ -13,7 +13,7 @@ from nemere.core.message import AbstractMessage
 
 from nemere.inference.segments import MessageSegment
 from nemere.inference.templates import DistanceCalculator, Template, FieldTypeTemplate
-from nemere.validation.dissectorMatcher import MessageComparator
+from nemere.validation.dissectorMatcher import MessageComparator, BaseComparator
 from nemere.visualization import bcolors as bcolors
 
 
@@ -132,7 +132,7 @@ def markSegmentInMessage(segment: Union[MessageSegment, Template]):
 
 def markSegNearMatch(segment: Union[Iterable[MessageSegment], MessageSegment, Template],
                      segmentedMessages: List[Sequence[MessageSegment]],
-                     comparator: MessageComparator,
+                     comparator: BaseComparator,
                      withContext: Union[bool,int]=False):
     """
     Print messages with the given segment in each message marked (underlined).
@@ -326,7 +326,7 @@ class SegmentPrinter(object):
                    "nonelabel/.style={}"]
     _texhead = "\n\\begin{tikzpicture}[node distance=0pt, yscale=2,\n"
     _texfoot = """
-    \end{tikzpicture}
+    \\end{tikzpicture}
 
     \\centering
     \\bigskip\ninferred fields: framed box
@@ -418,24 +418,30 @@ class ComparingPrinter(SegmentPrinter):
     """
     Routines to generate beautiful human-readable representations of true and inferred message syntax for comparison.
     """
-    def __init__(self, comparator: MessageComparator, segmentsPerMsg: Sequence[Sequence[MessageSegment]]):
+    def __init__(self, comparator: BaseComparator, segmentsPerMsg: Sequence[Sequence[MessageSegment]]):
         super().__init__(segmentsPerMsg)
         self._comparator = comparator
         """map of messages to their inferred segments, filled by _mapMessages2Segments."""
 
     def __colorlabels(self, selectMessages: List[AbstractMessage]):
         """Needs to return a set of all possible color labels to be returned by _offset2colorlabel."""
+        if not isinstance(self._comparator, MessageComparator):
+            return set()
         return {t[0] for msg in selectMessages for t in
                 self._comparator.parsedMessages[self._comparator.messages[msg]].getTypeSequence()}
 
     def _offset2colorlabel(self, message):
         """offset2type: style label for the field type"""
+        if not isinstance(self._comparator, MessageComparator):
+            return []
         pm = self._comparator.parsedMessages[self._comparator.messages[message]]
         typeSequence = pm.getTypeSequence()
         return list(chain.from_iterable([lab] * lgt for lab, lgt in typeSequence))
 
     def _offset2textlabel(self, message):
         """offset2name: true field name as labels"""
+        if not isinstance(self._comparator, MessageComparator):
+            return {}
         pm = self._comparator.parsedMessages[self._comparator.messages[message]]
         trueFieldNameMap = dict()
         offset = 0
@@ -445,13 +451,15 @@ class ComparingPrinter(SegmentPrinter):
         return trueFieldNameMap
 
     def _trueFieldEnds(self, message: AbstractMessage):
+        if not isinstance(self._comparator, MessageComparator):
+            return ()
         pm = self._comparator.parsedMessages[self._comparator.messages[message]]
         typeSequence = pm.getTypeSequence()
         # typeSequence = self.dissections[self._comparator.messages[message]]  # dissections uses RawMessage as keys
         return MessageComparator.fieldEndsFromLength([l for t, l in typeSequence])
 
     _texfoot = """
-    \end{tikzpicture}
+    \\end{tikzpicture}
 
     \\centering
     \\bigskip\ntrue fields: SPACE | inferred fields: framed box
@@ -527,7 +535,7 @@ class FieldtypeHelper(object):
         ftcolors = list()  # color definition
         for tag in ftcolornames.values():
             red, green, blue = [tint/256 for tint in ColorHash(tag[3:], lightness=(0.5, 0.6, 0.7, 0.8)).rgb]
-            ftcolors.append( f"\definecolor{{{tag}}}{{rgb}}{{{red},{green},{blue}}}" )
+            ftcolors.append( f"\\definecolor{{{tag}}}{{rgb}}{{{red},{green},{blue}}}" )
         styles = [f"{sty}/.style={{fill={ftcolornames[sty]}}}" for sty in ftstyles.values() ]
         return styles, ftstyles, ftcolornames, ftcolors
 

@@ -70,6 +70,9 @@ class BaseComparator(object):
         self._targetlayer = layer
         self._relativeToIP = relativeToIP
 
+    def fieldEndsPerMessage(self, message: AbstractMessage):
+        raise NotImplementedError()
+
 class MessageComparator(BaseComparator):
     """
     Formal and visual comparison of a list of messages' inferences and their dissections.

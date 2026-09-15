@@ -75,5 +75,6 @@ tests/test_netzob_compat.py
 tests/test_parsedMessage.py
 tests/test_parsing_constants.py
 tests/test_pcap_importer.py
+tests/test_process_overall.py
 tests/test_symbol.py
 tests/test_tsharkparser.py

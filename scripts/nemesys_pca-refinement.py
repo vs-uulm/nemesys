@@ -97,12 +97,12 @@ def plotComponentAnalysis(pcaRelocator: RelocatePCA, eigValnVec: Tuple[numpy.nda
 
             # lines = compAx.plot(pcaRelocator.contribution)  # type: List[plt.Line2D]
             # for i, (l, ev) in enumerate(zip(lines, eigValnVec[0][pcaRelocator.principalComponents])):
-            #     l.set_label(repr(i + 1) + ", $\lambda=$" + "{:.1f}".format(ev))
+            #     l.set_label(repr(i + 1) + ", $\\lambda=$" + "{:.1f}".format(ev))
             noPrinComps = False
         # IPython.embed()
         lines = compAx.plot(eigVecS)  # type: List[plt.Line2D]
         for i, (l, ev) in enumerate(zip(lines, [eigVal[0] for eigVal in eigVsorted])):
-            l.set_label(repr(i + 1) + ", $\lambda=$" + "{:.1f}".format(ev))
+            l.set_label(repr(i + 1) + ", $\\lambda=$" + "{:.1f}".format(ev))
 
         # mark correct boundaries with the intensity (alpha) of the relative offset
         for offs, cnt in truOffCnt.most_common():
@@ -327,6 +327,9 @@ if __name__ == '__main__':
                              '(typically the payload of a transport protocol).')
     parser.add_argument('-f', '--refinement', help='Select segment refinement method.', choices=refinementMethods)
     parser.add_argument('-e', '--littleendian', help='Toggle presumed endianness to little.', action="store_true")
+    parser.add_argument('-r', '--no-groundtruth', '--no-ground-truth', dest='no_groundtruth',
+                        action='store_true',
+                        help='Do not parse ground truth dissection from tshark dissector (skip verification/statistics).')
     args = parser.parse_args()
 
     filechecker = StartupFilecheck(args.pcapfilename)
@@ -344,6 +347,7 @@ if __name__ == '__main__':
     # cache/load the DistanceCalculator to the filesystem
     #
     fromCache = CachedDistances(args.pcapfilename, analysisTitle, args.layer)
+    fromCache.dissectGroundtruth = not args.no_groundtruth
     # Note!  When manipulating distances calculation, deactivate caching by uncommenting the following assignment.
     # fromCache.disableCache = True
     fromCache.debug = debug
@@ -359,6 +363,7 @@ if __name__ == '__main__':
     refinementTitle = inferenceTitle + "_" + refinement + '-refined'
     # # # # # # # # # # # # # # # # # # # # # # # #
 
+    forwardComp = not args.no_groundtruth
     if args.refinement == "original":
         fromCache.configureRefinement(originalRefinements)
     elif args.refinement == "base":
@@ -372,29 +377,29 @@ if __name__ == '__main__':
     elif args.refinement == "zero":
         fromCache.configureRefinement(zeroBaseRefinements)
     elif args.refinement == "PCA1":
-        fromCache.configureRefinement(pcaRefinements, forwardComparator=True, littleEndian=args.littleendian,
+        fromCache.configureRefinement(pcaRefinements, forwardComparator=forwardComp, littleEndian=args.littleendian,
                                       reportFolder=filechecker.reportWithTimestamp(refinementTitle),
                                       collectedSubclusters=collectedSubclusters)
     elif args.refinement == "PCA":
-        fromCache.configureRefinement(pcaPcaRefinements, forwardComparator=True, littleEndian=args.littleendian,
+        fromCache.configureRefinement(pcaPcaRefinements, forwardComparator=forwardComp, littleEndian=args.littleendian,
                                       reportFolder=filechecker.reportWithTimestamp(refinementTitle),
                                       collectedSubclusters=collectedSubclusters)
     elif args.refinement == "PCAmoco":
-        fromCache.configureRefinement(pcaMocoRefinements, forwardComparator=True, littleEndian=args.littleendian,
+        fromCache.configureRefinement(pcaMocoRefinements, forwardComparator=forwardComp, littleEndian=args.littleendian,
                                       reportFolder=filechecker.reportWithTimestamp(refinementTitle),
                                       collectedSubclusters=collectedSubclusters)
     elif args.refinement == "zerocharPCAmoco":
-        fromCache.configureRefinement(zerocharPCAmocoRefinements, forwardComparator=True,
+        fromCache.configureRefinement(zerocharPCAmocoRefinements, forwardComparator=forwardComp,
                                       littleEndian=args.littleendian,
                                       reportFolder=filechecker.reportWithTimestamp(refinementTitle),
                                       collectedSubclusters=collectedSubclusters, trace=filechecker.pcapstrippedname)
     elif args.refinement == "zerocharPCAmocoSF":
-        fromCache.configureRefinement(zerocharPCAmocoSFrefinements, forwardComparator=True,
+        fromCache.configureRefinement(zerocharPCAmocoSFrefinements, forwardComparator=forwardComp,
                                       littleEndian=args.littleendian,
                                       reportFolder=filechecker.reportWithTimestamp(refinementTitle),
                                       collectedSubclusters=collectedSubclusters, trace=filechecker.pcapstrippedname)
     elif args.refinement == "emzcPCAmocoSF":
-        fromCache.configureRefinement(entropymergeZeroCharPCAmocoSFrefinements, forwardComparator=True,
+        fromCache.configureRefinement(entropymergeZeroCharPCAmocoSFrefinements, forwardComparator=forwardComp,
                                       littleEndian=args.littleendian,
                                       reportFolder=filechecker.reportWithTimestamp(refinementTitle),
                                       collectedSubclusters=collectedSubclusters, trace=filechecker.pcapstrippedname)
@@ -419,9 +424,12 @@ if __name__ == '__main__':
     #     comparator.pprint2Interleaved(msgsegs[0].message, [infs.nextOffset for infs in msgsegs])
     # exit()
     # # # # # # # # # # # # # # # # # # # # # # # #
-    trueSegmentedMessages = {msgseg[0].message: msgseg
-                         for msgseg in annotateFieldTypes(analyzerType, analysisArgs, comparator)
-                         }  # type: Dict[AbstractMessage, Tuple[TypedSegment]]
+    if fromCache.dissectGroundtruth:
+        trueSegmentedMessages = {msgseg[0].message: msgseg
+                             for msgseg in annotateFieldTypes(analyzerType, analysisArgs, comparator)
+                             }  # type: Dict[AbstractMessage, Tuple[TypedSegment]]
+    else:
+        trueSegmentedMessages = None
     # tabuSeqOfSeg(trueSegmentedMessages)
     # print(trueSegmentedMessages.values())
 
@@ -680,65 +688,67 @@ if __name__ == '__main__':
 
 
     # # # # # # # # # # # # # # # # # # # # # # # #
-    # Write FMS statistics
-    print("Prepare writing of FMS statistics...")
+    if fromCache.dissectGroundtruth:
+        # Write FMS statistics
+        print("Prepare writing of FMS statistics...")
 
-    if inferredSegmentedMessages is not None:
+        if inferredSegmentedMessages is not None:
+            # # # # # # # # # # # # # # # # # # # # # # # #
+            # Determine the amount of off-by-one errors in original segments
+            message2quality = DissectorMatcher.symbolListFMS(comparator, symbolsFromSegments(inferredSegmentedMessages))
+            reportWriter.writeReport(message2quality, runtimeRefinement, comparator, inferenceTitle,
+                                     filechecker.reportWithTimestamp(inferenceTitle))
+            exactcount, offbyonecount, offbymorecount = reportWriter.countMatches(message2quality.values())
+            minmeanmax = reportWriter.getMinMeanMaxFMS([round(q.score, 3) for q in message2quality.values()])
+            print("Format Match Scores")
+            print("  (min, mean, max): ", *minmeanmax)
+            print("near matches")
+            print("  off-by-one:", offbyonecount)
+            print("  off-by-more:", offbymorecount)
+            print("exact matches:", exactcount)
+
         # # # # # # # # # # # # # # # # # # # # # # # #
-        # Determine the amount of off-by-one errors in original segments
-        message2quality = DissectorMatcher.symbolListFMS(comparator, symbolsFromSegments(inferredSegmentedMessages))
-        reportWriter.writeReport(message2quality, runtimeRefinement, comparator, inferenceTitle,
-                                 filechecker.reportWithTimestamp(inferenceTitle))
+        # Determine the amount of off-by-one errors in refined segmentation
+        message2quality = DissectorMatcher.symbolListFMS(comparator, symbolsFromSegments(refinedSM))
+        reportWriter.writeReport(message2quality, -1.0, comparator,
+                                 refinementTitle,
+                                 filechecker.reportWithTimestamp(refinementTitle))
         exactcount, offbyonecount, offbymorecount = reportWriter.countMatches(message2quality.values())
         minmeanmax = reportWriter.getMinMeanMaxFMS([round(q.score, 3) for q in message2quality.values()])
-        print("Format Match Scores")
+        print("Format Match Scores (refined)")
         print("  (min, mean, max): ", *minmeanmax)
         print("near matches")
         print("  off-by-one:", offbyonecount)
         print("  off-by-more:", offbymorecount)
         print("exact matches:", exactcount)
+        # # # # # # # # # # # # # # # # # # # # # # # #
+        filechecker.writeReportMetadata(fromCache.dccachefn if fromCache.isLoaded else None)
 
-    # # # # # # # # # # # # # # # # # # # # # # # #
-    # Determine the amount of off-by-one errors in refined segmentation
-    message2quality = DissectorMatcher.symbolListFMS(comparator, symbolsFromSegments(refinedSM))
-    reportWriter.writeReport(message2quality, -1.0, comparator,
-                             refinementTitle,
-                             filechecker.reportWithTimestamp(refinementTitle))
-    exactcount, offbyonecount, offbymorecount = reportWriter.countMatches(message2quality.values())
-    minmeanmax = reportWriter.getMinMeanMaxFMS([round(q.score, 3) for q in message2quality.values()])
-    print("Format Match Scores (refined)")
-    print("  (min, mean, max): ", *minmeanmax)
-    print("near matches")
-    print("  off-by-one:", offbyonecount)
-    print("  off-by-more:", offbymorecount)
-    print("exact matches:", exactcount)
-    # # # # # # # # # # # # # # # # # # # # # # # #
-    filechecker.writeReportMetadata(fromCache.dccachefn if fromCache.isLoaded else None)
+        if trueSegmentedMessages is not None:
+            trueFieldNames = TrueFieldNameOverlays(trueSegmentedMessages, refinedSM, comparator, 2)
+            trueDataTypes = TrueDataTypeOverlays(trueSegmentedMessages, refinedSM, comparator, 2)
 
-
-    trueFieldNames = TrueFieldNameOverlays(trueSegmentedMessages, refinedSM, comparator, 2)
-    trueDataTypes = TrueDataTypeOverlays(trueSegmentedMessages, refinedSM, comparator, 2)
-
-    # check the amount of (falsely) inferred boundaries in the scope of each true field.
-    print("\n" * 2)
-    print(trueFieldNames)
-    # to write a csv
-    trueFieldNames.toCSV(filechecker.reportWithTimestamp(refinementTitle))
-    print("\n" * 2)
-    print(trueDataTypes)
-    # to write a csv
-    trueDataTypes.toCSV(filechecker.reportWithTimestamp(refinementTitle))
-    # # print the "best/worst"
-    # print("\n# FieldNames underspecific")
-    # trueFieldNames.printSegmentContexts(trueFieldNames.filterUnderspecific())
-    # print("\n# FieldNames overspecific")
-    # trueFieldNames.printSegmentContexts(trueFieldNames.filterOverspecific(2))
-    # print("\n\n# DataTypes underspecific")
-    # trueDataTypes.printSegmentContexts(trueDataTypes.filterUnderspecific())
-    # print("\n# DataTypes overspecific")
-    # trueDataTypes.printSegmentContexts(trueDataTypes.filterOverspecific(2))
-
-
+            # check the amount of (falsely) inferred boundaries in the scope of each true field.
+            print("\n" * 2)
+            print(trueFieldNames)
+            # to write a csv
+            trueFieldNames.toCSV(filechecker.reportWithTimestamp(refinementTitle))
+            print("\n" * 2)
+            print(trueDataTypes)
+            # to write a csv
+            trueDataTypes.toCSV(filechecker.reportWithTimestamp(refinementTitle))
+            # # print the "best/worst"
+            # print("\n# FieldNames underspecific")
+            # trueFieldNames.printSegmentContexts(trueFieldNames.filterUnderspecific())
+            # print("\n# FieldNames overspecific")
+            # trueFieldNames.printSegmentContexts(trueFieldNames.filterOverspecific(2))
+            # print("\n\n# DataTypes underspecific")
+            # trueDataTypes.printSegmentContexts(trueDataTypes.filterUnderspecific())
+            # print("\n# DataTypes overspecific")
+            # trueDataTypes.printSegmentContexts(trueDataTypes.filterOverspecific(2))
+    else:
+        print("\nGround truth checks, FMS statistics, and True overlays skipped (--no-groundtruth active).")
+        filechecker.writeReportMetadata(fromCache.dccachefn if fromCache.isLoaded else None)
 
     if args.interactive:
         from tabulate import tabulate
@@ -749,6 +759,3 @@ if __name__ == '__main__':
         # trueSegmentedMessages
         # refinedSM
         # inferredSegmentedMessages
-
-
-

@@ -3,7 +3,7 @@ Module encapsulating evaluation parameters and helper functions to validate aspe
 NEMESYS and NEMETYL approaches.
 """
 from collections import defaultdict, Counter
-from typing import TypeVar, Sequence, Callable, Iterable, Optional
+from typing import TypeVar, Sequence, Callable, Iterable, Optional, Union, Tuple, List, Dict, Type
 
 from itertools import chain
 import os, csv, pickle, time
@@ -540,7 +540,7 @@ class CachedDistances(object):
             + ("le" if self.refinementArgs is not None
                        and "littleEndian" in self.refinementArgs and self.refinementArgs["littleEndian"] else "")
         fnprefix = "cache-dc"
-        if isinstance(self.comparator, MessageComparator):
+        if not self.dissectGroundtruth:
             fnprefix += "-nogt"
         self.dccachefn = os.path.join(cacheFolder, '{}-{}-{}-{}-{}-{}-{}.{}'.format(
             fnprefix, self.analysisTitle, tokenparm, "filtered" if self.filter else "all",
@@ -556,7 +556,7 @@ class CachedDistances(object):
 def cacheAndLoadDC(pcapfilename: str, analysisTitle: str, tokenizer: str, debug: bool,
                    analyzerType: type, analysisArgs: Tuple=None, sigma: float=None, filtering=False,
                    refinementCallback: Union[Callable, None] = refinements,
-                   disableCache=False, layer=TOP_LAYER) \
+                   disableCache=False, layer=TOP_LAYER, dissectGroundtruth: bool = True) \
         -> Tuple[SpecimenLoader, BaseComparator, List[Tuple[MessageSegment]], DistanceCalculator, Optional[float],
                  Optional[float]]:
     """
@@ -584,9 +584,11 @@ def cacheAndLoadDC(pcapfilename: str, analysisTitle: str, tokenizer: str, debug:
     :param disableCache: When experimenting with distances manipulation, deactivate caching!
     :param refinementCallback: The function to use for refinement.
         Existing refinements can be found in segmentHandler.
+    :param dissectGroundtruth: Toggle switch to enable or bypass ground truth parsing via tshark dissectors.
     :return:
     """
     fromCache = CachedDistances(pcapfilename, analysisTitle, layer)
+    fromCache.dissectGroundtruth = dissectGroundtruth
     fromCache.disableCache = disableCache
     fromCache.debug = debug
     fromCache.configureAnalysis(*analysisArgs)
@@ -668,7 +670,7 @@ class StartupFilecheck(object):
             "fullCommandLine": " ".join(sys.argv),
             "absolutepcapfilename": abspath(self.pcapfilename),
             "dcCacheFile": "n/a" if dcCacheFile is None else dcCacheFile,
-            "gitCommit": repo.head.object.hexsha + f" ({repo.active_branch})",
+            "gitCommit": repo.head.object.hexsha + f" ({repo.activeBranch.name if hasattr(repo, 'activeBranch') else repo.active_branch.name})",
             "currentTime": time.strftime(timeformat),
             "scriptRuntime": "{:.3f} s".format(time.time() - self.timestamp
                                                if scriptRuntime is None else scriptRuntime),

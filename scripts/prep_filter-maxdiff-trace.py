@@ -169,6 +169,9 @@ if __name__ == '__main__':
                         help="Filter to apply for optimizing the trace.")
     parser.add_argument('-p', '--packetcount', nargs='?', type= int,
                         help='packet count (default: {:d})'.format(PACKET_LIMIT), default=PACKET_LIMIT)
+    parser.add_argument('-r', '--no-groundtruth', '--no-ground-truth', dest='no_groundtruth',
+                        action='store_true',
+                        help='Do not parse ground truth dissection from tshark dissector (skip verification/statistics).')
     parser.add_argument('-i', '--interactive', help='Show interactive plot instead of writing output to file and '
                                                     'open ipython prompt after finishing the analysis.',
                         action="store_true")
@@ -217,35 +220,38 @@ if __name__ == '__main__':
     #
     # # # # # # # # # # # # # # # # # # # # # # # # # # # #
     # Statistics about selected message types
-    try:
-        print("Get groundtruth from tshark...")
-        comparator = MessageComparator(specimens, args.layer)
+    if not args.no_groundtruth:
+        try:
+            print("Get groundtruth from tshark...")
+            comparator = MessageComparator(specimens, args.layer)
 
-        print("\nMessage types found in trace vs. filter result:")
-        originalMsgtypes = Counter(
-            (pm.protocolname, pm.messagetype) for pm in [pm for pm in comparator.parsedMessages.values()])
-        filteredMsgtypes = Counter(
-            (comparator.parsedMessages[fm].protocolname, comparator.parsedMessages[fm].messagetype)
-            for fm in filteredSpecimens.messagePool.values())
-        stats = [(*pm,c,filteredMsgtypes[pm]) for pm,c in originalMsgtypes.most_common()]
-        headers = ["Protocol", "Message Type", "Original Count", "Filtered Count"]
-        # write print and write statistic into csv
-        print(tabulate(stats, headers=headers) + "\n")
-        # outbase, ext = splitext(outfile)
-        os.makedirs(reportFolder, exist_ok=True)
-        csvfile = join(reportFolder, "prep_filter-maxdiff_" + args.filter + ".csv")
-        writeHead = True
-        if exists(csvfile):
-            print('CSV file exists: ' + csvfile, "\nAppending data.")
-            writeHead = False
-        with open(csvfile, "a") as cf:
-            cw = csv.writer(cf)
-            if writeHead:
-                cw.writerow(headers)
-            cw.writerows(stats)
-    except (NotImplementedError, DissectionInvalidError) as e:
-        print("Groundtruth not available for unknown protocol, comparison aborted.\n"
-              "Original exception was: ", e)
+            print("\nMessage types found in trace vs. filter result:")
+            originalMsgtypes = Counter(
+                (pm.protocolname, pm.messagetype) for pm in [pm for pm in comparator.parsedMessages.values()])
+            filteredMsgtypes = Counter(
+                (comparator.parsedMessages[fm].protocolname, comparator.parsedMessages[fm].messagetype)
+                for fm in filteredSpecimens.messagePool.values())
+            stats = [(*pm,c,filteredMsgtypes[pm]) for pm,c in originalMsgtypes.most_common()]
+            headers = ["Protocol", "Message Type", "Original Count", "Filtered Count"]
+            # write print and write statistic into csv
+            print(tabulate(stats, headers=headers) + "\n")
+            # outbase, ext = splitext(outfile)
+            os.makedirs(reportFolder, exist_ok=True)
+            csvfile = join(reportFolder, "prep_filter-maxdiff_" + args.filter + ".csv")
+            writeHead = True
+            if exists(csvfile):
+                print('CSV file exists: ' + csvfile, "\nAppending data.")
+                writeHead = False
+            with open(csvfile, "a") as cf:
+                cw = csv.writer(cf)
+                if writeHead:
+                    cw.writerow(headers)
+                cw.writerows(stats)
+        except (NotImplementedError, DissectionInvalidError) as e:
+            print("Groundtruth not available for unknown protocol, comparison aborted.\n"
+                  "Original exception was: ", e)
+    else:
+        print("Ground truth statistics skipped (--no-groundtruth active).")
     # # # # # # # # # # # # # # # # # # # # # # # # # # # #
     #
     # write back the packets
