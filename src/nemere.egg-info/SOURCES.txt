@@ -1,3 +1,4 @@
+README.md
 pyproject.toml
 setup.cfg
 src/nemere/__init__.py
@@ -78,3 +79,4 @@ tests/test_pcap_importer.py
 tests/test_process_overall.py
 tests/test_symbol.py
 tests/test_tsharkparser.py
+tests/test_unknown_protocol_synthetic.py

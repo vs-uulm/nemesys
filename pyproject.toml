@@ -37,6 +37,7 @@ dependencies = [
     "factor-analyzer>=0.5.1",
     "humanhash>=0.0.1",
     "networkx>=3.4.2",
+    "xlwt>=1.3.0",
 ]
 
 [project.scripts]
