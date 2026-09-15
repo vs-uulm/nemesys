@@ -322,11 +322,9 @@ if __name__ == '__main__':
     parser.add_argument('-p', '--with-plots',
                         help='Generate plots of true field types and their distances.',
                         action="store_true")
-    parser.add_argument('-l', '--layer', type=int, default=2,
-                        help='Protocol layer relative to IP to consider. Default is 2 layers above IP '
+    parser.add_argument('-l', '--layer', type=int, default=TOP_LAYER,
+                        help='Protocol layer to consider. Default is the upmost layer of the trace '
                              '(typically the payload of a transport protocol).')
-    parser.add_argument('-r', '--relativeToIP', default=False, action='store_true',
-                        help='Consider a layer relative to the IP layer (see also --layer flag)')
     parser.add_argument('-f', '--refinement', help='Select segment refinement method.', choices=refinementMethods)
     parser.add_argument('-e', '--littleendian', help='Toggle presumed endianness to little.', action="store_true")
     args = parser.parse_args()
