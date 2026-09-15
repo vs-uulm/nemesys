@@ -10,7 +10,19 @@ from ..parsingConstants import MessageTypeIdentifiers, ParsingConstants
 
 class MTID_COTP(MessageTypeIdentifiers):
     FOR_PROTCOL = {
-        'tpkt': ['cotp.type'],
+        'tpkt': [
+            'cotp.type',
+            {
+                'field': 'tpkt.continuation_data',
+                'filter': lambda x: True,
+                'select': lambda x: 'continuation',
+            },
+            {
+                'field': 'tpkt',
+                'filter': lambda x: True,
+                'select': lambda x: 'continuation',
+            },
+        ],
         'cotp': ['cotp.type'],
     }
     NAMED_TYPES = {
@@ -28,6 +40,12 @@ class MTID_COTP(MessageTypeIdentifiers):
         },
         'tpkt.version': {
             '03': 'TPKT v3',
+        },
+        'tpkt.continuation_data': {
+            'continuation': 'Continuation',
+        },
+        'tpkt': {
+            'continuation': 'Continuation',
         },
     }
 
@@ -74,6 +92,7 @@ class COTP(ParsingConstants):
         'tpkt.version': 'int',
         'tpkt.reserved': 'pad',
         'tpkt.length': 'int',
+        'tpkt.continuation_data': 'bytes',
         'cotp.li': 'int',
         'cotp.type': 'enum',
         'cotp.destref': 'id',
