@@ -9,10 +9,10 @@ fi
 #input=data/maxdiff-fromOrig/*-1000.pcap
 #input="data/maxdiff-fromOrig/*-100.pcap data/maxdiff-fromOrig/*-1000.pcap"
 
-# input="data/maxdiff-fromOrig/*-100.pcap"
-# input=data/maxdiff-fromOrig/*-100*.pcap
+#input="data/maxdiff-fromOrig/*-100.pcap"
+input=data/maxdiff-fromOrig/*-100*.pcap
 
-input="data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap"
+#input="data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap"
 
 # full
 #sigmas="0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.1 2.2 2.3"
@@ -95,12 +95,12 @@ done
 
 
 # copy all lines of the "ScoreStatistics.csv" files together into one per trace
-mv reports/*.pdf ${report}/
+mv reports/*.pdf ${report}/ 2>/dev/null
 for fn in ${input};
 do
     bn=$(basename -- ${fn})
     strippedname="${bn%.*}"
-    mv reports/${strippedname} ${report}/
+    mv reports/${strippedname} ${report}/ 2>/dev/null
 done
 
 # combine PCA refinement condition statistics into a single  "...-combined.csv"
@@ -113,4 +113,4 @@ uv run reports/combine-nemesys-fms.py ${report}/
 
 
 echo "Report written to folder ${report}"
-spd-say "Bin fertig!"
+spd-say "Bin fertig!" 2>/dev/null || true

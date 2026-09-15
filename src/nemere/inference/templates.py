@@ -1,3 +1,4 @@
+import os.path
 from typing import List, Dict, Union, Iterable, Sequence, Tuple, Iterator
 from abc import ABC, abstractmethod
 from os import cpu_count
@@ -9,6 +10,7 @@ import numpy, scipy.spatial, itertools, kneed, math
 from scipy import interpolate
 
 from nemere.core.message import AbstractMessage
+from nemere.core import reportFolder
 from sklearn.cluster import OPTICS
 
 from nemere.inference.fieldTypes import FieldTypeMemento
@@ -2311,7 +2313,7 @@ class DBSCANsegmentClusterer(AbstractClusterer):
                             kneel.plot_knee()
                             import matplotlib.pyplot as plt
                             plt.plot(knncdf[0], knncdf[1], label="raw ECDF")
-                            plt.savefig("knee-exception.pdf")
+                            plt.savefig(os.path.join(reportFolder, "knee-exception.pdf"))
                         except:
                             pass
                         # # # #
