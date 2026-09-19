@@ -118,7 +118,8 @@ class Symbol:
         self,
         fields: Optional[Sequence[Field]] = None,
         messages: Optional[Sequence[AbstractMessage]] = None,
-        name: Optional[str] = None
+        name: Optional[str] = None,
+        message_cells: Optional[Dict[AbstractMessage, List[bytes]]] = None
     ):
         if isinstance(fields, str) and name is None:
             name = fields
@@ -128,10 +129,19 @@ class Symbol:
         self.fields: List[Field] = list(fields) if fields is not None else []
         self.messages: List[AbstractMessage] = list(messages) if messages is not None else []
         self._encoding_functions: List[Any] = []
+        self._message_cells: Optional[Dict[AbstractMessage, List[bytes]]] = message_cells
 
     @property
     def id(self) -> int:
         return id(self)
+
+    @property
+    def message_cells(self) -> Optional[Dict[AbstractMessage, List[bytes]]]:
+        return self._message_cells
+
+    @message_cells.setter
+    def message_cells(self, cells: Optional[Dict[AbstractMessage, List[bytes]]]) -> None:
+        self._message_cells = cells
 
     def addEncodingFunction(self, func: Any) -> None:
         self._encoding_functions.append(func)
@@ -147,6 +157,8 @@ class Symbol:
         Extract field byte slices (cells) for each message in self.messages.
         Returns a dict mapping message -> list of bytes per field.
         """
+        if self._message_cells is not None:
+            return {msg: self._message_cells[msg] for msg in self.messages if msg in self._message_cells}
         result = {}
         for msg in self.messages:
             msg_data = msg.data if hasattr(msg, 'data') else bytes(msg)
