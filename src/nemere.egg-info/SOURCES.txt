@@ -20,7 +20,6 @@ src/nemere/core/reportWriter.py
 src/nemere/core/symbol.py
 src/nemere/inference/__init__.py
 src/nemere/inference/analyzers.py
-src/nemere/inference/fieldTypeLibrary.py
 src/nemere/inference/fieldTypes.py
 src/nemere/inference/formatRefinement.py
 src/nemere/inference/segmentHandler.py
