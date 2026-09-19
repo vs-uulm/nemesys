@@ -1107,7 +1107,7 @@ class HorizonBitcongruence(BitCongruence):
     >>> from nemere.inference.analyzers import *
     >>> specimens = SpecimenLoader("data/maxdiff-fromOrig/smb_SMIA20111010-one-rigid1_maxdiff-100.pcap", 4)
     >>> # input/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap
-    >>> comparator = MessageComparator(specimens, relativeToIP=True, layer=2)
+    >>> comparator = MessageComparator(specimens, layer=4)
     >>> l4, rm = next(iter(comparator.messages.items()))
     >>> analyzer = MessageAnalyzer.findExistingAnalysis(HorizonBitcongruence, MessageAnalyzer.U_BYTE, l4, (2,))
     >>> a = []

@@ -337,9 +337,8 @@ class CachedDistances(object):
         Cache or load the DistanceCalculator to or from the filesystem
 
         :param pcapfilename: File name string of the PCAP to load.
-        :param analysisTitle: Text string to use as title/label for this analysis.
-        :param layer: Protocol layer to extract from the encapsulation. 1 for raw frame (with set relativeToIP = False).
-        :param relativeToIP: Interpret the layer relative to the IP layer (True) or absolute (False).
+        :param analysisTitle: Text string to use as the title/label for this analysis.
+        :param layer: Protocol layer to extract from the encapsulation. 1 for the raw frame, -1 for the upmost layer.
         """
         self.pcapfilename = pcapfilename  # type: str
         self.pcapbasename = os.path.basename(pcapfilename)
@@ -446,11 +445,9 @@ class CachedDistances(object):
         print("Load messages from {}...".format(self.pcapName))
         self.specimens = SpecimenLoader(self.pcapfilename, self.layer)
         if self.dissectGroundtruth:
-            self.comparator = MessageComparator(
-                self.specimens, layer=self.layer, debug=self.debug)
+            self.comparator = MessageComparator(self.specimens, layer=self.layer, debug=self.debug)
         else:
-            self.comparator = BaseComparator(
-                self.specimens, layer=self.layer, debug=self.debug)
+            self.comparator = BaseComparator(self.specimens, layer=self.layer, debug=self.debug)
 
         print("Segmenting messages...", end=' ')
         littleEndian = self.tokenizer[-2:] == "le"
@@ -574,8 +571,7 @@ def cacheAndLoadDC(pcapfilename: str, analysisTitle: str, tokenizer: str, debug:
     :param debug: Set debug flag in MessageComparator.
     :param pcapfilename: File name string of the PCAP to load.
     :param analysisTitle: Text string to use as title/label for this analysis.
-    :param layer: Protocol layer to extract from the encapsulation. 1 for raw frame (with set relativeToIP = False).
-    :param relativeToIP: Interpret the layer relative to the IP layer (True) or absolute (False).
+    :param layer: Protocol layer to extract from the encapsulation. 1 for the raw frame, -1 for the upmost layer.
     :param tokenizer: The tokenizer to use. One of: "tshark", "4bytesfixed", "nemesys"
     :param sigma: Required only for nemesys: The sigma value to use. If not set,
         the value in sigmapertrace in this module is looked up and if the trace is not known there, use 0.9.

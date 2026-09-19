@@ -13,6 +13,7 @@ import copy, math, numpy
 
 from nemere.core.message import L2NetworkMessage, AbstractMessage, RawMessage
 from nemere.core import LINKTYPES
+from nemere.core.pcap_importer import TOP_LAYER
 from nemere.validation.dissectionHandler import DissectionHandler
 from nemere.validation.legacy.messageParser import DirectParsedMessage
 from nemere.validation.parsedMessage import ParsedMessage
@@ -61,14 +62,13 @@ class BaseComparator(object):
     """Dummy for using nemere.utils.evaluationHelpers.CachedDistances with a unknown protocol."""
     import nemere.core.loader as sl
 
-    def __init__(self, specimens: sl.SpecimenLoader, layer: int = -1, relativeToIP: bool = False, debug = False):
+    def __init__(self, specimens: sl.SpecimenLoader, layer: int = TOP_LAYER, debug=False):
         self.specimens = specimens
         self.messages = specimens.messagePool  # type: OrderedDict[AbstractMessage, RawMessage]
         """:type messages: OrderedDict[AbstractMessage, RawMessage]"""
         self.baselayer = specimens.getBaseLayerOfPCAP()
         self.debug = debug
         self._targetlayer = layer
-        self._relativeToIP = relativeToIP
 
     def fieldEndsPerMessage(self, message: AbstractMessage):
         raise NotImplementedError()
@@ -78,16 +78,16 @@ class MessageComparator(BaseComparator):
     Formal and visual comparison of a list of messages' inferences and their dissections.
 
     Functions that are closely coupled to the dissection: Interfaces with tshark to configure the call to it by
-    the parameters layer, relativeToIP, and failOnUndissectable and processes the output to directly know the
+    the parameters layer, and failOnUndissectable and processes the output to directly know the
     dissection result.
     """
     import nemere.core.loader as sl
 
     __messageCellCache = dict()  # type: Dict[Tuple[Symbol, AbstractMessage], List]
 
-    def __init__(self, specimens: sl.SpecimenLoader, layer: int = -1, relativeToIP: bool = False,
-                 failOnUndissectable=True, debug = False, dissectOneshot=True):
-        super().__init__(specimens, layer, relativeToIP, debug)
+    def __init__(self, specimens: sl.SpecimenLoader, layer: int = TOP_LAYER, failOnUndissectable=True, debug=False,
+                 dissectOneshot=True):
+        super().__init__(specimens, layer, debug)
 
         self._failOnUndissectable = failOnUndissectable
 
@@ -122,7 +122,7 @@ class MessageComparator(BaseComparator):
         labeledMessages = dict()
         toparse = [msg for msg in messages if msg not in self._messageCache]
         # for msg in toparse: print("MessageCache miss for {}".format(msg.data))
-        mparsed = DirectParsedMessage.parseMultiple(toparse, self._targetlayer, self._relativeToIP,
+        mparsed = DirectParsedMessage.parseMultiple(toparse, self._targetlayer,
                                               failOnUndissectable=self._failOnUndissectable, linktype=self.baselayer)
         for m, p in mparsed.items():
             try:
@@ -140,7 +140,7 @@ class MessageComparator(BaseComparator):
                 labeledMessages[m] = self._messageCache[m]
             except KeyError:  # something went wrong in the last parsing attempt of m
                 if self._failOnUndissectable:
-                    reparsed = DirectParsedMessage(m, self._targetlayer, self._relativeToIP,
+                    reparsed = DirectParsedMessage(m, self._targetlayer,
                                              failOnUndissectable=self._failOnUndissectable)
                     self._messageCache[m] = reparsed
                     labeledMessages[m] = self._messageCache[m]
@@ -541,7 +541,7 @@ True field type colors:\\\\
         >>> from nemere.validation.dissectorMatcher import MessageComparator
         >>> from collections import Counter
         >>> specimens = SpecimenLoader("data/deduped-orig/ntp_SMIA-20111010_deduped-100.pcap", 4)
-        >>> comparator = MessageComparator(specimens, 2, True, debug=False)
+        >>> comparator = MessageComparator(specimens,2,debug=False)
         >>> lv = comparator.lookupValues4FieldName("ntp.ppoll")
         >>> Counter(lv).most_common()
         [('0a', 43), ('06', 41), ('09', 6), ('0e', 4), ('08', 2), ('0f', 2), ('0d', 2)]
@@ -560,7 +560,7 @@ class AbstractDissectorMatcher(ABC):
     Incorporates methods to match a message's inference with its dissector in different ways.
 
     Dissections been are done by MessageComparator so this class does not need direct interaction
-    with tshark nor any knowledge of layer, relativeToIP, and failOnUndissectable.
+    with tshark nor any knowledge of layer and failOnUndissectable.
     """
     @abstractmethod
     def __init__(self, mc: MessageComparator, message: AbstractMessage=None):
@@ -753,7 +753,7 @@ class DissectorMatcher(AbstractDissectorMatcher):
     Incorporates methods to match a message's inference with its dissector in different ways.
 
     Dissections been are done by MessageComparator so this class does not need direct interaction
-    with tshark nor any knowledge of layer, relativeToIP, and failOnUndissectable.
+    with tshark nor any knowledge of layer and failOnUndissectable.
     """
 
     def __init__(self, mc: MessageComparator, inferredSymbol: Symbol, message: AbstractMessage=None):
