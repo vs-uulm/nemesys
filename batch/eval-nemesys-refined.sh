@@ -155,8 +155,8 @@ if [ "${DRY_RUN}" -eq 1 ]; then
         log_file="${report}/${strippedname}_${ref}_s${sig}.log"
 
         printf "[%3d/%-3d] ref=%-18s sig=%-4s layer=%-4s endian=%-2s trace=%s\n" \
-          "${idx}" "${total_runs}" "${ref}" "${sig}" "${layer:--}" "${endian:--}" "${fn}"
-        printf "         cmd: uv run scripts/nemesys_pca-refinement.py -s %s %s %s -f %s %s >> %s 2>&1\n" \
+          "${idx}" "${total_runs}" "${ref}" "${sig}" "${layer:---}" "${endian:---}" "${fn}"
+        printf "         cmd: uv run scripts/research_nemesys_pca-refinement.py -s %s %s %s -f %s %s >> %s 2>&1\n" \
           "${sig}" "${layer}" "${endian}" "${ref}" "${fn}" "${log_file}"
         ((idx++))
       done
@@ -214,11 +214,11 @@ for ref in "${refines[@]}" ; do
         echo "Layer:       ${layer:-default}"
         echo "Endian:      ${endian:-big (default)}"
         echo "Started:     $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-        echo "Command:     uv run scripts/nemesys_pca-refinement.py -s ${sig} ${layer} ${endian} -f ${ref} ${fn}"
+        echo "Command:     uv run scripts/research_nemesys_pca-refinement.py -s ${sig} ${layer} ${endian} -f ${ref} ${fn}"
         echo "=============================="
       } > "${log_file}"
 
-      echo "Starting nemesys_pca-refinement.py -s ${sig} ${layer} ${endian} -f ${ref} ${fn} -> $(basename "${log_file}")..."
+      echo "Starting research_nemesys_pca-refinement.py -s ${sig} ${layer} ${endian} -f ${ref} ${fn} -> $(basename "${log_file}")..."
       uv run scripts/research_nemesys_pca-refinement.py -s "${sig}" ${layer} ${endian} -f "${ref}" "${fn}" >> "${log_file}" 2>&1 &
       child_pid=$!
       pids+=( "$child_pid" )
@@ -265,11 +265,11 @@ if [ "$failed_count" -gt 0 ]; then
 fi
 
 # Move generated report artifacts into target report directory
-mv reports/*.pdf "${report}/" 2>/dev/null
+mv reports/*.pdf "${report}/" 2>/dev/null || true
 for fn in "${input[@]}"; do
     bn=$(basename -- "${fn}")
     strippedname="${bn%.*}"
-    mv reports/"${strippedname}" "${report}/" 2>/dev/null
+    mv reports/"${strippedname}" "${report}/" 2>/dev/null || true
 done
 
 # Combine PCA refinement condition statistics into a single "...-combined.csv"
@@ -280,7 +280,9 @@ done
 )
 
 # Combine all ScoreStatistics into one file with a sheet for each trace in an xls file
-uv run reports/combine-nemesys-fms.py "${report}/"
+if [ -f "reports/combine-nemesys-fms.py" ] && [ -s "reports/combine-nemesys-fms.py" ]; then
+  uv run reports/combine-nemesys-fms.py "${report}/"
+fi
 
 echo "Report written to folder ${report}"
 spd-say "Bin fertig!" 2>/dev/null || true
