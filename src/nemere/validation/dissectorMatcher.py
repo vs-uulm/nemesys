@@ -748,6 +748,38 @@ class AbstractDissectorMatcher(ABC):
         return fms
 
 
+class BaseDissectorMatcher(AbstractDissectorMatcher):
+    """
+    Incorporates methods to match a message's inference with its dissector in different ways.
+
+    Dissections have been done by MessageComparator so this class does not need direct interaction
+    with tshark nor any knowledge of layer and failOnUndissectable.
+    """
+    def __init__(self, mc: MessageComparator, messageSegments: Sequence[MessageSegment]):
+        """
+        Prepares matching of one message's (or message type's) inference with its dissector.
+
+        :param mc: the object holding the low level message and dissection information
+        :param messageSegments: Message in segments from inference to match in offset order,
+            The corresponding dissection is implicit by the message.
+        """
+        assert len(messageSegments) > 0, "messageSegments must not be empty"
+        # check messageSegments is consistent for exactly one message (and is not empty)
+        assert all(messageSegments[0].message == seg.message for seg in messageSegments)
+        super().__init__(mc, messageSegments[0].message)
+
+        self.__messageSegments = messageSegments
+        """Message in segments from inference"""
+        self._inferredFields = [0] + [seg.nextOffset for seg in messageSegments]
+        if self._inferredFields[-1] < len(self._message.data):
+            self._inferredFields += [len(self._message.data)]
+
+    def calcFMS(self) -> FormatMatchScore:
+        fms = super().calcFMS()
+        fms.symbol = self.__messageSegments   # sets the list of segments instead of a Netzob Symbol
+        return fms
+
+
 class DissectorMatcher(AbstractDissectorMatcher):
     """
     Incorporates methods to match a message's inference with its dissector in different ways.
