@@ -219,7 +219,7 @@ for ref in "${refines[@]}" ; do
       } > "${log_file}"
 
       echo "Starting nemesys_pca-refinement.py -s ${sig} ${layer} ${endian} -f ${ref} ${fn} -> $(basename "${log_file}")..."
-      uv run scripts/nemesys_pca-refinement.py -s "${sig}" ${layer} ${endian} -f "${ref}" "${fn}" >> "${log_file}" 2>&1 &
+      uv run scripts/research_nemesys_pca-refinement.py -s "${sig}" ${layer} ${endian} -f "${ref}" "${fn}" >> "${log_file}" 2>&1 &
       child_pid=$!
       pids+=( "$child_pid" )
       pid_info["$child_pid"]="${fn} (ref=${ref}, sig=${sig}) [log: ${log_file}]"
