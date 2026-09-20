@@ -57,6 +57,36 @@ class TestParsingConstantsAttributeCollection(unittest.TestCase):
         self.assertEqual(collected_dict.get('custom_key'), 'custom_val')
         self.assertIn('custom_rec', collected_list)
 
+    def test_collect_attribute_parsing_constants_325(self):
+        """
+        Verify ParsingConstants325._collect_attribute collects all attributes
+        as previously validated in doctests.
+        """
+        list_attributes = [
+            "IGNORE_FIELDS",
+            "EXCLUDE_SUB_FIELDS",
+            "INCLUDE_SUBFIELDS",
+            "INCLUDE_SUBFIELDS_RE",
+            "RECORD_STRUCTURE",
+        ]
+        dict_attributes = [
+            "TYPELOOKUP",
+            "prehooks",
+            "posthooks",
+            "hooks",
+        ]
+        for attr in list_attributes:
+            collected = ParsingConstants325._collect_attribute(attr)
+            self.assertIsInstance(collected, list)
+
+        for attr in dict_attributes:
+            collected = ParsingConstants325._collect_attribute(attr)
+            self.assertIsInstance(collected, dict)
+
+        # TYPELOOKUP should contain base delimiter definition from root ParsingConstants
+        typelookup = ParsingConstants325._collect_attribute("TYPELOOKUP")
+        self.assertIn('delimiter', typelookup)
+
 
 class TestParsingConstantsSubclassesAndCompatibility(unittest.TestCase):
     """Unit tests for subclass discovery and version compatibility."""
