@@ -1,23 +1,20 @@
 """
-Infer messages from PCAPs by the NEMESYS approach (BCDG-segmentation)
+Evaluate NEMESYS segmentation against tshark dissectors (research version):
+Count deviating boundaries within each message with reference to the dissector
 and plot the amount deviating boundaries to a histogram.
-
 Usenix WOOT 2018.
 """
 
-import argparse
 import time
 
 import matplotlib.pyplot as plt
 import IPython
 
-from nemere.core.evaluationHelpers import StartupFilecheck, sigmapertrace
-from nemere.core.loader import SpecimenLoader
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.cli import build_argument_parser, bootstrap_runner
 from nemere.inference.segmentHandler import (
     bcDeltaGaussMessageSegmentation,
     bcDeltaGaussMessageSegmentationLE,
-    refinements,
+    charRefinements,
     symbolsFromSegments,
 )
 from nemere.validation.dissectorMatcher import MessageComparator
@@ -27,47 +24,46 @@ debug = False
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(
+    parser = build_argument_parser(
         description='Generate segments of messages using the NEMESYS method and evaluate against tshark dissectors: '
-                    'Plot the amount of deviating boundaries to a histogram.')
-    parser.add_argument('pcapfilename', help='Filename of the PCAP to load.')
-    parser.add_argument('-i', '--interactive', help='Open IPython prompt after finishing the analysis.',
-                        action="store_true")
-    parser.add_argument('-s', '--sigma', type=float, help='Sigma for noise reduction (gauss filter), default: trace-specific or 0.6.')
-    parser.add_argument('-l', '--layer', type=int, default=TOP_LAYER,
-                        help='Protocol layer to consider. Default is the topmost payload.')
-    parser.add_argument('-e', '--littleendian', help='Toggle presumed endianness to little.',
-                        action="store_true")
+                    'Plot the amount of deviating boundaries to a histogram.',
+        pcap=True,
+        interactive=True,
+        sigma=True,
+        layer=True,
+        endian=True,
+    )
     parser.add_argument('-c', '--columns', type=int, default=2,
                         help='Adjust width/aspect ratio for use in one USENIX column wide plot (1) or '
                              'for one USENIX column sideways leaving space for the caption (2).')
     args = parser.parse_args()
 
-    filechecker = StartupFilecheck(args.pcapfilename)
+    ctx = bootstrap_runner(args, sigma_default=0.6, load_specimens=True)
+    filechecker = ctx.filechecker
+    sigma = ctx.sigma
+    specimens = ctx.specimens
 
-    if not args.sigma:
-        sigma = sigmapertrace.get(filechecker.pcapbasename, 0.6)
-    else:
-        sigma = args.sigma
-
-    print("Load messages...")
-    specimens = SpecimenLoader(args.pcapfilename, args.layer)
     comparator = MessageComparator(specimens, layer=args.layer,
                                    failOnUndissectable=False, debug=debug)
 
     print("Segment messages...")
     inferenceTitle = f'bcDeltaGauss{sigma:.1f}'
-    if args.littleendian:
+    if ctx.little_endian:
         inferenceTitle += 'le'
 
     startsegmentation = time.time()
-    if args.littleendian:
+    if ctx.little_endian:
         segmentsPerMsg = bcDeltaGaussMessageSegmentationLE(specimens, sigma)
     else:
         segmentsPerMsg = bcDeltaGaussMessageSegmentation(specimens, sigma)
     runtimeSegmentation = time.time() - startsegmentation
-    refinedPerMsg = refinements(segmentsPerMsg)
-    runtimeRefinement = time.time() - startsegmentation
+
+    print('Segmented in {:.3f}s'.format(runtimeSegmentation))
+    print("Refine segments...")
+
+    startrefinement = time.time()
+    refinedPerMsg = charRefinements(segmentsPerMsg)
+    runtimeRefinement = time.time() - startrefinement
 
     print('Segmented and refined in {:.3f}s'.format(runtimeRefinement))
 

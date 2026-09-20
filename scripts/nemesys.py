@@ -7,16 +7,13 @@ and write inference result to the terminal. Finally drop to an IPython console
 and expose API to interact with the result.
 """
 
-import argparse
 import time
 from itertools import islice
 from typing import List
 
 import IPython
 
-from nemere.core.evaluationHelpers import StartupFilecheck, sigmapertrace
-from nemere.core.loader import SpecimenLoader
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.cli import build_argument_parser, bootstrap_runner
 from nemere.core.symbol import Symbol
 from nemere.inference.segmentHandler import (
     bcDeltaGaussMessageSegmentation,
@@ -28,35 +25,28 @@ import nemere.visualization.simplePrint as sP
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(
-        description='Generate segments of messages using the NEMESYS method and print/visualize inferred segments.')
-    parser.add_argument('pcapfilename', help='Filename of the PCAP to load.')
-    parser.add_argument('-i', '--interactive', help='Open IPython prompt after finishing the analysis.',
-                        action="store_true")
-    parser.add_argument('-s', '--sigma', type=float, help='Sigma for noise reduction (gauss filter), default: trace-specific or 0.6.')
-    parser.add_argument('-l', '--layer', type=int, default=TOP_LAYER,
-                        help='Protocol layer to consider. Default is the topmost payload.')
-    parser.add_argument('-e', '--littleendian', help='Toggle presumed endianness to little.',
-                        action="store_true")
+    parser = build_argument_parser(
+        description='Generate segments of messages using the NEMESYS method and print/visualize inferred segments.',
+        pcap=True,
+        interactive=True,
+        sigma=True,
+        layer=True,
+        endian=True,
+    )
     args = parser.parse_args()
 
-    filechecker = StartupFilecheck(args.pcapfilename)
-
-    if not args.sigma:
-        sigma = sigmapertrace.get(filechecker.pcapbasename, 0.6)
-    else:
-        sigma = args.sigma
-
-    print("Load messages...")
-    specimens = SpecimenLoader(args.pcapfilename, args.layer)
+    ctx = bootstrap_runner(args, sigma_default=0.6, load_specimens=True)
+    filechecker = ctx.filechecker
+    sigma = ctx.sigma
+    specimens = ctx.specimens
 
     print("Segment messages...")
     inferenceTitle = f'bcDeltaGauss{sigma:.1f}'
-    if args.littleendian:
+    if ctx.little_endian:
         inferenceTitle += 'le'
 
     startsegmentation = time.time()
-    if args.littleendian:
+    if ctx.little_endian:
         segmentsPerMsg = bcDeltaGaussMessageSegmentationLE(specimens, sigma)
     else:
         segmentsPerMsg = bcDeltaGaussMessageSegmentation(specimens, sigma)

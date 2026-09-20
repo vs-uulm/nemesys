@@ -12,22 +12,25 @@ Similar fields are then clustered by DBSCAN iterating all epsilons between 0.05 
 In addition, a MDS projection into a 2D plane for visualization of the relative distances of the features is plotted.
 """
 
-import argparse
 import math
 from collections import Counter
 from matplotlib import pyplot as plt
 import IPython
 import numpy
 
+from nemere.core.cli import build_argument_parser, bootstrap_runner
 from nemere.core.evaluationHelpers import (
-    analyses, annotateFieldTypes, labelForSegment,
-    StartupFilecheck, consolidateLabels, CachedDistances
+    analyses,
+    annotateFieldTypes,
+    labelForSegment,
+    StartupFilecheck,
+    consolidateLabels,
+    CachedDistances,
 )
-from nemere.core.reportWriter import CombinatorialClustersReport, reportFolder, SegmentClusterGroundtruthReport
+from nemere.core.reportWriter import CombinatorialClustersReport, SegmentClusterGroundtruthReport
 from nemere.inference.templates import DBSCANsegmentClusterer, ClusterAutoconfException
 from nemere.inference.segmentHandler import segments2clusteredTypes, isExtendedCharSeq
 from nemere.validation.dissectorMatcher import MessageComparator
-from nemere.core.loader import SpecimenLoader
 from nemere.visualization.distancesPlotter import DistancesPlotter
 from nemere.visualization.singlePlotter import SingleMessagePlotter
 from nemere.core.pcap_importer import TOP_LAYER
@@ -41,29 +44,29 @@ distance_method = 'canberra'
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(
-        description='Analyze fields as segments of messages and plot field type identification quality across eps values.')
-    parser.add_argument('pcapfilename', help='Filename of the PCAP to load.')
-    parser.add_argument('-l', '--layer', type=int, default=TOP_LAYER,
-                        help='Protocol layer to consider. Default is the topmost payload.')
-    parser.add_argument('-p', '--with-plots',
-                        help='Write plots and statistics.',
-                        action="store_true")
-    parser.add_argument('-i', '--interactive', help='Show interactive plot instead of writing output to file and '
-                                                    'open ipython prompt after finishing the analysis.',
-                        action="store_true")
+    parser = build_argument_parser(
+        description='Analyze fields as segments of messages and plot field type identification quality across eps values.',
+        pcap=True,
+        interactive=True,
+        layer=True,
+        plots=True,
+        plots_help='Write plots and statistics.',
+    )
     args = parser.parse_args()
 
-    filechecker = StartupFilecheck(args.pcapfilename)
-    withplots = args.with_plots
-    analyzerType = analyses[analysisTitle]
-    analysisArgs = None
+    args.tokenizer = "tshark"
+    ctx = bootstrap_runner(
+        args,
+        analysis_title=analysisTitle,
+        dissect_groundtruth=True,
+        debug=debug,
+        init_cached_distances=True,
+    )
+    filechecker = ctx.filechecker
+    withplots = ctx.with_plots
+    fromCache = ctx.from_cache
+    fromCache.filter = True
 
-    # segment messages according to true fields from the labels and filter 1-byte segments before clustering
-    fromCache = CachedDistances(args.pcapfilename, analysisTitle, args.layer)
-    fromCache.debug = debug
-    fromCache.configureAnalysis(analysisArgs)
-    fromCache.configureTokenizer("tshark", filtering=True)
     try:
         fromCache.get()
     except ClusterAutoconfException as e:

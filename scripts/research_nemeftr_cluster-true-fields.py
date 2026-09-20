@@ -13,7 +13,6 @@ Similar fields are then clustered by DBSCAN and for comparison plotted in groups
 In addition, a MDS projection into a 2D plane for visualization of the relative distances of the features is plotted.
 """
 
-import argparse
 import csv
 from os.path import join, exists
 import math
@@ -21,10 +20,13 @@ import IPython
 import numpy
 from matplotlib import pyplot as plt
 
+from nemere.core.cli import build_argument_parser, bootstrap_runner
 from nemere.core.evaluationHelpers import analyses, StartupFilecheck, consolidateLabels, CachedDistances
 from nemere.core.reportWriter import (
-    plotMultiSegmentLines, CombinatorialClustersReport, reportFolder,
-    SegmentClusterGroundtruthReport, writeSemanticTypeHypotheses
+    plotMultiSegmentLines,
+    CombinatorialClustersReport,
+    SegmentClusterGroundtruthReport,
+    writeSemanticTypeHypotheses,
 )
 from nemere.inference.templates import DBSCANsegmentClusterer, ClusterAutoconfException
 from nemere.inference.segmentHandler import segments2types, isExtendedCharSeq
@@ -59,31 +61,29 @@ besteps = {
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(
-        description='Analyze fields as segments of messages and plot field type identification quality.')
-    parser.add_argument('pcapfilename', help='Filename of the PCAP to load.')
-    parser.add_argument('-l', '--layer', type=int, default=TOP_LAYER,
-                        help='Protocol layer to consider. Default is the topmost payload.')
-    parser.add_argument('-p', '--with-plots',
-                        help='Write plots and statistics, e. g., about the knee detection, Topology Plot.',
-                        action="store_true")
-    parser.add_argument('-i', '--interactive', help='Show interactive plot instead of writing output to file and '
-                                                    'open ipython prompt after finishing the analysis.',
-                        action="store_true")
+    parser = build_argument_parser(
+        description='Analyze fields as segments of messages and plot field type identification quality.',
+        pcap=True,
+        interactive=True,
+        layer=True,
+        plots=True,
+        plots_help='Write plots and statistics, e. g., about the knee detection, Topology Plot.',
+    )
     args = parser.parse_args()
 
-    filechecker = StartupFilecheck(args.pcapfilename)
-    withplots = args.with_plots
-    analyzerType = analyses[analysisTitle]
-    analysisArgs = None
-    singularsFromNoise = False
-    separateChars = False
+    args.tokenizer = "tshark"
+    ctx = bootstrap_runner(
+        args,
+        analysis_title=analysisTitle,
+        dissect_groundtruth=True,
+        debug=debug,
+        init_cached_distances=True,
+    )
+    filechecker = ctx.filechecker
+    withplots = ctx.with_plots
+    fromCache = ctx.from_cache
+    fromCache.filter = True
 
-    # segment messages according to true fields from the labels and filter 1-byte segments before clustering
-    fromCache = CachedDistances(args.pcapfilename, analysisTitle, args.layer)
-    fromCache.debug = debug
-    fromCache.configureAnalysis(analysisArgs)
-    fromCache.configureTokenizer("tshark", filtering=True)
     try:
         fromCache.get()
     except ClusterAutoconfException as e:
@@ -92,6 +92,9 @@ if __name__ == '__main__':
         exit(10)
     specimens, comparator, dc = fromCache.specimens, fromCache.comparator, fromCache.dc
     assert isinstance(comparator, MessageComparator)
+
+    singularsFromNoise = False
+    separateChars = False
 
     # extract char sequences
     if separateChars:

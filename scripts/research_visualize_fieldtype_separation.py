@@ -8,12 +8,11 @@ These segments get analyzed by the "value" analysis method which is used as feat
 Real field types are separated using ground truth and the quality of this separation is visualized.
 """
 
-import argparse
 from itertools import chain
-from os.path import isfile
 import numpy
 import IPython
 
+from nemere.core.cli import build_argument_parser, bootstrap_runner
 from nemere.inference.analyzers import Value
 from nemere.inference.segmentHandler import segments2types
 from nemere.inference.templates import Template, TemplateGenerator, MemmapDC
@@ -35,24 +34,20 @@ distance_method = 'canberra'
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(
-        description='Analyze fields as segments of messages and plot field type identification quality.')
-    parser.add_argument('pcapfilename', help='Filename of the PCAP to load.')
-    parser.add_argument('-l', '--layer', type=int, default=TOP_LAYER,
-                        help='Protocol layer to consider. Default is the topmost payload.')
-    parser.add_argument('-i', '--interactive', help='Show interactive plot instead of writing output to file and '
-                                                    'open ipython prompt after finishing the analysis.',
-                        action="store_true")
+    parser = build_argument_parser(
+        description='Analyze fields as segments of messages and plot field type identification quality.',
+        pcap=True,
+        interactive=True,
+        layer=True,
+    )
     args = parser.parse_args()
-    if not isfile(args.pcapfilename):
-        print('File not found: ' + args.pcapfilename)
-        exit(1)
 
-    filechecker = StartupFilecheck(args.pcapfilename)
+    ctx = bootstrap_runner(args, load_specimens=True)
+    filechecker = ctx.filechecker
+    specimens = ctx.specimens
 
     # dissect and label messages
     print("Load messages...")
-    specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
     comparator = MessageComparator(specimens, layer=args.layer, debug=debug)
 
     # segment messages according to true fields from the labels

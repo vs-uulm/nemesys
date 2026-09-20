@@ -2,32 +2,59 @@
 Segment messages by NEMESYS zero-slices baseline and cluster / refine with PCA.
 """
 
-import argparse, IPython
-from typing import Any, List, Tuple, Union, Sequence, Dict, Iterable
+from collections import Counter
+import csv
+import IPython
+from itertools import chain
+import math
+import matplotlib.colors as colors
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
-import matplotlib.colors as colors
-import time, csv, numpy
-from collections import Counter
-from itertools import chain
-from os.path import join, exists
+import numpy
+from os.path import exists, join
+import time
+from typing import Any, Dict, Iterable, List, Sequence, Tuple, Union
 
-from nemere.core.pcap_importer import TOP_LAYER
-from nemere.inference.templates import FieldTypeTemplate, FieldTypeContext, ClusterAutoconfException, DBSCANsegmentClusterer
-from nemere.inference.segmentHandler import (
-    symbolsFromSegments, isExtendedCharSeq,
-    baseRefinements, pcaRefinements, pcaPcaRefinements, nemetylRefinements, originalRefinements,
-    pcaMocoRefinements, pcaMocoSFrefinements
+from nemere.core.cli import (
+    build_argument_parser,
+    bootstrap_runner,
+    DEFAULT_REFINEMENT_METHODS,
 )
-from nemere.inference.formatRefinement import RelocatePCA
-from nemere.inference.segments import MessageSegment
 from nemere.core import reportWriter
-from nemere.validation.dissectorMatcher import DissectorMatcher
 from nemere.core.evaluationHelpers import (
-    analyses, StartupFilecheck, CachedDistances,
-    TrueFieldNameOverlays, TrueDataTypeOverlays, annotateFieldTypes
+    analyses,
+    annotateFieldTypes,
+    CachedDistances,
+    StartupFilecheck,
+    TrueDataTypeOverlays,
+    TrueFieldNameOverlays,
 )
-from nemere.visualization.simplePrint import markSegNearMatch, inferred4segment, ComparingPrinter
+from nemere.core.pcap_importer import TOP_LAYER
+from nemere.inference.formatRefinement import RelocatePCA
+from nemere.inference.segmentHandler import (
+    baseRefinements,
+    isExtendedCharSeq,
+    nemetylRefinements,
+    originalRefinements,
+    pcaMocoRefinements,
+    pcaMocoSFrefinements,
+    pcaPcaRefinements,
+    pcaRefinements,
+    symbolsFromSegments,
+)
+from nemere.inference.segments import MessageSegment
+from nemere.inference.templates import (
+    ClusterAutoconfException,
+    DBSCANsegmentClusterer,
+    FieldTypeContext,
+    FieldTypeTemplate,
+)
+from nemere.validation.dissectorMatcher import DissectorMatcher
+from nemere.visualization.simplePrint import (
+    ComparingPrinter,
+    inferred4segment,
+    markSegNearMatch,
+)
 
 debug = False
 
@@ -160,52 +187,49 @@ def plotRecursiveComponentAnalysis(relocateFromEnd: Union[Dict, Any], reportFold
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(
-        description='Cluster zero-slices segments of messages and apply PCA refinement.')
-    parser.add_argument('pcapfilename', help='Filename of the PCAP to load.')
-    parser.add_argument('-i', '--interactive', help='Show interactive plot instead of writing output to file and '
-                                                    'open ipython prompt after finishing the analysis.',
-                        action="store_true")
-    parser.add_argument('-s', '--sigma', type=float, help='Sigma parameter (unused for zeros tokenizer, kept for CLI harmony).')
-    parser.add_argument('-p', '--with-plots',
-                        help='Generate plots of true field types and their distances.',
-                        action="store_true")
-    parser.add_argument('-l', '--layer', type=int, default=TOP_LAYER,
-                        help='Protocol layer to consider. Default is the upmost layer of the trace '
-                             '(typically the payload of a transport protocol).')
-    parser.add_argument('-f', '--refinement', help='Select segment refinement method.', choices=refinementMethods)
-    parser.add_argument('-e', '--littleendian', help='Toggle presumed endianness to little.', action="store_true")
+    parser = build_argument_parser(
+        description='Cluster zero-slices segments of messages and apply PCA refinement.',
+        pcap=True,
+        interactive=True,
+        layer=True,
+        endian=True,
+        sigma=True,
+        refinement=refinementMethods,
+        plots=True,
+        plots_help='Generate plots of true field types and their distances.',
+    )
     parser.add_argument('-r', '--no-groundtruth', '--no-ground-truth', dest='no_groundtruth',
                         action='store_true',
                         help='Do not parse ground truth dissection from tshark dissector (skip verification/statistics).')
     args = parser.parse_args()
 
+    args.tokenizer = "zeros"
     filechecker = StartupFilecheck(args.pcapfilename)
     withPlots = args.with_plots
     analyzerType = analyses[analysisTitle]
     analysisArgs = None
-    if tokenizer == "zeros" and args.littleendian:
-        tokenizer = "zerosle"
 
     # # # # # # # # # # # # # # # # # # # # # # # #
     # For evaluating PCA refinement
     collectedSubclusters = list()  # type: List[Union[RelocatePCA, FieldTypeContext]]
 
     # # # # # # # # # # # # # # # # # # # # # # # #
-    # cache/load the DistanceCalculator to the filesystem
-    fromCache = CachedDistances(args.pcapfilename, analysisTitle, args.layer)
-    fromCache.dissectGroundtruth = not args.no_groundtruth
-    fromCache.debug = debug
-    if analysisArgs is not None:
-        fromCache.configureAnalysis(*analysisArgs)
-    fromCache.configureTokenizer(tokenizer, args.sigma)
+    ctx = bootstrap_runner(
+        args,
+        analysis_title=analysisTitle,
+        dissect_groundtruth=not args.no_groundtruth,
+        debug=debug,
+        init_cached_distances=True,
+    )
+    tokenizer = ctx.tokenizer
+    littleendian = ctx.little_endian
+    fromCache = ctx.from_cache
 
-    # # # # # # # # # # # # # # # # # # # # # # # #
     # some display values
     inferenceTitle = f"{tokenizer}"
     refinement = args.refinement if args.refinement is not None else "un"
     refinementTitle = inferenceTitle + "_" + refinement + (
-        'le-refined' if args.littleendian and args.refinement in ["PCA1", "PCA", "PCAmoco", "PCAmocoSF"]
+        'le-refined' if littleendian and args.refinement in ["PCA1", "PCA", "PCAmoco", "PCAmocoSF"]
         else '-refined')
     # # # # # # # # # # # # # # # # # # # # # # # #
 
@@ -217,20 +241,20 @@ if __name__ == '__main__':
     elif args.refinement == "nemetyl":
         fromCache.configureRefinement(nemetylRefinements)
     elif args.refinement == "PCA1":
-        fromCache.configureRefinement(pcaRefinements, forwardComparator=forwardComp, littleEndian=args.littleendian,
+        fromCache.configureRefinement(pcaRefinements, forwardComparator=forwardComp, littleEndian=littleendian,
                                       reportFolder=filechecker.reportWithTimestamp(refinementTitle),
                                       collectedSubclusters=collectedSubclusters)
     elif args.refinement == "PCA":
-        fromCache.configureRefinement(pcaPcaRefinements, forwardComparator=forwardComp, littleEndian=args.littleendian,
+        fromCache.configureRefinement(pcaPcaRefinements, forwardComparator=forwardComp, littleEndian=littleendian,
                                       reportFolder=filechecker.reportWithTimestamp(refinementTitle),
                                       collectedSubclusters=collectedSubclusters)
     elif args.refinement == "PCAmoco":
-        fromCache.configureRefinement(pcaMocoRefinements, forwardComparator=forwardComp, littleEndian=args.littleendian,
+        fromCache.configureRefinement(pcaMocoRefinements, forwardComparator=forwardComp, littleEndian=littleendian,
                                       reportFolder=filechecker.reportWithTimestamp(refinementTitle),
                                       collectedSubclusters=collectedSubclusters)
     elif args.refinement == "PCAmocoSF":
         fromCache.configureRefinement(pcaMocoSFrefinements, forwardComparator=forwardComp,
-                                      littleEndian=args.littleendian,
+                                      littleEndian=littleendian,
                                       reportFolder=filechecker.reportWithTimestamp(refinementTitle),
                                       collectedSubclusters=collectedSubclusters)
     else:

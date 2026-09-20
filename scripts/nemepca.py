@@ -8,7 +8,6 @@ and write inference result to the terminal. Finally drop to an IPython console
 and expose API to interact with the result.
 """
 
-import argparse
 import csv
 import time
 from itertools import islice
@@ -18,22 +17,10 @@ from typing import List, Union
 import IPython
 import numpy
 
-from nemere.core.evaluationHelpers import StartupFilecheck, CachedDistances, analyses
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.cli import build_argument_parser, bootstrap_runner, PCA_REFINEMENT_METHODS
+from nemere.core.evaluationHelpers import StartupFilecheck, analyses
 from nemere.inference.formatRefinement import RelocatePCA
-from nemere.inference.segmentHandler import (
-    isExtendedCharSeq,
-    originalRefinements,
-    baseRefinements,
-    pcaRefinements,
-    pcaPcaRefinements,
-    zeroBaseRefinements,
-    nemetylRefinements,
-    zerocharPCAmocoSFrefinements,
-    pcaMocoRefinements,
-    zerocharPCAmocoRefinements,
-    entropymergeZeroCharPCAmocoSFrefinements,
-)
+from nemere.inference.segmentHandler import isExtendedCharSeq
 from nemere.inference.templates import FieldTypeContext, ClusterAutoconfException
 from nemere.visualization.simplePrint import SegmentPrinter
 
@@ -46,124 +33,41 @@ distance_method = 'canberra'
 # use NEMESYS segments
 tokenizer = 'nemesys'
 
-refinementMethods = [
-    "original",  # WOOT2018 paper, merge/resplit chars
-    "base",      # merge/resplit chars + moco + cumuchars
-    "nemetyl",   # INFOCOM2020 paper, base + splitfirstseg
-    "PCA",       # 2-pass PCA
-    "PCA1",      # 1-pass PCA
-    "PCAmoco",   # 2-pass PCA + moco
-    "zeroPCA",   # zero+base + 1-pass PCA
-    "zero",      # zero+base
-    "zerocharPCAmoco",    # PCA1 + moco + crop char
-    "zerocharPCAmocoSF",  # zerocharPCAmoco + split fixed (v2)
-    "emzcPCAmocoSF",      # zerocharPCAmocoSF + entropy based merging
-]
-
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(
-        description='Cluster NEMESYS segments of messages according to similarity and refine formats via PCA.')
-    parser.add_argument('pcapfilename', help='Filename of the PCAP to load.')
-    parser.add_argument('-i', '--interactive',
-                        help='Show interactive plot instead of writing output to file and '
-                             'open ipython prompt after finishing the analysis.',
-                        action="store_true")
-    parser.add_argument('-s', '--sigma', type=float,
-                        help='Sigma for noise reduction (gauss filter) in NEMESYS, default: 1.2', default=1.2)
-    parser.add_argument('-l', '--layer', type=int, default=TOP_LAYER,
-                        help='Protocol layer to consider. Default is the topmost payload.')
-    parser.add_argument('-f', '--refinement', help='Select segment refinement method.',
-                        choices=refinementMethods, default=refinementMethods[-1])
-    parser.add_argument('-e', '--littleendian', help='Toggle presumed endianness to little.',
-                        action="store_true")
+    parser = build_argument_parser(
+        description='Cluster NEMESYS segments of messages according to similarity and refine formats via PCA.',
+        pcap=True,
+        interactive=True,
+        sigma=True,
+        sigma_default=1.2,
+        layer=True,
+        endian=True,
+        refinement=PCA_REFINEMENT_METHODS,
+        refinement_default=PCA_REFINEMENT_METHODS[-1],
+    )
     args = parser.parse_args()
 
+    args.tokenizer = tokenizer
     filechecker = StartupFilecheck(args.pcapfilename)
-    analyzerType = analyses[analysisTitle]
-    analysisArgs = None
-    if tokenizer == "nemesys" and args.littleendian:
-        tokenizer = "nemesysle"
+    refinement = args.refinement if args.refinement is not None else "un"
+    refinementTitle = f"{tokenizer}-s{args.sigma:.1f}_{refinement}-refined"
+    report_folder = filechecker.reportWithTimestamp(refinementTitle)
 
     # for PCA refinement evaluation
     collectedSubclusters: List[Union[RelocatePCA, FieldTypeContext]] = list()
 
-    # cache/load the DistanceCalculator to the filesystem
-    fromCache = CachedDistances(args.pcapfilename, analysisTitle, args.layer)
-    fromCache.debug = debug
-    fromCache.dissectGroundtruth = False
-    if analysisArgs is not None:
-        fromCache.configureAnalysis(*analysisArgs)
-    fromCache.configureTokenizer(tokenizer, args.sigma)
-
-    inferenceTitle = f"{tokenizer}-s{fromCache.sigma:.1f}"
-    refinement = args.refinement if args.refinement is not None else "un"
-    refinementTitle = inferenceTitle + "_" + refinement + '-refined'
-
-    if args.refinement == "original":
-        fromCache.configureRefinement(originalRefinements)
-    elif args.refinement == "base":
-        fromCache.configureRefinement(baseRefinements)
-    elif args.refinement == "nemetyl":
-        fromCache.configureRefinement(nemetylRefinements)
-    elif args.refinement == "zeroPCA":
-        fromCache.configureRefinement(
-            lambda i: pcaRefinements(
-                zeroBaseRefinements(i),
-                littleEndian=args.littleendian,
-                reportFolder=filechecker.reportWithTimestamp(refinementTitle),
-                collectedSubclusters=collectedSubclusters,
-            )
-        )
-    elif args.refinement == "zero":
-        fromCache.configureRefinement(zeroBaseRefinements)
-    elif args.refinement == "PCA1":
-        fromCache.configureRefinement(
-            pcaRefinements,
-            littleEndian=args.littleendian,
-            reportFolder=filechecker.reportWithTimestamp(refinementTitle),
-            collectedSubclusters=collectedSubclusters,
-        )
-    elif args.refinement == "PCA":
-        fromCache.configureRefinement(
-            pcaPcaRefinements,
-            littleEndian=args.littleendian,
-            reportFolder=filechecker.reportWithTimestamp(refinementTitle),
-            collectedSubclusters=collectedSubclusters,
-        )
-    elif args.refinement == "PCAmoco":
-        fromCache.configureRefinement(
-            pcaMocoRefinements,
-            littleEndian=args.littleendian,
-            reportFolder=filechecker.reportWithTimestamp(refinementTitle),
-            collectedSubclusters=collectedSubclusters,
-        )
-    elif args.refinement == "zerocharPCAmoco":
-        fromCache.configureRefinement(
-            zerocharPCAmocoRefinements,
-            littleEndian=args.littleendian,
-            reportFolder=filechecker.reportWithTimestamp(refinementTitle),
-            collectedSubclusters=collectedSubclusters,
-            trace=filechecker.pcapstrippedname,
-        )
-    elif args.refinement == "zerocharPCAmocoSF":
-        fromCache.configureRefinement(
-            zerocharPCAmocoSFrefinements,
-            littleEndian=args.littleendian,
-            reportFolder=filechecker.reportWithTimestamp(refinementTitle),
-            collectedSubclusters=collectedSubclusters,
-            trace=filechecker.pcapstrippedname,
-        )
-    elif args.refinement == "emzcPCAmocoSF":
-        fromCache.configureRefinement(
-            entropymergeZeroCharPCAmocoSFrefinements,
-            littleEndian=args.littleendian,
-            reportFolder=filechecker.reportWithTimestamp(refinementTitle),
-            collectedSubclusters=collectedSubclusters,
-            trace=filechecker.pcapstrippedname,
-        )
-    else:
-        print("No refinement selected. Performing raw segmentation.")
+    ctx = bootstrap_runner(
+        args,
+        analysis_title=analysisTitle,
+        sigma_default=1.2,
+        dissect_groundtruth=False,
+        debug=debug,
+        init_cached_distances=True,
+        report_folder=report_folder,
+        collected_subclusters=collectedSubclusters,
+    )
+    fromCache = ctx.from_cache
 
     startRefinement = time.time()
     try:
@@ -245,4 +149,6 @@ if __name__ == '__main__':
     filechecker.writeReportMetadata(fromCache.dccachefn if fromCache.isLoaded else None)
 
     if args.interactive:
+        print("\nAccess inferred message segments via variables: "
+              "inferredSegmentedMessages, refinedSegmentedMessages, relevantSubclusters\n")
         IPython.embed()

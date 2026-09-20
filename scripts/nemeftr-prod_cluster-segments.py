@@ -7,27 +7,33 @@ Segments are created from messages by NEMESYS and clustered with DBSCANsegmentCl
 and refined by the method selected at the command line (-f).
 Generates segment-dissimilarity topology plots of the clustering result.
 """
-import argparse
+
 import os
+from typing import List
 
 import IPython
 import matplotlib.pyplot as plt
 import numpy
 
-from nemere.inference.segmentHandler import (
-    originalRefinements, baseRefinements, nemetylRefinements,
-    pcaRefinements, pcaMocoRefinements, pcaMocoSFrefinements,
-    zerocharPCAmocoSFrefinements, entropymergeZeroCharPCAmocoSFrefinements,
-    isExtendedCharSeq
-)
-from nemere.inference.templates import (
-    ClusterAutoconfException, FieldTypeTemplate, DBSCANadjepsClusterer
+from nemere.core.cli import (
+    build_argument_parser,
+    bootstrap_runner,
+    DEFAULT_TOKENIZERS,
+    DEFAULT_REFINEMENT_METHODS,
 )
 from nemere.core.evaluationHelpers import (
-    StartupFilecheck, CachedDistances, TitleBuilderSens
+    StartupFilecheck,
+    CachedDistances,
+    TitleBuilderSens,
 )
-from nemere.core.reportWriter import SegmentClusterReport
 from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.reportWriter import SegmentClusterReport
+from nemere.inference.segmentHandler import isExtendedCharSeq
+from nemere.inference.templates import (
+    ClusterAutoconfException,
+    FieldTypeTemplate,
+    DBSCANadjepsClusterer,
+)
 from nemere.visualization.distancesPlotter import DistancesPlotter
 from nemere.visualization.simplePrint import FieldClassesPrinter
 
@@ -37,101 +43,46 @@ debug = False
 analysis_method = 'value'
 # fix the distance method to canberra
 distance_method = 'canberra'
-# tokenizers to select from
-tokenizers = ('nemesys', 'zeros')
-# refinement methods
-refinementMethods = [
-    "none",
-    "original",  # WOOT2018 paper
-    "base",  # ConsecutiveChars+moco
-    "nemetyl",  # INFOCOM2020 paper: ConsecutiveChars+moco+splitfirstseg
-    "PCA1",  # PCA 1-pass
-    "PCAmoco",  # PCA+moco
-    "PCAmocoSF",  # PCA+moco+SF (v2) | applicable to zeros
-    "zerocharPCAmocoSF",  # with split fixed (v2)
-    "emzcPCAmocoSF"
-]
 # Parameter for DBSCAN epsilon autoconfiguration by Kneedle
 kneedleSensitivity = 24.0
 
+
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(
-        description='Cluster NEMESYS segments of messages according to similarity.')
-    parser.add_argument('pcapfilename', help='Filename of the PCAP to load.')
-    parser.add_argument('-l', '--layer', type=int, default=TOP_LAYER,
-                        help='Protocol layer to consider. Default is the topmost payload.')
-    parser.add_argument('-e', '--littleendian', help='Toggle presumed endianness to little.', action="store_true")
-    parser.add_argument('-t', '--tokenizer', help='Select the tokenizer for this analysis run.',
-                        choices=tokenizers, default=tokenizers[0])
-    parser.add_argument('-s', '--sigma', type=float, help='Sigma for noise reduction (gauss filter) in NEMESYS,'
-                                                          'default: 0.9')
-    parser.add_argument('-f', '--refinement', help='Select segment refinement method.', choices=refinementMethods,
-                        default=refinementMethods[-2])
-    parser.add_argument('-p', '--with-plots',
-                        help='Generate plots of true field types and their distances.',
-                        action="store_true")
-    parser.add_argument('-i', '--interactive', help='Show interactive plot instead of writing output to file and '
-                                                    'open ipython prompt after finishing the analysis.',
-                        action="store_true")
+    parser = build_argument_parser(
+        description='Cluster NEMESYS segments of messages according to similarity.',
+        pcap=True,
+        interactive=True,
+        layer=True,
+        endian=True,
+        tokenizer=DEFAULT_TOKENIZERS,
+        tokenizer_default=DEFAULT_TOKENIZERS[0],
+        sigma=True,
+        sigma_default=0.9,
+        refinement=DEFAULT_REFINEMENT_METHODS,
+        refinement_default=DEFAULT_REFINEMENT_METHODS[-2],
+        plots=True,
+        plots_help='Generate plots of true field types and their distances.',
+    )
     args = parser.parse_args()
 
-    filechecker = StartupFilecheck(args.pcapfilename)
-    withplots = args.with_plots
-    littleendian = args.littleendian
-    tokenizer = args.tokenizer
-    if littleendian:
-        tokenizer += "le"
+    ctx = bootstrap_runner(
+        args,
+        analysis_title=analysis_method,
+        sigma_default=0.9,
+        dissect_groundtruth=False,
+        debug=debug,
+        init_cached_distances=True,
+    )
+    filechecker = ctx.filechecker
+    withplots = ctx.with_plots
+    littleendian = ctx.little_endian
+    tokenizer = ctx.tokenizer
+    fromCache = ctx.from_cache
 
-    # # # # # # # # # # # # # # # # # # # # # # # #
-    # cache/load the DistanceCalculator to the filesystem
-    #
-    fromCache = CachedDistances(args.pcapfilename, analysis_method, args.layer)
-    fromCache.debug = debug
-    # As we analyze a truly unknown protocol, tell CachedDistances that it should not try to use tshark to obtain
-    # a dissection.
-    fromCache.dissectGroundtruth = False
-    fromCache.configureTokenizer(tokenizer, args.sigma)
     refinement = args.refinement
-    if tokenizer[:7] == "nemesys" or tokenizer[:4] == "bide":
-        if args.refinement == "original":
-            fromCache.configureRefinement(originalRefinements)
-        elif args.refinement == "base":
-            fromCache.configureRefinement(baseRefinements)
-        elif args.refinement == "nemetyl":
-            fromCache.configureRefinement(nemetylRefinements)
-        elif args.refinement == "PCA1":
-            fromCache.configureRefinement(pcaRefinements, littleEndian=littleendian)
-            if littleendian:
-                refinement = args.refinement + "le"
-        elif args.refinement == "PCAmoco":
-            fromCache.configureRefinement(pcaMocoRefinements, littleEndian=littleendian)
-            if littleendian:
-                refinement = args.refinement + "le"
-        elif args.refinement == "zerocharPCAmocoSF":
-            fromCache.configureRefinement(zerocharPCAmocoSFrefinements, littleEndian=littleendian, trace=filechecker.pcapstrippedname)
-            if littleendian:
-                refinement = args.refinement + "le"
-        elif args.refinement == "emzcPCAmocoSF":
-            fromCache.configureRefinement(entropymergeZeroCharPCAmocoSFrefinements, littleEndian=args.littleendian, trace=filechecker.pcapstrippedname)
-        elif args.refinement is None or args.refinement == "none":
-            print("No refinement selected. Performing raw segmentation.")
-        else:
-            print(f"The refinement {args.refinement} is not supported with this tokenizer. Abort.")
-            exit(2)
-    elif tokenizer[:5] == "zeros":
-        if args.refinement == "PCA1":
-            fromCache.configureRefinement(pcaRefinements, littleEndian=littleendian)
-            if littleendian:
-                refinement = args.refinement + "le"
-        elif args.refinement == "PCAmocoSF":
-            fromCache.configureRefinement(pcaMocoSFrefinements, littleEndian=littleendian)
-            if littleendian:
-                refinement = args.refinement + "le"
-        elif args.refinement is None or args.refinement == "none":
-            print("No refinement selected. Performing zeros segmentation with CropChars.")
-        else:
-            print(f"The refinement {args.refinement} is not supported with this tokenizer. Abort.")
-            exit(2)
+    if littleendian and refinement not in (None, "none", "original", "base", "nemetyl", "zero"):
+        refinement = f"{refinement}le"
+
     try:
         fromCache.get()
     except ClusterAutoconfException as e:
@@ -214,7 +165,7 @@ if __name__ == '__main__':
 
         omittedClusters = [ftt for ftt in sortedClusters if ftt not in selectedClusters] + ["Noise"]
         clustermask = {segid: "{}: {} seg.s".format(ftt, clusterStatsLookup[ftt])
-            for ftt in selectedClusters for segid in dc.segments2index(ftclusters[ftt])}
+                       for ftt in selectedClusters for segid in dc.segments2index(ftclusters[ftt])}
         clustermask.update({segid: "Noise" for segid in dc.segments2index(
             [bs for ftt in omittedClusters for bs in ftclusters[ftt]]
         )})

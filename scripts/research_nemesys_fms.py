@@ -1,21 +1,20 @@
 """
-Infer messages from PCAPs by the NEMESYS approach (BCDG-segmentation)
-and write FMS and other evaluation data to report.
+Evaluate NEMESYS segmentation against tshark dissectors (research version).
+Presented at Usenix WOOT 2018.
 
-Usenix WOOT 2018.
+Infer segments of messages by the NEMESYS approach (BCDG-segmentation) and evaluate against tshark dissectors:
+Write a report containing the FMS for each message and other evaluation data.
+Finally drop to an IPython console and expose API to interact with the result.
 """
 
-import argparse
 import time
-from os.path import isfile, join, splitext, basename, abspath, isdir
-from os import makedirs
 from typing import Dict, List
 
 import IPython
 import numpy
 
 from nemere.core import reportWriter
-from nemere.core.evaluationHelpers import StartupFilecheck, sigmapertrace
+from nemere.core.cli import build_argument_parser, bootstrap_runner
 from nemere.core.loader import SpecimenLoader
 from nemere.core.message import AbstractMessage
 from nemere.core.pcap_importer import TOP_LAYER
@@ -23,10 +22,10 @@ from nemere.inference.analyzers import BitCongruenceDeltaGauss
 from nemere.inference.segmentHandler import (
     bcDeltaGaussMessageSegmentation,
     bcDeltaGaussMessageSegmentationLE,
-    originalRefinements,
+    charRefinements,
     symbolsFromSegments,
 )
-from nemere.validation.dissectorMatcher import MessageComparator, FormatMatchScore, DissectorMatcher
+from nemere.validation.dissectorMatcher import FormatMatchScore, MessageComparator, DissectorMatcher
 from nemere.visualization.multiPlotter import MultiMessagePlotter
 
 debug = False
@@ -35,96 +34,85 @@ debug = False
 def mapQualities2Messages(m2q: Dict[AbstractMessage, FormatMatchScore]) \
         -> Dict[float, List[AbstractMessage]]:
     """
-    Create a mapping from FMS values to messages of this quality aspects.
+    Map FMS to a list of messages that have this score.
 
-    :param m2q: A mapping of Messages to their quality aspects.
-    :return: A mapping of FMS (rounded to 3 positions) to a list of messages with that quality.
+    :param m2q: Mapping of messages to their score
+    :return: Mapping of score to messages with that score
     """
     q2m = dict()
-    for q in m2q.values():
-        qkey = round(q.score, 3)
-        if qkey not in q2m:
-            q2m[qkey] = list()
-        q2m[qkey].append(q.message)
+    for m, q in m2q.items():
+        q2m.setdefault(round(q.score, 3), list()).append(m)
     return q2m
 
 
 def bcDeltaPlot(bcdg_mmm: List[BitCongruenceDeltaGauss], specimens: SpecimenLoader,
                 comparator: MessageComparator, isInteractive: bool = False):
     """
-    Plot BCD(G) values for the messages with the best, average, and worst FMS.
+    Plot BCD/BCDG values for the messages with the best, average, and worst FMS.
 
     :param bcdg_mmm: Example message analysis results to plot. Expects three elements in the list.
     :param specimens: Loaded specimens.
-    :param comparator: Message comparator.
-    :param isInteractive: Whether interactive mode is active.
+    :param comparator: Comparator to obtain ground truth fields.
+    :param isInteractive: Whether this is called in interactive mode.
     """
     fieldEnds = [comparator.fieldEndsPerMessage(bcdg.message) for bcdg in bcdg_mmm]
 
-    # mark the byte right before the max delta
-    inflectionXs = [[offset + int(numpy.nanargmax(wd)) - 1 for offset, wd in a.risingDeltas()] for a in bcdg_mmm]
-    inflections = [(pwp, [bcdg.values[p] for p in pwp]) for pwp, bcdg in zip(inflectionXs, bcdg_mmm)]
-
-    pinpointedInflections = [a.inflectionPoints() for a in bcdg_mmm]
-    preInflectionXs = [[i - 1 for i in xs] for xs, ys in pinpointedInflections]
-    preInflectionPoints = [(pwp, [bcdg.bcdeltas[p] for p in pwp]) for pwp, bcdg in zip(preInflectionXs, bcdg_mmm)]
-
-    mmp = MultiMessagePlotter(specimens, 'bitCongruenceDeltaGauss', 3, 1, isInteractive)
+    mmp = MultiMessagePlotter(specimens, 'bcDeltaGauss', 3, 1, isInteractive)
     for ax in mmp._axes.flat:
         ax.tick_params(labelsize=7)
         ax.set_xlabel('Byte Position', fontdict={'fontsize': 7})
     # aspect ratio 2:3
     mmp.setFigureSize(3.136, 3 * (.667 * 3.136 + 0.14))
     mmp.plotSubfigs([a.values for a in bcdg_mmm],
-                    compareValue=[a.bcdeltas for a in bcdg_mmm],
                     fieldEnds=fieldEnds, fieldEndMarks=False)
-    mmp.scatterInEachAx(preInflectionPoints, 'v')
-    mmp.scatterInEachAx(inflections, 'o')
-    mmp.printMessageBytes([a.message for a in bcdg_mmm], {'size': 4})
+    mmp.plotSubfigs([a.gauss for a in bcdg_mmm],
+                    fieldEnds=fieldEnds, fieldEndMarks=False)
+    mmp.plotSubfigs([a.delta for a in bcdg_mmm],
+                    fieldEnds=fieldEnds, fieldEndMarks=False)
     mmp.writeOrShowFigure()
+    del mmp
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(
+    parser = build_argument_parser(
         description='Generate segments of messages using the NEMESYS method and evaluate against tshark dissectors: '
-                    'Write a report containing the FMS for each message and other evaluation data.')
-    parser.add_argument('pcapfilename', help='Filename of the PCAP to load.')
-    parser.add_argument('-i', '--interactive', help='Open IPython prompt after finishing the analysis.',
-                        action="store_true")
-    parser.add_argument('-s', '--sigma', type=float, help='Sigma for noise reduction (gauss filter), default: trace-specific or 0.6.')
-    parser.add_argument('-l', '--layer', type=int, default=TOP_LAYER,
-                        help='Protocol layer to consider. Default is the topmost payload.')
-    parser.add_argument('-e', '--littleendian', help='Toggle presumed endianness to little.',
-                        action="store_true")
-    parser.add_argument('-p', '--with-plots', dest='with_plots', action='store_true',
-                        help='Generate BCD(G) plots for representative messages.')
+                    'Write a report containing the FMS for each message and other evaluation data.',
+        pcap=True,
+        interactive=True,
+        sigma=True,
+        layer=True,
+        endian=True,
+        plots=True,
+        plots_help='Generate BCD(G) plots for representative messages.',
+    )
     args = parser.parse_args()
 
-    filechecker = StartupFilecheck(args.pcapfilename)
+    ctx = bootstrap_runner(args, sigma_default=0.6, load_specimens=True)
+    filechecker = ctx.filechecker
+    sigma = ctx.sigma
+    specimens = ctx.specimens
 
-    if not args.sigma:
-        sigma = sigmapertrace.get(filechecker.pcapbasename, 0.6)
-    else:
-        sigma = args.sigma
-
-    print("Load messages...")
-    specimens = SpecimenLoader(args.pcapfilename, args.layer)
     comparator = MessageComparator(specimens, layer=args.layer,
                                    failOnUndissectable=False, debug=debug)
 
     print("Segment messages...")
     inferenceTitle = f'bcDeltaGauss{sigma:.1f}'
-    if args.littleendian:
+    if ctx.little_endian:
         inferenceTitle += 'le'
 
     startsegmentation = time.time()
-    if args.littleendian:
+    if ctx.little_endian:
         segmentsPerMsg = bcDeltaGaussMessageSegmentationLE(specimens, sigma)
     else:
         segmentsPerMsg = bcDeltaGaussMessageSegmentation(specimens, sigma)
     runtimeSegmentation = time.time() - startsegmentation
-    refinedPerMsg = originalRefinements(segmentsPerMsg)
-    runtimeRefinement = time.time() - startsegmentation
+
+    print('Segmented in {:.3f}s'.format(runtimeSegmentation))
+    print("Refine segments...")
+
+    startrefinement = time.time()
+    refinedPerMsg = charRefinements(segmentsPerMsg)
+    runtimeRefinement = time.time() - startrefinement
 
     print('Segmented and refined in {:.3f}s'.format(runtimeRefinement))
 
@@ -139,10 +127,9 @@ if __name__ == '__main__':
 
     if args.with_plots or args.interactive:
         quality2messages = mapQualities2Messages(message2quality)
-        msg2analyzer = {segs[0].message: segs[0].analyzer for segs in refinedPerMsg}
+        msg2analyzer = {segs[0].analyzer.message: segs[0].analyzer for segs in refinedPerMsg}
         minmeanmax = reportWriter.getMinMeanMaxFMS([round(q.score, 3) for q in message2quality.values()])
-
-        bcdg_mmm = [msg2analyzer[quality2messages[q][0]] for q in minmeanmax]  # type: List[BitCongruenceDeltaGauss]
+        bcdg_mmm = [msg2analyzer[quality2messages[q][0]] for q in minmeanmax]
         bcDeltaPlot(bcdg_mmm, specimens, comparator, args.interactive)
 
     if args.interactive:
