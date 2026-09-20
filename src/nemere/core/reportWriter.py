@@ -21,7 +21,7 @@ from nemere.inference.templates import Template, TypedTemplate, FieldTypeTemplat
 from nemere.core.evaluationHelpers import StartupFilecheck, reportFolder, segIsTyped, unknown
 from nemere.core.loader import SpecimenLoader
 from nemere.validation.clusterInspector import SegmentClusterCauldron
-from nemere.validation.dissectorMatcher import FormatMatchScore, MessageComparator, DissectorMatcher
+from nemere.validation.dissectorMatcher import FormatMatchScore, MessageComparator, DissectorMatcher, BaseDissectorMatcher
 from nemere.visualization.simplePrint import FieldtypeComparingPrinter, ComparingPrinter
 
 
@@ -222,7 +222,7 @@ def writeFieldTypesTikz(comparator: MessageComparator, segmentedMessages: List[T
     :param filechecker: Filechecker to determine a suitable folder to write the file to.
     """
     # select the messages to print by quality: three of around fmsmin, fmsmean, fmsmax each
-    fmslist = [DissectorMatcher(comparator, msg).calcFMS() for msg in segmentedMessages]
+    fmslist = [BaseDissectorMatcher(comparator, msg).calcFMS() for msg in segmentedMessages]
     fmsdict = {fms.score: fms for fms in fmslist}  # type: Dict[float, FormatMatchScore]
     scoreSorted = sorted(fmsdict.keys())
     fmsmin, fmsmean, fmsmax, fmsmedian, fmsstd = calcScoreStats(scoreSorted)
@@ -509,25 +509,6 @@ class CombinatorialClustersReport(ClusteringReport):
             clusters = {k: v for k, v in clusters.items() if k != noisekey}  # remove the noise
         self.numNoise = len(noise)
 
-        """
-        # # # # # # # #
-        # test case
-        >>> groundtruth = {
-        >>>     "x0": "x", "x1": "x", "x2": "x", "x3": "x", "x4": "x", "x5": "x", "x6": "x", "x7": "x",
-        >>>     "o0": "o", "o1": "o", "o2": "o", "o3": "o", "o4": "o",
-        >>>     "#0": "#", "#1": "#", "#2": "#", "#3": "#"
-        >>> }
-        >>> clusters = { "A": ["x1", "x2", "x3", "x4", "x5", "o1"],
-        >>>              "B": ["x6", "o2", "o3", "o4", "o0", "#1"],
-        >>>              "C": ["x7", "x0", "#2", "#3", "#0"],
-        >>>              }
-        >>> typeFrequencies = [Counter([groundtruth[element] for element in c])
-                                 for c in clusters.values()]
-        # # # # # # # #
-        """
-
-        # numTypesOverall = Counter(groundtruth[comparator.messages[element[0].message]]
-        #                           for c in clusters.values() for element in c)
         numTypesOverall = Counter(groundtruth.values())
         # number of types per cluster
         typeFrequencies = [Counter([groundtruth[element] for element in c])
@@ -539,12 +520,7 @@ class CombinatorialClustersReport(ClusteringReport):
         self.tnfn = sum(map(lambda n: n[0] * n[1], combinations(
             (len(c) for c in chain.from_iterable([clusters.values(), [noise]])), 2))) + \
                sum(binom(noiseTypes[typeName], 2) for typeName, typeTotal in noiseTypes.items())
-        # import IPython; IPython.embed()
-        # fn = sum(((typeTotal - typeCluster[typeName]) * typeCluster[typeName]
-        #           for typeCluster in typeFrequencies + [noiseTypes]
-        #           for typeName, typeTotal in numTypesOverall.items() if typeName in typeCluster))//2
-        #
-        # # noise handling: consider all elements in noise as false negatives
+
         self.fn = sum(((typeTotal - typeCluster[typeName]) * typeCluster[typeName]
                   for typeCluster in typeFrequencies
                   for typeName, typeTotal in numTypesOverall.items() if typeName in typeCluster)) // 2 + \
@@ -721,13 +697,6 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
             segcsv.writerow(["Cluster", "Hex", "Bytes", "occurrence", "Data Type", "Overlap",
                              "| Field Name (Example)", "rStart", "rEnd"])  # r means "relative to the inferred segment"
             for cLabel, segments in clusters.items():  # type: Tuple[str, Union[MessageSegment, Template]]
-                # if dc.segments != clusterer.segments:
-                #     # Templates resolved to single Segments
-                #     segcsv.writerows({(cLabel, seg.bytes.hex(), seg.bytes,
-                #     typedMatchSegs[seg][1].fieldtype, typedMatchSegs[seg][0])
-                #                       for seg in segments})
-                # else:
-                # Templates as is
                 segcsv.writerows({
                     (
                         cLabel, seg.bytes.hex(), seg.bytes,
@@ -795,4 +764,3 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
     @property
     def typedMatchTemplates(self):
         return self._typedMatchTemplates
-
