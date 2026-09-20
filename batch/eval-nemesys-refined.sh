@@ -2,128 +2,25 @@
 
 set -u
 
-show_help() {
-  cat <<EOF
-Usage: $0 [OPTIONS] [path/to/config.env]
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=batch/common.sh
+source "${SCRIPT_DIR}/common.sh"
 
-Options:
-  -n, --dry-run          Print planned execution matrix and commands without running
-  -j, --jobs <NUM>       Maximum number of concurrent jobs (default: nproc or 4)
-  -c, --config <FILE>    Batch configuration file (.env)
-  -h, --help             Show this help message
+parse_common_flags "$@"
 
-Available configurations (in batch/configs/):
-EOF
-  for f in batch/configs/*.env; do
-    if [ -f "$f" ]; then
-      desc=$(grep -E '^DESCRIPTION=' "$f" 2>/dev/null | head -n1 | cut -d= -f2- | tr -d '"' || true)
-      printf "  %-35s %s\n" "$f" "$desc"
-    fi
-  done
-}
-
-if [ ! -d "src" ] || [ ! -d "reports" ]; then
-    echo "Run this script from the project's root folder." >&2
-    exit 1
-fi
-
-DRY_RUN=0
-CONFIG_FILE=""
-CLI_JOBS=""
-
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    -n|--dry-run)
-      DRY_RUN=1
-      shift
-      ;;
-    -j|--jobs)
-      if [[ -z "${2:-}" || "$2" =~ ^- ]]; then
-        echo "Error: -j/--jobs requires an integer argument." >&2
-        exit 1
-      fi
-      CLI_JOBS="$2"
-      shift 2
-      ;;
-    -j*)
-      CLI_JOBS="${1#-j}"
-      shift
-      ;;
-    -c|--config)
-      if [[ -z "${2:-}" ]]; then
-        echo "Error: -c/--config requires a file path." >&2
-        exit 1
-      fi
-      CONFIG_FILE="$2"
-      shift 2
-      ;;
-    -h|--help)
-      show_help
-      exit 0
-      ;;
-    -*)
-      echo "Error: Unknown option '$1'." >&2
-      echo "Run '$0 --help' for usage." >&2
-      exit 1
-      ;;
-    *)
-      if [[ -z "${CONFIG_FILE}" ]]; then
-        CONFIG_FILE="$1"
-      else
-        echo "Error: Unexpected positional argument '$1'." >&2
-        exit 1
-      fi
-      shift
-      ;;
-  esac
-done
-
-# Load batch configuration
-CONFIG_FILE="${CONFIG_FILE:-batch/configs/default.env}"
-if [ ! -f "${CONFIG_FILE}" ]; then
-    echo "Error: Configuration file '${CONFIG_FILE}' not found." >&2
-    echo "Usage: $0 [OPTIONS] [path/to/config.env]" >&2
-    exit 1
-fi
-
-source "${CONFIG_FILE}"
-
-if [ "${#input[@]}" -eq 0 ] || [ "${#sigmas[@]}" -eq 0 ] || [ "${#refines[@]}" -eq 0 ]; then
-    echo "Error: '${CONFIG_FILE}' must define non-empty arrays for 'input', 'sigmas', and 'refines'." >&2
-    exit 1
-fi
-
-if [ -n "${CLI_JOBS}" ]; then
-  MAX_JOBS="${CLI_JOBS}"
-else
-  MAX_JOBS="${MAX_JOBS:-$(nproc 2>/dev/null || echo 4)}"
+if [ -z "${sigmas+x}" ] || [ "${#sigmas[@]}" -eq 0 ] || [ -z "${refines+x}" ] || [ "${#refines[@]}" -eq 0 ]; then
+  echo "Error: '${CONFIG_FILE}' must define non-empty arrays for 'input', 'sigmas', and 'refines'." >&2
+  exit 1
 fi
 
 prefix="nemesys"
 total_runs=$(( ${#refines[@]} * ${#sigmas[@]} * ${#input[@]} ))
 
-# Determine next report directory sequence number
-latest_num=$(find reports -maxdepth 1 -type d -name "${prefix}-*-refinement-*" 2>/dev/null \
-  | sed -E "s/^.*${prefix}-([0-9]+)-.*$/\1/" \
-  | sort -n \
-  | tail -1)
-cftnpad=$(printf "%03d" "$(( ${latest_num:-499} + 1 ))")
-currcomm=$(git log -1 --format="%h" 2>/dev/null || echo "unknown")
-report="reports/${prefix}-${cftnpad}-refinement-${currcomm}"
+init_output_dir "${prefix}" "${prefix}-*-refinement-*" 499 "refinement"
 
-echo "=================================================="
-if [ "${DRY_RUN}" -eq 1 ]; then
-  echo "MODE               : DRY RUN (no commands will be executed)"
-fi
-echo "Report Destination : ${report}"
-echo "Configuration File : ${CONFIG_FILE}"
-[ -n "${DESCRIPTION:-}" ] && echo "Description        : ${DESCRIPTION}"
-echo "Inputs (${#input[@]})     : ${input[*]}"
-echo "Sigmas (${#sigmas[@]})     : ${sigmas[*]}"
-echo "Refinements (${#refines[@]}): ${refines[*]}"
-echo "Total Runs         : ${total_runs}"
-echo "Max Concurrent Jobs: ${MAX_JOBS}"
-echo "=================================================="
+print_banner \
+  "Sigmas (${#sigmas[@]})     : ${sigmas[*]}" \
+  "Refinements (${#refines[@]}): ${refines[*]}"
 
 if [ "${DRY_RUN}" -eq 1 ]; then
   echo ""
@@ -132,23 +29,8 @@ if [ "${DRY_RUN}" -eq 1 ]; then
   for ref in "${refines[@]}"; do
     for sig in "${sigmas[@]}"; do
       for fn in "${input[@]}"; do
-        layer=""
-        endian=""
-
-        case "${fn}" in
-          */ari_*)
-            layer="-l 1"
-            ;;
-          */awdl-*|*/au-*|*/wlan-beacons-*)
-            layer="-l 2"
-            ;;
-        esac
-
-        case "${fn}" in
-          */awdl-*|*/au-*|*/smb*|*/wlan-beacons-*|*/smbtorture_*)
-            endian="-e"
-            ;;
-        esac
+        layer=$(get_trace_layer "${fn}")
+        endian=$(get_trace_endian "${fn}")
 
         bn=$(basename -- "${fn}")
         strippedname="${bn%.*}"
@@ -167,122 +49,59 @@ if [ "${DRY_RUN}" -eq 1 ]; then
   exit 0
 fi
 
-mkdir -p "${report}"
+setup_traps
 
-# Save exact configuration into report folder for provenance and reproducibility
-cp "${CONFIG_FILE}" "${report}/experiment.env"
+for ref in "${refines[@]}"; do
+  for sig in "${sigmas[@]}"; do
+    for fn in "${input[@]}"; do
+      layer=$(get_trace_layer "${fn}")
+      endian=$(get_trace_endian "${fn}")
 
-declare -A pid_info
-failed_jobs=()
-failed_count=0
-
-for ref in "${refines[@]}" ; do
-  for sig in "${sigmas[@]}" ; do
-
-    pids=()
-    for fn in "${input[@]}" ; do
-      layer=""
-      endian=""
-
-      # Protocol layer matching
-      case "${fn}" in
-        */ari_*)
-          layer="-l 1"
-          ;;
-        */awdl-*|*/au-*|*/wlan-beacons-*)
-          layer="-l 2"
-          ;;
-      esac
-
-      # Little-endian optimization matching (see nemesys-le-compare.ods)
-      case "${fn}" in
-        */awdl-*|*/au-*|*/smb*|*/wlan-beacons-*|*/smbtorture_*)
-          endian="-e"
-          ;;
-      esac
+      cmd=( uv run scripts/research_nemesys_pca-refinement.py -s "${sig}" )
+      [ -n "${layer}" ] && cmd+=( ${layer} )
+      [ -n "${endian}" ] && cmd+=( ${endian} )
+      cmd+=( -f "${ref}" "${fn}" )
 
       bn=$(basename -- "${fn}")
       strippedname="${bn%.*}"
       log_file="${report}/${strippedname}_${ref}_s${sig}.log"
 
-      # Prepend execution header to individual log file
-      {
-        echo "=== NEMESYS Evaluation Run ==="
-        echo "Trace:       ${fn}"
-        echo "Refinement:  ${ref}"
-        echo "Sigma:       ${sig}"
-        echo "Layer:       ${layer:-default}"
-        echo "Endian:      ${endian:-big (default)}"
-        echo "Started:     $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-        echo "Command:     uv run scripts/research_nemesys_pca-refinement.py -s ${sig} ${layer} ${endian} -f ${ref} ${fn}"
-        echo "=============================="
-      } > "${log_file}"
+      header="=== NEMESYS Evaluation Run ===
+Trace:       ${fn}
+Refinement:  ${ref}
+Sigma:       ${sig}
+Layer:       ${layer:-default}
+Endian:      ${endian:-big (default)}"
 
-      echo "Starting research_nemesys_pca-refinement.py -s ${sig} ${layer} ${endian} -f ${ref} ${fn} -> $(basename "${log_file}")..."
-      uv run scripts/research_nemesys_pca-refinement.py -s "${sig}" ${layer} ${endian} -f "${ref}" "${fn}" >> "${log_file}" 2>&1 &
-      child_pid=$!
-      pids+=( "$child_pid" )
-      pid_info["$child_pid"]="${fn} (ref=${ref}, sig=${sig}) [log: ${log_file}]"
-
-      # Limit concurrent background jobs
-      if [ "${#pids[@]}" -ge "${MAX_JOBS}" ]; then
-        pid="${pids[0]}"
-        pids=( "${pids[@]:1}" )
-        printf 'Waiting for %d...' "$pid"
-        if wait "$pid"; then
-          echo 'done.'
-        else
-          echo 'FAILED.'
-          ((failed_count++))
-          failed_jobs+=( "${pid_info[$pid]}" )
-        fi
-        unset 'pid_info[$pid]'
-      fi
+      execute_step "${log_file}" "${fn} (ref=${ref}, sig=${sig}) [log: ${log_file}]" "${header}" "${cmd[@]}"
     done
 
-    # Wait for remaining jobs in this batch
-    for pid in "${pids[@]}"; do
-      printf 'Waiting for %d...' "$pid"
-      if wait "$pid"; then
-        echo 'done.'
-      else
-        echo 'FAILED.'
-        ((failed_count++))
-        failed_jobs+=( "${pid_info[$pid]}" )
-      fi
-      unset 'pid_info[$pid]'
-    done
+    wait_remaining_steps
   done
 done
 
-if [ "$failed_count" -gt 0 ]; then
-  echo "==================================================" >&2
-  echo "Warning: $failed_count job(s) failed during execution:" >&2
-  for fj in "${failed_jobs[@]}"; do
-    echo "  - $fj" >&2
-  done
-  echo "==================================================" >&2
-fi
+report_failures
 
 # Move generated report artifacts into target report directory
 mv reports/*.pdf "${report}/" 2>/dev/null || true
 for fn in "${input[@]}"; do
-    bn=$(basename -- "${fn}")
-    strippedname="${bn%.*}"
-    mv reports/"${strippedname}" "${report}/" 2>/dev/null || true
+  bn=$(basename -- "${fn}")
+  strippedname="${bn%.*}"
+  mv reports/"${strippedname}" "${report}/" 2>/dev/null || true
 done
 
 # Combine PCA refinement condition statistics into a single "...-combined.csv"
-(
-  cd "${report}/" || exit 1
-  ln -sf ../combine-stats.sh .
-  ./combine-stats.sh
-)
+if [ -f "reports/combine-stats.sh" ]; then
+  (
+    cd "${report}/" || exit 1
+    ln -sf ../combine-stats.sh .
+    ./combine-stats.sh
+  )
+fi
 
 # Combine all ScoreStatistics into one file with a sheet for each trace in an xls file
 if [ -f "reports/combine-nemesys-fms.py" ] && [ -s "reports/combine-nemesys-fms.py" ]; then
   uv run reports/combine-nemesys-fms.py "${report}/"
 fi
 
-echo "Report written to folder ${report}"
-spd-say "Bin fertig!" 2>/dev/null || true
+finish_report
