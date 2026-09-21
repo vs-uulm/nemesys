@@ -84,8 +84,8 @@ for fn in "${input[@]}"; do
 done
 
 # Combine all ScoreStatistics into one file with a sheet for each trace in an xls file if script exists
-if [ -f "reports/combine-nemesys-fms.py" ] && [ -s "reports/combine-nemesys-fms.py" ]; then
-  uv run reports/combine-nemesys-fms.py "${report}/"
+if [ -f "scripts/combine-nemesys-fms.py" ]; then
+  uv run scripts/combine-nemesys-fms.py "${report}/"
 fi
 
 finish_report

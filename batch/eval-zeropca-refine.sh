@@ -90,18 +90,16 @@ for fn in "${input[@]}"; do
   mv reports/"${strippedname}" "${report}/" 2>/dev/null || true
 done
 
-# Combine PCA refinement condition statistics into a single "...-combined.csv" if script exists
-if [ -f "reports/combine-stats.sh" ]; then
-  (
-    cd "${report}/" || exit 1
-    ln -sf ../combine-stats.sh .
-    ./combine-stats.sh
-  )
+# Combine PCA refinement condition statistics into a single "...-combined.csv"
+if [ -x "batch/combine-stats.sh" ]; then
+  batch/combine-stats.sh "${report}"
+elif [ -f "scripts/combine-stats.py" ]; then
+  uv run scripts/combine-stats.py "${report}"
 fi
 
 # Combine all ScoreStatistics into one file with a sheet for each trace in an xls file
-if [ -f "reports/combine-nemesys-fms.py" ] && [ -s "reports/combine-nemesys-fms.py" ]; then
-  uv run reports/combine-nemesys-fms.py "${report}/"
+if [ -f "scripts/combine-nemesys-fms.py" ]; then
+  uv run scripts/combine-nemesys-fms.py "${report}/"
 fi
 
 finish_report
