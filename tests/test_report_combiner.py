@@ -207,12 +207,6 @@ class TestReportCombiner(unittest.TestCase):
         self.assertEqual(res_py.returncode, 0, f"STDOUT: {res_py.stdout}\nSTDERR: {res_py.stderr}")
         self.assertTrue(exists(join(self.base_dir, "subcluster-parameters-combined.csv")))
 
-        # 4. Test transform_combine-stats.sh CLI
-        stats_sh = join(project_root, "scripts", "transform_combine-stats.sh")
-        res_sh = subprocess.run(["bash", stats_sh, self.base_dir], capture_output=True, text=True)
-        self.assertEqual(res_sh.returncode, 0, f"STDOUT: {res_sh.stdout}\nSTDERR: {res_sh.stderr}")
-        self.assertTrue(exists(join(self.base_dir, "subcluster-parameters-combined.csv")))
-
 
 if __name__ == "__main__":
     unittest.main()

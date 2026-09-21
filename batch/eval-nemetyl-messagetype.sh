@@ -63,7 +63,7 @@ if [ "${DRY_RUN}" -eq 1 ]; then
             "${idx}" "${total_runs}" "${seg}" "${ref}" "${sig}" "${layer:---}" "${endian:---}" "${fn}"
           printf "         cmd: uv run scripts/research_nemetyl_align-segments.py -t %s -f %s -s %s %s %s %s >> %s 2>&1\n" \
             "${seg}" "${ref}" "${sig}" "${layer}" "${endian}" "${fn}" "${log_file}"
-          ((idx++))\
+          ((idx++))
         done
       done
     done

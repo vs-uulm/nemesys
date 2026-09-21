@@ -37,7 +37,7 @@ if [ "${DRY_RUN}" -eq 1 ]; then
         "${idx}" "${total_runs}" "${sig}" "${layer:---}" "${endian:---}" "${fn}"
       printf "         cmd: uv run scripts/research_nemesys_fms.py -s %s %s %s %s >> %s 2>&1\n" \
         "${sig}" "${layer}" "${endian}" "${fn}" "${log_file}"
-      ((idx++))\
+      ((idx++))
     done
   done
   echo ""
