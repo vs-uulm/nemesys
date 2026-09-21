@@ -236,8 +236,16 @@ def run_segment_distance_plot_study(
     print("=" * 80)
 
     start_t = time.time()
-    clustermask = {segid: cluN for cluN, segL in enumerate(clusters) for segid in dc.segments2index(segL)}
-    clustermask.update({segid: "Noise" for segid in dc.segments2index(noise)})
+    clustermask = {}
+    for cluN, segL in enumerate(clusters):
+        valid_segs = [s for s in segL if s in dc._seg2idx or (hasattr(dc, "reprMap") and s in dc.reprMap)]
+        if valid_segs:
+            for segid in dc.segments2index(valid_segs):
+                clustermask[segid] = cluN
+    valid_noise = [s for s in noise if s in dc._seg2idx or (hasattr(dc, "reprMap") and s in dc.reprMap)]
+    if valid_noise:
+        for segid in dc.segments2index(valid_noise):
+            clustermask[segid] = "Noise"
     labels = numpy.array([clustermask.get(segid, "Noise") for segid in range(len(dc.segments))])
 
     sdp = DistancesPlotter(specimens, 'distances-exploratory-nemesys-segments', False)

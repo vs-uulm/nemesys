@@ -587,7 +587,7 @@ class ClusterClusterer(ClusterAligner):
 
     def __init__(self, alignedClusters: Dict[int, List], dc: DistanceCalculator):
         super().__init__(alignedClusters, dc)
-        self.clusterOrder = [clunu for clunu in sorted(alignedClusters.keys()) if clunu != -1]
+        self.clusterOrder = [clunu for clunu in sorted(alignedClusters.keys(), key=lambda x: str(x)) if str(clunu) != "-1"]
         self.distances = self.calcClusterDistances()
 
     def calcClusterDistances(self, mmg=(0, -1, 5)):
@@ -605,10 +605,10 @@ class ClusterClusterer(ClusterAligner):
         # arrange similarity matrix from nwscores
         similarityMatrix = matrixFromTpairs(nwscores, self.clusterOrder)
         # fill diagonal with max similarity per pair
-        for ij in range(similarityMatrix.shape[0]):
+        for ij, clu in enumerate(self.clusterOrder):
             # The max similarity for a pair is len(shorter) * self._score_match
             # see Netzob for reference
-            similarityMatrix[ij,ij] = len(statDynIndices[ij]) * fclassHirsch.score_match
+            similarityMatrix[ij,ij] = len(statDynIndices[clu]) * fclassHirsch.score_match
 
         # calculate distance matrix
         minScore = min(fclassHirsch.score_gap, fclassHirsch.score_match, fclassHirsch.score_mismatch)
@@ -620,7 +620,7 @@ class ClusterClusterer(ClusterAligner):
                     # the diagonals contain the max score match for the pair, calculated in _calcSimilarityMatrix
                     similarityMatrix[i, i], similarityMatrix[j, j]
                 )
-                minDim = min(len(statDynIndices[i]), len(statDynIndices[j]))
+                minDim = min(len(statDynIndices[self.clusterOrder[i]]), len(statDynIndices[self.clusterOrder[j]]))
                 base[i, j] = minScore * minDim
 
         distanceMatrix = 100 - 100 * ((similarityMatrix - base) / (maxScore - base))
@@ -639,7 +639,7 @@ class ClusterClusterer(ClusterAligner):
 
         :return: minpts, epsilon
         """
-        from scipy.ndimage.filters import gaussian_filter1d
+        from scipy.ndimage import gaussian_filter1d
         from math import log, ceil
 
         neighbors = self.neighbors()

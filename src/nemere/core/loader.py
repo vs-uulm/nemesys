@@ -56,6 +56,22 @@ class MessagePool(object):
         """Indicates if any messages in the pool were decapsulated or normalized from encapsulation tunnels."""
         return any(getattr(m, 'is_decapsulated', False) for m in self._messagePool.values())
 
+    @property
+    def maximumMessageLength(self) -> int:
+        """
+        :return: The maximum message length in bytes of the relevant network layer without its encapsulation for
+            the messages in this specimen's pool.
+        """
+        return max(len(line.data) for line in self.messagePool.keys()) if self.messagePool else 0
+
+    @property
+    def cumulatedMessageLength(self) -> int:
+        """
+        :return: The sum of all message lengths in bytes of the relevant network layer without its encapsulation for
+            the messages in this specimen's pool. I. e., the cumulated size of all payload in the trace.
+        """
+        return sum(len(line.data) for line in self.messagePool.keys())
+
     def getBaseLayerOfPCAP(self) -> int:
         """
         Returns the baselayer of the PCAP from which the messages were loaded.

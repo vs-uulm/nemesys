@@ -81,8 +81,7 @@ def run_cluster_clustering_study(
     if splitClusterReport is not None:
         ClusterClusterer.printShouldMerge(list(clusterClustersNoiseless.values()), splitClusterReport.precisionRecallList)
 
-    mergedObjClusters = {lab: [comparator.messages[element[0].message] for element in segseq]
-                         for lab, segseq in mergedClusters.items()}
+    mergedObjClusters = mergedClusters
 
     inferenceParams.postProcess += "-split+mergedAlt-{}-eps={:.2f}-min_samples={}".format(
         type(mergeclusterer).__name__, mergeclusterer.eps, mergeclusterer.min_samples)

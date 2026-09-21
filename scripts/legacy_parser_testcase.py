@@ -1,5 +1,6 @@
 import sys
-sys.path.append('../tests/resources')
+from os.path import dirname, join, abspath
+sys.path.append(abspath(join(dirname(__file__), '../tests/resources')))
 # noinspection PyUnresolvedReferences
 from json_listoftuples_testcases import testjsons
 
