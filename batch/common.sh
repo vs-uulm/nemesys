@@ -294,6 +294,23 @@ report_failures() {
 # Finalize report and trigger audio completion signal
 finish_report() {
   local target_report="${1:-${report}}"
+  if [ "${DRY_RUN:-0}" -eq 0 ] && [ -d "${target_report}" ]; then
+    local commit
+    commit=$(git log -1 --format="%h (%d)" 2>/dev/null || echo "unknown")
+    local hostname
+    hostname=$(hostname 2>/dev/null || echo "unknown")
+    local cur_time
+    cur_time=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
+    {
+      echo "# Batch Report Metadata"
+      echo ""
+      echo "fullCommandLine: $0 $*"
+      echo "configFile: ${CONFIG_FILE:-n/a}"
+      echo "gitCommit: ${commit}"
+      echo "currentTime: ${cur_time}"
+      echo "host: ${hostname}"
+    } > "${target_report}/run-metadata.md"
+  fi
   echo "Report written to folder ${target_report}"
   spd-say "Bin fertig!" 2>/dev/null || true
 }

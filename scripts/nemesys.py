@@ -64,6 +64,8 @@ if __name__ == '__main__':
     segprint.toConsole(islice(specimens.messagePool.keys(), 100))
     segprint.toTikzFile(islice((msg for msg in specimens.messagePool.keys() if len(msg.data) < 200), 100))
 
+    filechecker.writeReportMetadata()
+
     if args.interactive:
         print("\nAccess inferred symbols via variables: symbols, refinedSymbols")
         print("Access inferred message segments via variables: segmentsPerMsg, refinedPerMsg\n")

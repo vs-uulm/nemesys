@@ -84,5 +84,7 @@ if __name__ == '__main__':
     smp.heatMapFieldComparison(comparator, refinedSymbols)
     smp.writeOrShowFigure()
 
+    filechecker.writeReportMetadata()
+
     if args.interactive:
         IPython.embed()

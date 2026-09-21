@@ -18,7 +18,7 @@ from nemere.core.symbol import Symbol
 
 from nemere.inference.segments import AbstractSegment, TypedSegment, MessageSegment
 from nemere.inference.templates import Template, TypedTemplate, FieldTypeTemplate
-from nemere.core.evaluationHelpers import StartupFilecheck, reportFolder, segIsTyped, unknown
+from nemere.core.evaluationHelpers import StartupFilecheck, reportFolder, segIsTyped, unknown, write_run_metadata
 from nemere.core.loader import SpecimenLoader
 from nemere.validation.clusterInspector import SegmentClusterCauldron
 from nemere.validation.dissectorMatcher import FormatMatchScore, MessageComparator, DissectorMatcher, BaseDissectorMatcher
@@ -192,6 +192,11 @@ def writeReport(formatmatchmetrics: Dict[AbstractMessage, FormatMatchScore],
             print("Inconsistent inference information. Cannot print examples.")
     else:
         print("No symbols in FMS given. Cannot print examples.")
+
+    pcap_fn = None
+    if comparator is not None and hasattr(comparator, "specimens") and hasattr(comparator.specimens, "pcapFileName"):
+        pcap_fn = comparator.specimens.pcapFileName
+    write_run_metadata(folder, pcap_fn, None, runtime)
 
 
 def writeSegmentedMessages2CSV(segmentsPerMsg: Sequence[Sequence[MessageSegment]], folder="reports"):

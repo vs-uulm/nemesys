@@ -627,6 +627,7 @@ class StartupFilecheck(object):
         self.pcapfilename = pcapfilename
         self.pcapbasename = basename(pcapfilename)
         self.pcapstrippedname = splitext(self.pcapbasename)[0]
+        self._createdReportFolders = set()
         print("\n\nTrace:", self.pcapbasename)
 
         if reportFullPath is None:
@@ -636,7 +637,7 @@ class StartupFilecheck(object):
             self.reportFullPath = reportFullPath
             """A path name that is inside the report folder and reflects the pcap base name without extension."""
         try:
-            os.makedirs(self.reportFullPath)
+            os.makedirs(self.reportFullPath, exist_ok=True)
         except FileExistsError:
             if isdir(self.reportFullPath):
                 print("Using existing ", self.reportFullPath, " as report folder.")
@@ -653,29 +654,62 @@ class StartupFilecheck(object):
         else:
             reportPathTS = join(self.reportFullPath, "{}_{}".format(inferenceTitle, self.timeformated))
         os.makedirs(reportPathTS, exist_ok=True)
+        self._createdReportFolders.add(reportPathTS)
         return reportPathTS
 
-    def writeReportMetadata(self, dcCacheFile: str=None, scriptRuntime: float=None):
-        import sys, git
-        if not exists(self.reportFullPath):
-            raise FileNotFoundError("Report folder must be existing. It does not.")
+    def writeReportMetadata(self, dcCacheFile: str=None, scriptRuntime: float=None, targetFolder: str=None):
+        targets = {self.reportFullPath} | self._createdReportFolders
+        if targetFolder is not None:
+            targets.add(targetFolder)
+
+        runtime = time.time() - self.timestamp if scriptRuntime is None else scriptRuntime
+        for target in targets:
+            write_run_metadata(target, self.pcapfilename, dcCacheFile, runtime)
+
+def write_run_metadata(targetFolder: str, pcapfilename: str = None, dcCacheFile: str = None,
+                       scriptRuntime: float = None, append: bool = False):
+    """
+    Write or append execution and environment metadata to run-metadata.md in targetFolder.
+    """
+    import sys, git, os, time
+    from os.path import abspath, exists, join
+
+    if not exists(targetFolder):
+        try:
+            os.makedirs(targetFolder, exist_ok=True)
+        except Exception:
+            pass
+
+    try:
         repo = git.Repo(search_parent_directories=True)
-        timeformat = "%d.%m.%Y %H:%M:%S %Z"
+        try:
+            branch = repo.active_branch.name
+        except Exception:
+            branch = "detached"
+        commit = f"{repo.head.object.hexsha} ({branch})"
+    except Exception:
+        commit = "unknown"
 
-        lines = {
-            "fullCommandLine": " ".join(sys.argv),
-            "absolutepcapfilename": abspath(self.pcapfilename),
-            "dcCacheFile": "n/a" if dcCacheFile is None else dcCacheFile,
-            "gitCommit": repo.head.object.hexsha + f" ({repo.activeBranch.name if hasattr(repo, 'activeBranch') else repo.active_branch.name})",
-            "currentTime": time.strftime(timeformat),
-            "scriptRuntime": "{:.3f} s".format(time.time() - self.timestamp
-                                               if scriptRuntime is None else scriptRuntime),
-            "host": os.uname().nodename
-        }
+    timeformat = "%d.%m.%Y %H:%M:%S %Z"
 
-        with open(join(self.reportFullPath, "run-metadata.md"), "a") as md:
-            md.write("# Report Metadata\n\n")
+    lines = {
+        "fullCommandLine": " ".join(sys.argv),
+        "absolutepcapfilename": abspath(pcapfilename) if pcapfilename else "n/a",
+        "dcCacheFile": "n/a" if dcCacheFile is None else dcCacheFile,
+        "gitCommit": commit,
+        "currentTime": time.strftime(timeformat),
+        "scriptRuntime": "{:.3f} s".format(scriptRuntime) if scriptRuntime is not None else "n/a",
+        "host": os.uname().nodename,
+    }
+
+    mode = "a" if append else "w"
+    try:
+        with open(join(targetFolder, "run-metadata.md"), mode) as md:
+            if not append or md.tell() == 0:
+                md.write("# Report Metadata\n\n")
             md.writelines(f"{k}: {v}\n\n" for k, v in lines.items())
+    except Exception as e:
+        print(f"Warning: Could not write run-metadata.md to {targetFolder}: {e}")
 
 
 class TrueOverlays(object):

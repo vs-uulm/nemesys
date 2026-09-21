@@ -19,6 +19,7 @@ from tabulate import tabulate
 from nemere.core.message import AbstractMessage
 from nemere.core.loader import SpecimenLoader, BaseLoader
 from nemere.core import reportFolder
+from nemere.core.evaluationHelpers import write_run_metadata
 
 from nemere.validation.dissectorMatcher import MessageComparator
 from nemere.validation import DissectionInvalidError
@@ -247,6 +248,7 @@ if __name__ == '__main__':
                 if writeHead:
                     cw.writerow(headers)
                 cw.writerows(stats)
+            write_run_metadata(reportFolder, args.pcapfilename, scriptRuntime=filterduration, append=True)
         except (NotImplementedError, DissectionInvalidError) as e:
             print("Groundtruth not available for unknown protocol, comparison aborted.\n"
                   "Original exception was: ", e)

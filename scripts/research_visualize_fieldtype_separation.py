@@ -84,5 +84,7 @@ if __name__ == '__main__':
         mmp.histoToSubfig(figIdx, [match, mismatch], bins=numpy.linspace(0, 1, 20), label=[typlabl, 'not ' + typlabl])
     mmp.writeOrShowFigure(filechecker.reportFullPath)
 
+    filechecker.writeReportMetadata()
+
     if args.interactive:
         IPython.embed()
