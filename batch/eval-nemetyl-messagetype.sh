@@ -63,7 +63,7 @@ if [ "${DRY_RUN}" -eq 1 ]; then
             "${idx}" "${total_runs}" "${seg}" "${ref}" "${sig}" "${layer:---}" "${endian:---}" "${fn}"
           printf "         cmd: uv run scripts/research_nemetyl_align-segments.py -t %s -f %s -s %s %s %s %s >> %s 2>&1\n" \
             "${seg}" "${ref}" "${sig}" "${layer}" "${endian}" "${fn}" "${log_file}"
-          ((idx++))
+          ((idx++))\
         done
       done
     done
@@ -128,8 +128,8 @@ done
 mv reports/*.csv "${report}/" 2>/dev/null || true
 
 # Combine NEMETYL cluster statistics into a single overall spreadsheet if available
-if [ -f "scripts/combine-nemetyl-results.py" ]; then
-  uv run scripts/combine-nemetyl-results.py "${report}" 2>/dev/null || true
+if [ -f "scripts/transform_combine-nemetyl-results.py" ]; then
+  uv run scripts/transform_combine-nemetyl-results.py "${report}" 2>/dev/null || true
 fi
 
 finish_report

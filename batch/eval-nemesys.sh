@@ -37,7 +37,7 @@ if [ "${DRY_RUN}" -eq 1 ]; then
         "${idx}" "${total_runs}" "${sig}" "${layer:---}" "${endian:---}" "${fn}"
       printf "         cmd: uv run scripts/research_nemesys_fms.py -s %s %s %s %s >> %s 2>&1\n" \
         "${sig}" "${layer}" "${endian}" "${fn}" "${log_file}"
-      ((idx++))
+      ((idx++))\
     done
   done
   echo ""
@@ -84,8 +84,8 @@ for fn in "${input[@]}"; do
 done
 
 # Combine all ScoreStatistics into one file with a sheet for each trace in an xls file if script exists
-if [ -f "scripts/combine-nemesys-fms.py" ]; then
-  uv run scripts/combine-nemesys-fms.py "${report}/"
+if [ -f "scripts/transform_combine-nemesys-fms.py" ]; then
+  uv run scripts/transform_combine-nemesys-fms.py "${report}/"
 fi
 
 finish_report

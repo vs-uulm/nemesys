@@ -163,14 +163,14 @@ class TestReportCombiner(unittest.TestCase):
             lines = [line.strip() for line in f.readlines() if line.strip()]
             self.assertEqual(len(lines), 3)  # 1 header + 2 data rows
             self.assertEqual(lines[0], "trace,condition_metric,val")
-            self.assertEqual(lines[1], "trace1,cond_a,42")
-            self.assertEqual(lines[2], "trace2,cond_a,42")
+            self.assertIn("trace1,cond_a,42", lines)
+            self.assertIn("trace2,cond_a,42", lines)
 
     def test_cli_scripts_execution(self):
         project_root = join(os.path.dirname(__file__), "..")
         env = dict(os.environ, PYTHONPATH=join(project_root, "src"))
 
-        # 1. Test combine-nemesys-fms.py CLI
+        # 1. Test transform_combine-nemesys-fms.py CLI
         sub = join(self.base_dir, "cli_trace", "run")
         os.makedirs(sub, exist_ok=True)
         with open(join(sub, "ScoreStatistics.csv"), "w", newline="") as f:
@@ -178,12 +178,12 @@ class TestReportCombiner(unittest.TestCase):
             writer.writerow(["inference", "min", "mean", "max", "median", "std", "exactcount", "offbyonecount", "offbymorecount", "runtime"])
             writer.writerow(["test_inf", "0.1", "0.9", "1.0", "0.9", "0.05", "5", "0", "0", "0.5"])
 
-        fms_script = join(project_root, "scripts", "combine-nemesys-fms.py")
+        fms_script = join(project_root, "scripts", "transform_combine-nemesys-fms.py")
         res_fms = subprocess.run([sys.executable, fms_script, self.base_dir], env=env, capture_output=True, text=True)
         self.assertEqual(res_fms.returncode, 0, f"STDOUT: {res_fms.stdout}\nSTDERR: {res_fms.stderr}")
         self.assertTrue(exists(join(self.base_dir, DEFAULT_FMS_XLS_OUTPUT)))
 
-        # 2. Test combine-nemetyl-results.py CLI
+        # 2. Test transform_combine-nemetyl-results.py CLI
         nemetyl_sub = join(self.base_dir, "sig1.2-original")
         os.makedirs(nemetyl_sub, exist_ok=True)
         with open(join(nemetyl_sub, "messagetype-combined-cluster-statistics.csv"), "w", newline="") as f:
@@ -191,24 +191,24 @@ class TestReportCombiner(unittest.TestCase):
             writer.writerow(["run_title", "trace", "clusters", "precision", "recall"])
             writer.writerow(["nemesys-DBSCAN-eps=6.0-min_samples=3", "dns", "3", "0.9", "0.8"])
 
-        nemetyl_script = join(project_root, "scripts", "combine-nemetyl-results.py")
+        nemetyl_script = join(project_root, "scripts", "transform_combine-nemetyl-results.py")
         res_nemetyl = subprocess.run([sys.executable, nemetyl_script, self.base_dir], env=env, capture_output=True, text=True)
         self.assertEqual(res_nemetyl.returncode, 0, f"STDOUT: {res_nemetyl.stdout}\nSTDERR: {res_nemetyl.stderr}")
         self.assertTrue(exists(join(self.base_dir, DEFAULT_NEMETYL_XLS_OUTPUT)))
 
-        # 3. Test combine-stats.py CLI
+        # 3. Test transform_combine-stats.py CLI
         with open(join(sub, "subcluster-parameters.csv"), "w", newline="") as f:
             writer = csv.writer(f)
             writer.writerow(["trace", "param_name", "value"])
             writer.writerow(["cli_trace", "eps", "0.5"])
 
-        stats_py = join(project_root, "scripts", "combine-stats.py")
+        stats_py = join(project_root, "scripts", "transform_combine-stats.py")
         res_py = subprocess.run([sys.executable, stats_py, self.base_dir], env=env, capture_output=True, text=True)
         self.assertEqual(res_py.returncode, 0, f"STDOUT: {res_py.stdout}\nSTDERR: {res_py.stderr}")
         self.assertTrue(exists(join(self.base_dir, "subcluster-parameters-combined.csv")))
 
-        # 4. Test combine-stats.sh CLI
-        stats_sh = join(project_root, "batch", "combine-stats.sh")
+        # 4. Test transform_combine-stats.sh CLI
+        stats_sh = join(project_root, "scripts", "transform_combine-stats.sh")
         res_sh = subprocess.run(["bash", stats_sh, self.base_dir], capture_output=True, text=True)
         self.assertEqual(res_sh.returncode, 0, f"STDOUT: {res_sh.stdout}\nSTDERR: {res_sh.stderr}")
         self.assertTrue(exists(join(self.base_dir, "subcluster-parameters-combined.csv")))

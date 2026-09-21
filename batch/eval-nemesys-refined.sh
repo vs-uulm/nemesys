@@ -40,7 +40,7 @@ if [ "${DRY_RUN}" -eq 1 ]; then
           "${idx}" "${total_runs}" "${ref}" "${sig}" "${layer:---}" "${endian:---}" "${fn}"
         printf "         cmd: uv run scripts/research_nemesys_pca-refinement.py -s %s %s %s -f %s %s >> %s 2>&1\n" \
           "${sig}" "${layer}" "${endian}" "${ref}" "${fn}" "${log_file}"
-        ((idx++))
+        ((idx++))\
       done
     done
   done
@@ -91,15 +91,15 @@ for fn in "${input[@]}"; do
 done
 
 # Combine PCA refinement condition statistics into a single "...-combined.csv"
-if [ -x "batch/combine-stats.sh" ]; then
-  batch/combine-stats.sh "${report}"
-elif [ -f "scripts/combine-stats.py" ]; then
-  uv run scripts/combine-stats.py "${report}"
+if [ -x "scripts/transform_combine-stats.sh" ]; then
+  scripts/transform_combine-stats.sh "${report}"
+elif [ -f "scripts/transform_combine-stats.py" ]; then
+  uv run scripts/transform_combine-stats.py "${report}"
 fi
 
 # Combine all ScoreStatistics into one file with a sheet for each trace in an xls file
-if [ -f "scripts/combine-nemesys-fms.py" ]; then
-  uv run scripts/combine-nemesys-fms.py "${report}/"
+if [ -f "scripts/transform_combine-nemesys-fms.py" ]; then
+  uv run scripts/transform_combine-nemesys-fms.py "${report}/"
 fi
 
 finish_report
