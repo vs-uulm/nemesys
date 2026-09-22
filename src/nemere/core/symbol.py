@@ -11,6 +11,9 @@ Provides:
 
 from typing import Optional, Sequence, List, Dict, Union, Any, Tuple
 import copy
+import logging
+
+logger = logging.getLogger(__name__)
 from nemere.core.message import (
     AbstractMessage,
     RawMessage,
@@ -203,7 +206,8 @@ class Symbol:
                     s = cell.decode('ascii')
                     if not s.isprintable():
                         s = cell.hex()
-                except Exception:
+                except (UnicodeDecodeError, AttributeError) as exc:
+                    logger.debug("Cell value could not be decoded as ASCII string: %s. Using hex representation.", exc)
                     s = cell.hex()
                 row.append(f"'{s}'")
             rows.append(row)

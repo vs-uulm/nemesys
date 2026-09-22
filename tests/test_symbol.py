@@ -198,6 +198,14 @@ class TestSymbol:
         assert str(s) == output
         assert "Mixed" in repr(s)
 
+    def test_symbol_str_data_non_ascii_fallback(self) -> None:
+        msg = RawMessage(bytes([0xff, 0xfe, 0x80, 0x81]))
+        f = Field(4, name="BinaryField")
+        s = Symbol(fields=[f], messages=[msg], name="BinSym")
+        output = s.str_data()
+        assert "'fffe8081'" in output
+        assert "BinaryField" in output
+
 
 class TestSymbolSegmentHandlerIntegration:
     def test_symbols_from_segments_and_segments_from_symbols(self) -> None:

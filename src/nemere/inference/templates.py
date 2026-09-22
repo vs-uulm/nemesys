@@ -17,6 +17,9 @@ from nemere.inference.fieldTypes import FieldTypeMemento
 from nemere.inference.analyzers import MessageAnalyzer, Value
 from nemere.inference.segments import MessageSegment, AbstractSegment, CorrelatedSegment, HelperSegment, TypedSegment
 from nemere.core.baseAlgorithms import ecdf, normFactor, minMaxScale
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 debug = False
@@ -790,6 +793,7 @@ class DistanceCalculator(object):
                     try:
                         futureRes[futureDis[future]] = future.result()
                     except BrokenProcessPool as e:
+                        logger.error("Process pool broken while calculating distances for outerlen %s: %s", outerlen, e)
                         import IPython
                         print("Process failed. outerlen ", outerlen)
                         print()
@@ -1799,6 +1803,7 @@ class AbstractClusterer(ABC):
         try:
             labels = self.getClusterLabels()
         except ValueError as e:
+            logger.error("Clustering failed for %d segments: %s", len(self._segments), e)
             print(self._segments)
             # import tabulate
             # print(tabulate.tabulate(similarities))
@@ -2298,11 +2303,12 @@ class DBSCANsegmentClusterer(AbstractClusterer):
                             import matplotlib.pyplot as plt
                             plt.plot(knncdf[0], knncdf[1], label="raw ECDF")
                             plt.savefig(os.path.join(reportFolder, "knee-exception.pdf"))
-                        except:
-                            pass
+                        except (OSError, RuntimeError, ValueError, TypeError) as pe:
+                            logger.warning("Could not save knee exception plot: %s", pe)
                         # # # #
                         raise ClusterAutoconfException(excStr)
         except ValueError as e:
+            logger.warning("ECDF Kneedle calculation failed: %s", e)
             raise ClusterAutoconfException("No knee could be found. Original exception was:\n  " + str(e))
         # use the rightmost of multiple knees
         if len(kneel.all_knees) > 1:
