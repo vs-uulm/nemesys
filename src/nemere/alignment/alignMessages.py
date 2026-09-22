@@ -626,7 +626,7 @@ class TypeIdentificationByAlignment(object):
         self.clusterMessages()
         # ALIGN cluster members
         self.alignClusterMembers()
-        # SPLIT clusters based on fields without rare values
+        # SPLIT clusters based on fields without rare values (internally realigns split subclusters)
         self.splitClusters()
-        # Check for cluster MERGE candidates
+        # Check for cluster MERGE candidates (realigns merged cluster chains against consensus matrix)
         self.mergeClusters()

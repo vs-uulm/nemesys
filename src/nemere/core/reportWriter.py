@@ -493,7 +493,11 @@ class IndividualClusterReport(ClusteringReport):
 
 
 class CombinatorialClustersReport(ClusteringReport):
-    """from writeCollectiveClusteringStaticstics"""
+    """
+    Calculate pairwise combinatorial cluster statistics (TP, FP, FN, TN, precision, recall)
+    interpreted as draws from pairs of elements/messages compared to groundtruth annotations
+    (based on Manning et al., Introduction to Information Retrieval, Chapter 16).
+    """
     messagetypeStatsFile = "messagetype-combined-cluster-statistics"
     segmenttypeStatsFile = "segment-combined-cluster-statistics"
 
