@@ -337,29 +337,25 @@ class SegmentedMessages(object):
         :param clusterJ: A sequence of segmented messages
         :return: A similarity matrix for the messages in clusterI and clusterJ
         """
-        len_i = len(clusterI)
-        len_j = len(clusterJ) if clusterJ is not None else len_i
-        simtrx = MemmapDC.largeFilled((len_i, len_j))
-
         try:
             msg2idx = {msg: idx for idx, msg in enumerate(self._segmentedMessages)}
-            transformatorK = {i: msg2idx[seg] for i, seg in enumerate(clusterI)}
+            idx_i = [msg2idx[seg] for seg in clusterI]
             if clusterJ is not None:
-                transformatorL = {j: msg2idx[seg] for j, seg in enumerate(clusterJ)}
+                idx_j = [msg2idx[seg] for seg in clusterJ]
             else:
-                transformatorL = transformatorK
+                idx_j = idx_i
         except TypeError:
             msg2idx = {id(msg): idx for idx, msg in enumerate(self._segmentedMessages)}
-            transformatorK = {i: msg2idx[id(seg)] for i, seg in enumerate(clusterI)}
+            idx_i = [msg2idx[id(seg)] for seg in clusterI]
             if clusterJ is not None:
-                transformatorL = {j: msg2idx[id(seg)] for j, seg in enumerate(clusterJ)}
+                idx_j = [msg2idx[id(seg)] for seg in clusterJ]
             else:
-                transformatorL = transformatorK
+                idx_j = idx_i
 
-        for i, k in transformatorK.items():
-            for j, l in transformatorL.items():
-                simtrx[i, j] = self._similarities[k, l]
-        return simtrx
+        if len(idx_i) == 0 or len(idx_j) == 0:
+            return MemmapDC.largeFilled((len(idx_i), len(idx_j)))
+
+        return numpy.ascontiguousarray(self._similarities[numpy.ix_(idx_i, idx_j)])
 
     def alignMessageType(self, msgcluster: List[Tuple[MessageSegment]]) \
             -> Tuple[numpy.ndarray, List[Tuple[Union[None, MessageSegment]]]]:

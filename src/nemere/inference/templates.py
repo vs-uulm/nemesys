@@ -413,23 +413,16 @@ class DistanceCalculator(object):
         """
         clusterI = As
         clusterJ = As if Bs is None else Bs
-        # simtrx = numpy.ones((len(clusterI), len(clusterJ)))
-        simtrx = MemmapDC.largeFilled((len(clusterI), len(clusterJ)))
-
-        transformatorK = dict()  # maps indices i from clusterI to matrix rows k
-        for i, seg in enumerate(clusterI):
-            transformatorK[i] = self._seg2idx[seg]
+        idx_i = [self._seg2idx[seg] for seg in clusterI]
         if Bs is not None:
-            transformatorL = dict()  # maps indices j from clusterJ to matrix cols l
-            for j, seg in enumerate(clusterJ):
-                transformatorL[j] = self._seg2idx[seg]
+            idx_j = [self._seg2idx[seg] for seg in clusterJ]
         else:
-            transformatorL = transformatorK
+            idx_j = idx_i
 
-        for i,k in transformatorK.items():
-            for j,l in transformatorL.items():
-                simtrx[i,j] = self._distances[k,l]
-        return simtrx
+        if len(idx_i) == 0 or len(idx_j) == 0:
+            return MemmapDC.largeFilled((len(idx_i), len(idx_j)))
+
+        return numpy.ascontiguousarray(self._distances[numpy.ix_(idx_i, idx_j)])
 
     def groupByLength(self) -> Dict[int, List[Tuple[int, int, Tuple[float]]]]:
         """
@@ -1841,9 +1834,9 @@ class AbstractClusterer(ABC):
         Distances is a symmetric matrix, and we often only need one triangle:
         :return: the lower triangle of the matrix, all other elements of the matrix are set to nan
         """
-        mask = numpy.tril(numpy.ones(self._distances.shape)) != 0
-        dist = self._distances.copy()
-        dist[~mask] = numpy.nan
+        dist = numpy.full(self._distances.shape, numpy.nan, dtype=self._distances.dtype)
+        tril_i, tril_j = numpy.tril_indices(self._distances.shape[0])
+        dist[tril_i, tril_j] = self._distances[tril_i, tril_j]
         return dist
 
     def _nearestPerNeigbor(self) -> List[Tuple[int, float]]:
@@ -2163,8 +2156,12 @@ class DBSCANsegmentClusterer(AbstractClusterer):
             epsilon = 0.0
 
         if not epsilon > 0.0:  # fallback if epsilon becomes zero
-            lt = self.lowertriangle()
-            epsilon = numpy.nanmean(lt) + numpy.nanstd(lt)
+            tril_i, tril_j = numpy.tril_indices(self._distances.shape[0], k=-1)
+            tril_vals = self._distances[tril_i, tril_j]
+            if tril_vals.size > 0:
+                epsilon = float(numpy.mean(tril_vals) + numpy.std(tril_vals))
+            else:
+                epsilon = 0.0
 
         return min_samples, epsilon
 
@@ -2896,19 +2893,16 @@ class DelegatingDC(DistanceCalculator):
         """
         clusterI = As
         clusterJ = As if Bs is None else Bs
-        # simtrx = numpy.ones((len(clusterI), len(clusterJ)))
-        simtrx = MemmapDC.largeFilled((len(clusterI), len(clusterJ)))
-
-        transformatorK = {i: a for i, a in enumerate(self.segments2index(clusterI))}  # maps indices i from clusterI to matrix rows k
+        idx_i = list(self.segments2index(clusterI))
         if Bs is not None:
-            transformatorL = {j: b for j, b in enumerate(self.segments2index(clusterJ))} # maps indices j from clusterJ to matrix cols l
+            idx_j = list(self.segments2index(clusterJ))
         else:
-            transformatorL = transformatorK
+            idx_j = idx_i
 
-        for i, k in transformatorK.items():
-            for j, l in transformatorL.items():
-                simtrx[i, j] = self._distances[k, l]
-        return simtrx
+        if len(idx_i) == 0 or len(idx_j) == 0:
+            return MemmapDC.largeFilled((len(idx_i), len(idx_j)))
+
+        return numpy.ascontiguousarray(self._distances[numpy.ix_(idx_i, idx_j)])
 
     def representativesSubset(self, As: Sequence[MessageSegment], Bs: Sequence[MessageSegment] = None) \
             -> Tuple[numpy.ndarray, List[AbstractSegment], List[AbstractSegment]]:
@@ -2947,13 +2941,23 @@ class DelegatingDC(DistanceCalculator):
             transformatorL = transformatorK
         else:
             transformatorL, clusterJ = self.__genTransformator(Bs)
-        # simtrx = numpy.ones((len(clusterI), len(clusterJ)))
-        simtrx = MemmapDC.largeFilled((len(clusterI), len(clusterJ)))
 
+        inv_k = [None] * len(clusterI)
         for k, i in transformatorK.items():
+            inv_k[i] = k
+
+        if Bs is None:
+            inv_l = inv_k
+        else:
+            inv_l = [None] * len(clusterJ)
             for l, j in transformatorL.items():
-                simtrx[i, j] = \
-                    self._distances[k, l]
+                inv_l[j] = l
+
+        if len(inv_k) == 0 or len(inv_l) == 0:
+            simtrx = MemmapDC.largeFilled((len(clusterI), len(clusterJ)))
+        else:
+            simtrx = numpy.ascontiguousarray(self._distances[numpy.ix_(inv_k, inv_l)])
+
         return simtrx, clusterI, (clusterJ if Bs is not None else None)
 
     def __genTransformator(self, As: Sequence[MessageSegment]):
