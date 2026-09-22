@@ -1,6 +1,6 @@
-import csv, numpy, IPython, logging
+import csv, numpy, IPython, logging, struct
 from abc import ABC, abstractmethod
-from typing import List, Dict, Tuple, Sequence, Iterable, Set, Union
+from typing import List, Dict, Tuple, Sequence, Iterable, Set, Union, Optional
 from os.path import join, exists
 from itertools import chain
 
@@ -864,6 +864,152 @@ class RelocateZeros(MessageModifier):
             self.counts = amounts
 
 
+class RefinementHeuristics(object):
+    """
+    Heuristics for format refinement, multi-byte numeric value detection,
+    and automatic endianness probing.
+    """
+    STRUCT_FORMATS = {
+        2: {'big': '>H', 'little': '<H', 'big_signed': '>h', 'little_signed': '<h'},
+        4: {'big': '>I', 'little': '<I', 'big_signed': '>i', 'little_signed': '<i'},
+        8: {'big': '>Q', 'little': '<Q', 'big_signed': '>q', 'little_signed': '<q'},
+    }
+
+    @staticmethod
+    def decode_multibyte_integer(data: Union[bytes, bytearray, Sequence[int]],
+                                 endianness: Union[str, bool] = "big",
+                                 signed: bool = False) -> Optional[int]:
+        """
+        Decode multi-byte numeric values (2, 4, 8 bytes or arbitrary length) supporting
+        both big-endian (>H, >I, >Q) and little-endian (<H, <I, <Q).
+
+        :param data: Raw byte data of the integer.
+        :param endianness: "big", "little", "<", ">", "le", "be", or boolean (True=little, False=big).
+        :param signed: Whether to decode as signed integer.
+        :return: Decoded integer or None if data is empty/invalid.
+        """
+        if data is None:
+            return None
+        if not isinstance(data, (bytes, bytearray)):
+            try:
+                data = bytes(data)
+            except Exception:
+                return None
+        if len(data) == 0:
+            return None
+
+        if isinstance(endianness, bool):
+            byteorder = "little" if endianness else "big"
+        else:
+            byteorder = "little" if str(endianness).lower() in ("little", "<", "le", "true") else "big"
+
+        nbytes = len(data)
+        if nbytes in RefinementHeuristics.STRUCT_FORMATS:
+            fmt_key = f"{byteorder}_signed" if signed else byteorder
+            fmt = RefinementHeuristics.STRUCT_FORMATS[nbytes][fmt_key]
+            return struct.unpack(fmt, data)[0]
+        return int.from_bytes(data, byteorder=byteorder, signed=signed)
+
+    @staticmethod
+    def probe_endianness(segments_or_bytes: Sequence[Union[bytes, bytearray, MessageSegment, numpy.ndarray]]) -> str:
+        """
+        Heuristic endianness probing for multi-byte numeric values and segment clusters.
+
+        Evaluates multiple statistical criteria across segment byte positions:
+        1. Variance gradient: Big-endian integer fields have lower variance in MSB (lower offsets)
+           and higher variance in LSB (higher offsets). Little-endian fields have higher variance
+           at lower offsets (LSB) and lower variance at higher offsets (MSB).
+        2. Zero-padding distribution: Small positive integers feature zero bytes in MSB (leading zeros
+           in big-endian, trailing zeros in little-endian).
+        3. Decoded numeric smoothness & dynamic range: Counter / sequence fields decoded in the true
+           byte order exhibit smaller successive differences and smaller dynamic ranges than when decoded
+           with inverted byte order (where 1-unit increments in LSB translate to jumps of 2^16 or 2^24).
+
+        :param segments_or_bytes: Collection of byte sequences, MessageSegments, or FieldTypeContext.
+        :return: "little" or "big".
+        """
+        if not segments_or_bytes:
+            return "big"
+
+        byte_list: List[bytes] = []
+        for item in segments_or_bytes:
+            if hasattr(item, 'bytes') and isinstance(item.bytes, (bytes, bytearray)):
+                byte_list.append(bytes(item.bytes))
+            elif isinstance(item, (bytes, bytearray)):
+                byte_list.append(bytes(item))
+            elif isinstance(item, (list, tuple)) and len(item) > 0 and isinstance(item[0], int):
+                byte_list.append(bytes(item))
+
+        if not byte_list:
+            return "big"
+
+        lengths = [len(b) for b in byte_list if len(b) >= 2]
+        if not lengths:
+            return "big"
+
+        target_len = max(set(lengths), key=lengths.count)
+        matrix = numpy.array([[b for b in raw[:target_len]] for raw in byte_list if len(raw) >= target_len], dtype=float)
+        if matrix.shape[0] < 2:
+            return "big"
+
+        le_score = 0.0
+        be_score = 0.0
+
+        # Criterion 1: Variance gradient across byte positions
+        variances = numpy.var(matrix, axis=0)
+        if len(variances) >= 2:
+            first_half_var = float(numpy.mean(variances[:len(variances)//2]))
+            second_half_var = float(numpy.mean(variances[len(variances)//2:]))
+            if first_half_var > second_half_var:
+                le_score += 1.0
+            elif second_half_var > first_half_var:
+                be_score += 1.0
+
+        # Criterion 2: Zero-padding distribution
+        zero_counts = numpy.sum(matrix == 0, axis=0)
+        if len(zero_counts) >= 2:
+            first_half_zeros = float(numpy.mean(zero_counts[:len(zero_counts)//2]))
+            second_half_zeros = float(numpy.mean(zero_counts[len(zero_counts)//2:]))
+            if second_half_zeros > first_half_zeros:
+                le_score += 1.0
+            elif first_half_zeros > second_half_zeros:
+                be_score += 1.0
+
+        # Criterion 3: Decoded integer dynamic range & step sizes for 2, 4, 8 byte fields
+        if target_len in (2, 4, 8):
+            fmt_be = {2: '>H', 4: '>I', 8: '>Q'}[target_len]
+            fmt_le = {2: '<H', 4: '<I', 8: '<Q'}[target_len]
+            vals_be = [struct.unpack(fmt_be, raw[:target_len])[0] for raw in byte_list if len(raw) >= target_len]
+            vals_le = [struct.unpack(fmt_le, raw[:target_len])[0] for raw in byte_list if len(raw) >= target_len]
+
+            range_be = max(vals_be) - min(vals_be)
+            range_le = max(vals_le) - min(vals_le)
+
+            if range_le < range_be:
+                le_score += 1.5
+            elif range_be < range_le:
+                be_score += 1.5
+
+            if len(vals_be) > 2:
+                diffs_be = numpy.abs(numpy.diff(vals_be))
+                diffs_le = numpy.abs(numpy.diff(vals_le))
+                std_diff_be = float(numpy.std(diffs_be))
+                std_diff_le = float(numpy.std(diffs_le))
+                if std_diff_le < std_diff_be:
+                    le_score += 1.0
+                elif std_diff_be < std_diff_le:
+                    be_score += 1.0
+
+        return "little" if le_score > be_score else "big"
+
+    @staticmethod
+    def is_little_endian(segments_or_bytes: Sequence[Union[bytes, bytearray, MessageSegment, numpy.ndarray]]) -> bool:
+        """
+        Returns True if the heuristic probing determines the data is Little-Endian.
+        """
+        return RefinementHeuristics.probe_endianness(segments_or_bytes) == "little"
+
+
 class RelocatePCA(object):
     """
     Method to refine the segmentation by principle component analysis (PCA) to discover
@@ -898,13 +1044,13 @@ class RelocatePCA(object):
 
     def __init__(self, similarSegments: FieldTypeContext,
                  eigenValuesAndVectors: Tuple[numpy.ndarray, numpy.ndarray]=None,
-                 screeKnee: float=None, littleEndian: bool=False):
+                 screeKnee: float=None, littleEndian: Union[bool, str, None]=False):
         """
         :param similarSegments: Segments that are similar enough so that
             we do not measure random but systematic variance.
         :param eigenValuesAndVectors: The Eigenvalues and -vectors of the covariance matrix of similarSegments.
         :param screeKnee: The knee in the scree graph of the given Eigenvalues.
-        :param littleEndian: If the protocol should be treated as little endian.
+        :param littleEndian: If the protocol should be treated as little endian (bool, 'auto'/None for heuristic probing).
         """
         self._similarSegments = similarSegments
         self._eigen = eigenValuesAndVectors if eigenValuesAndVectors is not None \
@@ -928,7 +1074,14 @@ class RelocatePCA(object):
         """**significant** principal components"""
         self._contribution = self._eigen[1][:, self._principalComponents]  # type: numpy.ndarray
         """contributions of loadings per **significant** principal component"""
-        self._littleEndian = littleEndian
+        if littleEndian is None or littleEndian == "auto":
+            self._littleEndian = RefinementHeuristics.is_little_endian(
+                similarSegments.baseSegments if hasattr(similarSegments, 'baseSegments') else []
+            )
+        elif isinstance(littleEndian, str):
+            self._littleEndian = littleEndian.lower() in ("little", "le", "true", "<")
+        else:
+            self._littleEndian = bool(littleEndian)
 
         self._testSubclusters = None
 
@@ -971,6 +1124,13 @@ class RelocatePCA(object):
             eigenvalues, eigenvectors = numpy.linalg.eigh(cov_reg)
         eigenvalues = numpy.maximum(eigenvalues, 0.0)
         return eigenvalues, eigenvectors
+
+    @staticmethod
+    def probeEndianness(segments_or_bytes: Sequence[Union[bytes, bytearray, MessageSegment, numpy.ndarray]]) -> str:
+        """
+        Heuristic endianness probing helper delegating to RefinementHeuristics.
+        """
+        return RefinementHeuristics.probe_endianness(segments_or_bytes)
 
     @staticmethod
     def screeKneedle(eigenValuesAndVectors: Tuple[numpy.ndarray, numpy.ndarray]) -> float:
