@@ -944,3 +944,257 @@ class DissectorMatcher(AbstractDissectorMatcher):
             for msg, fms in msgfms.items():
                 formatmatchmetrics[(thresh, msg)] = fms
         return formatmatchmetrics
+
+
+class MatrixList(list):
+    """
+    Representation of a matrix (list of lists) with pretty printing support.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self._headers = []
+
+    @property
+    def headers(self):
+        """A list of sorted strings. Each string will be displayed as a column header"""
+        return self._headers
+
+    @headers.setter
+    def headers(self, headers):
+        self._headers = [str(h) for h in headers]
+
+    def __repr__(self):
+        return self.__str__()
+
+    def __str__(self):
+        r_repr = []
+
+        if len(self) > 0:
+            nb_col = len(self[0])
+            if self._headers is not None and len(self._headers) == nb_col:
+                r_repr.append(self._headers)
+            else:
+                r_repr.append(["Field"] * nb_col)
+
+        for r in self:
+            r1_repr = []
+            for r1 in r:
+                if isinstance(r1, (bytes, bytearray)):
+                    try:
+                        r1 = r1.decode("utf-8")
+                    except UnicodeDecodeError:
+                        r1 = repr(r1)
+                elif not isinstance(r1, str):
+                    r1 = str(r1)
+                r1_repr.append(r1)
+            r_repr.append(r1_repr)
+
+        if not r_repr:
+            return ""
+
+        cs = list(zip(*r_repr))
+        c_ws = [max(len(value) for value in c) for c in cs]
+        line = ["-" * w for w in c_ws]
+        r_repr.insert(1, line)
+        r_repr.append(line)
+        format_str = " | ".join(["%-*s" for _ in c_ws])
+
+        result = [
+            format_str % tuple(val for pair in zip(c_ws, r) for val in pair)
+            for r in r_repr
+        ]
+        return "\n".join(result)
+
+
+def printResultMatrix(matchprecision: List[Tuple]):
+    """
+    Prettyprint the content of a dict of symbols and their quality parameters.
+
+    :param matchprecision: a list of tuples: [ (Symbol.name, formatname, float, int, int, int, int) ]
+    """
+    qualmatrix = [
+        [""],
+        ["Quality"],
+        ["Under-/Over-Specified"],
+        ["Near Field Matches"],
+        ["Exact Field Matches"],
+        ["Field Count"],
+    ]
+    for symbol, mformat, quality, fieldcount, exactf, nearf, uospecific in matchprecision:
+        qualmatrix[0].append(symbol + "/" + mformat)
+        qualmatrix[1].append(round(quality, 3))
+        qualmatrix[2].append(uospecific)
+        qualmatrix[3].append(nearf)
+        qualmatrix[4].append(exactf)
+        qualmatrix[5].append(fieldcount)
+
+    ml = MatrixList()
+    ml.headers = qualmatrix[0]
+    ml.extend(qualmatrix[1:])
+    print(ml)
+
+
+def printFMS(
+    formatmatchmetrics: Dict[Tuple[int, Symbol, List[tuple]], Tuple[int, int, int, int, int]],
+    withsymbols: bool = True,
+):
+    """
+    Print the quality metric of each symbol/format as a table of symbols and their quality values.
+
+    :param formatmatchmetrics: Expects a structure of::
+
+            dict (
+                (similarity, symbol, format) :
+                     (quality, fieldcount, exactf, nearf, uospecific)
+                )
+
+    :param withsymbols: if true, also print the symbols themselves.
+    """
+    siSyFoQu = dict()
+    for (similarity, symbol, mformat), symbolsquality in formatmatchmetrics.items():
+        if similarity not in siSyFoQu:
+            siSyFoQu[similarity] = dict()
+        if symbol not in siSyFoQu[similarity]:
+            siSyFoQu[similarity][symbol] = dict()
+        siSyFoQu[similarity][symbol][mformat] = symbolsquality
+
+    for similarity, syFoQu in siSyFoQu.items():
+        print("### " + str(similarity) + " " + "#" * 60)
+        if withsymbols:
+            for symbol, foQu in syFoQu.items():
+                print("~~~ " + symbol.name)
+                print(symbol)
+                print("\n")
+        matchprecisionlist = [
+            (
+                symbol.name,
+                "Format {:d}".format(fcnt),
+                quality,
+                fieldcount,
+                exactf,
+                nearf,
+                uospecific,
+            )
+            for symbol, foQu in syFoQu.items()
+            for fcnt, (mformat, (quality, fieldcount, exactf, nearf, uospecific)) in enumerate(
+                foQu.items()
+            )
+        ]
+        # sort input symbols by quality
+        matchprecisionlist.sort(key=lambda t: t[2])
+
+        printResultMatrix(matchprecisionlist)
+        print("\n")
+
+
+class MessageScoreStatistics(object):
+
+    def __init__(self, comparator: MessageComparator):
+        self.__comparator = comparator
+        self.__formats = comparator.dissections
+        self.__l4lookup = {
+            l4msg: self.__formats[rmsg] for l4msg, rmsg in comparator.messages.items()
+        }
+
+    def messageCountPerFormat(self, symbol: Symbol, fmt: Union[Sequence[Tuple], Tuple, List]):
+        fmt_tuple = tuple(tuple(item) for item in fmt) if fmt is not None else None
+        return len([
+            True for m in symbol.messages
+            if (tuple(tuple(item) for item in self.__l4lookup[m]) if m in self.__l4lookup and self.__l4lookup[m] is not None else None) == fmt_tuple
+        ])
+
+    @staticmethod
+    def minMaxMean(
+        formatmatchmetrics: Dict[Tuple[int, AbstractMessage], FormatMatchScore]
+    ) -> Dict[int, Tuple[float, float, float]]:
+        """
+        Basic statistics from the given formatmatchmetrics.
+
+        :param formatmatchmetrics:
+        :return: dict of min, max, mean per threshold
+        """
+        countEmpty = 0
+        thrScores = dict()
+        for (th, msg), fms in formatmatchmetrics.items():
+            # ignore parsing errors
+            if fms.score is None:
+                countEmpty += 1
+                continue
+            if th not in thrScores:
+                thrScores[th] = list()
+            thrScores[th].append(fms.score)
+
+        print("Empty inferences ignored:", countEmpty)
+        return {
+            th: (float(numpy.min(sc)), float(numpy.max(sc)), float(numpy.mean(sc)))
+            for th, sc in thrScores.items()
+        }
+
+    @classmethod
+    def printMinMax(
+        cls, formatmatchmetrics: Dict[Tuple[int, AbstractMessage], FormatMatchScore]
+    ):
+        """
+        Print the Format Match Score min/max per threshold.
+
+        :param formatmatchmetrics: Dict[Threshold, Message], FormatMatchScore]
+        """
+        mmm = cls.minMaxMean(formatmatchmetrics)
+
+        qualmatrix = [["Thresh"], ["min"], ["max"], ["mean"]]
+        for th, (minft, maxft, meanft) in mmm.items():
+            qualmatrix[0].append(str(th))
+            qualmatrix[1].append("{:03.3f}".format(minft))
+            qualmatrix[2].append("{:03.3f}".format(maxft))
+            qualmatrix[3].append("{:03.3f}".format(meanft))
+
+        ml = MatrixList()
+        ml.headers = qualmatrix[0]
+        ml.extend(qualmatrix[1:])
+        print("Overall format matching score statistics:")
+        print(ml)
+
+
+def getSimilarityquality(
+    formatmatchmetrics: Dict[Tuple[int, Symbol], FormatMatchScore]
+) -> List[Tuple[int, str, Tuple, float, int, int, int, int]]:
+    """
+    :param formatmatchmetrics: output of DissectorMatcher.thresymbolListsFMS()
+    :return: A flat list of tuples from the input-dict:
+        (similaritythreshold, symbol.name, mformat, quality, fieldcount, exactf, nearf, uospecific)
+    """
+    return [
+        (
+            similaritythreshold,
+            symbol.name,
+            fms.trueFormat,
+            fms.score,
+            fms.inferredCount,
+            fms.exactCount,
+            fms.nearCount,
+            fms.specificy,
+        )
+        for (similaritythreshold, symbol), fms in formatmatchmetrics.items()
+    ]
+
+
+def getSpecificity(similarityquality):
+    return [
+        uospecific
+        for similaritythreshold, symbol, mformat, quality, fieldcount, exactf, nearf, uospecific in similarityquality
+    ]
+
+
+def getFormatMatchScore(similarityquality):
+    return [
+        quality
+        for similaritythreshold, symbol, mformat, quality, fieldcount, exactf, nearf, uospecific in similarityquality
+    ]
+
+
+def getSimilarity(similarityquality):
+    return [
+        similaritythreshold
+        for similaritythreshold, symbol, mformat, quality, fieldcount, exactf, nearf, uospecific in similarityquality
+    ]

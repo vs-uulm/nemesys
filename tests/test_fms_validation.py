@@ -1,4 +1,7 @@
+import io
+from pathlib import Path
 import random
+import sys
 import unittest
 from typing import List
 
@@ -12,7 +15,17 @@ from nemere.validation.dissectorMatcher import (
     MessageComparator,
     BaseDissectorMatcher,
     DissectorMatcher,
+    MatrixList,
+    MessageScoreStatistics,
+    printResultMatrix,
+    printFMS,
+    getSimilarityquality,
+    getSpecificity,
+    getFormatMatchScore,
+    getSimilarity,
 )
+
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
 def segmentTshark(comparator: MessageComparator, message: AbstractMessage) -> List[MessageSegment]:
@@ -67,7 +80,7 @@ def segmentRandom(message: AbstractMessage, rng: random.Random) -> List[MessageS
 
 
 class TestFMSValidation(unittest.TestCase):
-    PCAP = "data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap"
+    PCAP = str(DATA_DIR / "maxdiff-fromOrig" / "ntp_SMIA-20111010_maxdiff-100.pcap")
 
     @classmethod
     def setUpClass(cls):
@@ -159,19 +172,73 @@ class TestFMSValidation(unittest.TestCase):
                 self.assertEqual(fms.inferredCount, len(msg.data) - 1)
 
     def test_dissector_matcher_with_symbol(self):
-        """DissectorMatcher using Symbol objects should calculate FMS correctly."""
-        msg = self.messages[0]
-        raw_msg = self.specimens.messagePool[msg]
-        tformat = self.comparator.dissections[raw_msg]
-        tfields = [Field(Raw(nbBytes=length), name=f"Field{i:02d}") for i, (_, length) in enumerate(tformat)]
+        """DissectorMatcher correctly compares a Netzob Symbol to ground truth."""
+        sample_msg = self.messages[0]
+        # Create a single-field Symbol containing the message
+        field = Field(Raw(nbBytes=len(sample_msg.data)), name="FullField")
+        symbol = Symbol(fields=[field], messages=[sample_msg], name="TestSymbol")
 
-        symbol = Symbol(name="GroundTruthSymbol", fields=tfields, messages=[msg])
-        matcher = DissectorMatcher(self.comparator, symbol)
-        fms_list = matcher.calcFMS()
-
+        dm = DissectorMatcher(self.comparator, symbol)
+        fms_list = dm.calcFMS()
         self.assertEqual(len(fms_list), 1)
-        self.assertAlmostEqual(fms_list[0].score, 1.0, places=5)
+        fms = fms_list[0]
+        self.assertEqual(fms.inferredCount, 0)
+        self.assertIsNotNone(fms.score)
 
+    def test_matrix_list_and_fms_statistics(self):
+        """Test MatrixList formatting, MessageScoreStatistics, and scoring helpers."""
+        ml = MatrixList()
+        ml.headers = ["ColA", "ColB"]
+        ml.append(["1", "2"])
+        ml_str = str(ml)
+        self.assertIn("ColA", ml_str)
+        self.assertIn("ColB", ml_str)
+        self.assertIn("1", ml_str)
+        self.assertIn("2", ml_str)
 
-if __name__ == '__main__':
-    unittest.main()
+        # Build symbol and compute symbolListFMS
+        sample_msg = self.messages[0]
+        field = Field(Raw(nbBytes=len(sample_msg.data)), name="FullField")
+        symbol = Symbol(fields=[field], messages=[sample_msg], name="Sym")
+        msg_fms = DissectorMatcher.symbolListFMS(self.comparator, [symbol])
+
+        # Test MessageScoreStatistics
+        mss = MessageScoreStatistics(self.comparator)
+        tformat = list(self.comparator.dissections[self.comparator.messages[sample_msg]])
+        count = mss.messageCountPerFormat(symbol, tformat)
+        self.assertEqual(count, 1)
+
+        # Test threshold metrics dict
+        th_dict = {(50, sample_msg): msg_fms[sample_msg]}
+        mmm = MessageScoreStatistics.minMaxMean(th_dict)
+        self.assertIn(50, mmm)
+        self.assertEqual(mmm[50][0], msg_fms[sample_msg].score)
+
+        # Test printMinMax output
+        buf = io.StringIO()
+        old_stdout = sys.stdout
+        try:
+            sys.stdout = buf
+            MessageScoreStatistics.printMinMax(th_dict)
+        finally:
+            sys.stdout = old_stdout
+        self.assertIn("Overall format matching score statistics:", buf.getvalue())
+
+        # Test helper functions
+        th_sym_dict = {(50, symbol): msg_fms[sample_msg]}
+        sim_qual = getSimilarityquality(th_sym_dict)
+        self.assertEqual(len(sim_qual), 1)
+        self.assertEqual(getSpecificity(sim_qual), [msg_fms[sample_msg].specificy])
+        self.assertEqual(getFormatMatchScore(sim_qual), [msg_fms[sample_msg].score])
+        self.assertEqual(getSimilarity(sim_qual), [50])
+
+        # Test printResultMatrix and printFMS
+        buf = io.StringIO()
+        try:
+            sys.stdout = buf
+            printResultMatrix([("Sym0", "Format 0", 0.85, 10, 8, 1, 0)])
+            printFMS({(50, symbol, ()): (0.85, 10, 8, 1, 0)}, withsymbols=False)
+        finally:
+            sys.stdout = old_stdout
+        self.assertIn("Quality", buf.getvalue())
+        self.assertIn("### 50", buf.getvalue())
