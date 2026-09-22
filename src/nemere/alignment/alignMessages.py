@@ -599,6 +599,18 @@ class TypeIdentificationByAlignment(object):
                               for lab, segseq in self.messageTupClusters.items()}
         map2label = {msg: lab for lab, msglist in self.messageObjClusters.items() for msglist in [msglist] for msg in msglist}
         self.labels = numpy.array([map2label[self._messagePool[msg[0].message]] for msg in self._segmentedMessages])
+
+        # Realign merged cluster chains against the consensus matrix
+        print("Realign merged clusters...")
+        newAlignedClusters = dict()
+        for clunu, msgcluster in self.messageTupClusters.items():
+            if clunu in self.alignedClusters and len(msgcluster) == len(self.alignedClusters[clunu]):
+                newAlignedClusters[clunu] = self.alignedClusters[clunu]
+            else:
+                clusteralignment, alignedsegments = self.sm.alignMessageType(msgcluster)
+                newAlignedClusters[clunu] = alignedsegments
+        self.alignedClusters = newAlignedClusters
+
         # # # # # # # # # # # # # # # # # # # # # # # #
         return "split+merged"
 
@@ -618,4 +630,3 @@ class TypeIdentificationByAlignment(object):
         self.splitClusters()
         # Check for cluster MERGE candidates
         self.mergeClusters()
-        # TODO split clusters are internally re-aligned, but NOT merged clusters. Can this lead to an inconsistency?
