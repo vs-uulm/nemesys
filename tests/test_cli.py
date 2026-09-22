@@ -130,5 +130,39 @@ class TestCli(unittest.TestCase):
             mock_dc_inst.configureRefinement.assert_called()
 
 
+    def test_merging_and_analyzer_arguments(self):
+        parser = build_argument_parser(
+            description="Test merging args",
+            pcap=True,
+            merging=True,
+            analyzer=True,
+        )
+        args = parser.parse_args([
+            "test.pcap",
+            "--chain-merge-ratio", "0.5",
+            "--mismatch-grace", "0.35",
+            "--max-gap-ratio", "0.25",
+            "--dyn-sta-dist", "0.8",
+            "--sta-mismatch-dist", "0.15",
+            "--value-steepness", "0.2",
+        ])
+        self.assertEqual(args.chain_merge_ratio, 0.5)
+        self.assertEqual(args.mismatch_grace, 0.35)
+        self.assertEqual(args.max_gap_ratio, 0.25)
+        self.assertEqual(args.dyn_sta_dist, 0.8)
+        self.assertEqual(args.sta_mismatch_dist, 0.15)
+        self.assertEqual(args.value_steepness, "0.2")
+
+        with patch("nemere.core.cli.StartupFilecheck"):
+            ctx = bootstrap_runner(args, init_cached_distances=False, load_specimens=False)
+            self.assertIsNotNone(ctx.merging_params)
+            self.assertEqual(ctx.merging_params["chainMergeRatio"], 0.5)
+            self.assertEqual(ctx.merging_params["mismatchGrace"], 0.35)
+            self.assertEqual(ctx.merging_params["maxGapRatio"], 0.25)
+            self.assertEqual(ctx.merging_params["dynStaDistThreshold"], 0.8)
+            self.assertEqual(ctx.merging_params["staMismatchDistThreshold"], 0.15)
+            self.assertEqual(ctx.analyzer_params["value_steepness"], 0.2)
+
+
 if __name__ == '__main__':
     unittest.main()
