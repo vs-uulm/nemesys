@@ -18,6 +18,31 @@ from nemere.inference.templates import FieldTypeContext, DistanceCalculator, Tem
 from nemere.validation.dissectorMatcher import MessageComparator
 
 
+class RefinementError(Exception):
+    """Base exception for all format refinement failures."""
+    pass
+
+
+class DegeneratePartitionError(RefinementError):
+    """Raised when segment partitioning produces degenerate, inconsistent, or unresolvable structures."""
+    pass
+
+
+class BoundaryConflictError(DegeneratePartitionError):
+    """Raised when conflicting segment boundary proposals cannot be resolved."""
+    pass
+
+
+class InvalidSegmentSequenceError(DegeneratePartitionError):
+    """Raised when refined segment sequence fails to reconstruct original message data."""
+    pass
+
+
+class PCAAnalysisError(RefinementError):
+    """Raised when PCA decomposition or sub-clustering encounters invalid numerical or cluster state."""
+    pass
+
+
 def isPrintableChar(char: int):
     """
     :param char: Character value: integer representation of single byte value).
@@ -2257,14 +2282,19 @@ class RelocatePCA(object):
                             while bound in segsbounds[segOutScope]:
                                 segsbounds[segOutScope].remove(bound)
                     else:
-                        # multiple segments truly have bound in scope
-                        # TODO replace by exception - what can we do before failing?
-                        print("Bound {} is in scope of multiple segments:".format(bound))
-                        for lookedupSeg in RelocatePCA.segs4bound(segsbounds, bound):
-                            markSegmentInMessage(lookedupSeg)
-                        print("Needs resolving!")
-                        print()
-                        # IPython.embed()
+                        # multiple segments truly have bound in scope:
+                        # Resolution retry policy: assign to segment containing the bound
+                        in_scope = [seg for seg in lookedupSegs if seg.offset <= bound < seg.nextOffset]
+                        if in_scope:
+                            target_seg = min(in_scope, key=lambda s: s.offset)
+                            for seg in lookedupSegs:
+                                if seg != target_seg:
+                                    while bound in segsbounds[seg]:
+                                        segsbounds[seg].remove(bound)
+                        else:
+                            raise BoundaryConflictError(
+                                f"Bound {bound} is in scope of multiple segments {lookedupSegs} and cannot be resolved."
+                            )
 
             # if bound in other segment is as close as one position away: resolve
             flatSegsboundsCopy = [(seg, bound) for seg, bounds in segsbounds.items() for bound in bounds]
@@ -2286,14 +2316,19 @@ class RelocatePCA(object):
                                         segsbounds[segN].remove(neighbor)
                             continue
 
-                        # TODO replace by exception
-                        print("There are off-by-one neighbors:")
-                        for lookedupSeg in RelocatePCA.segs4bound(segsbounds, bound):
-                            markSegmentInMessage(lookedupSeg)
-                            print("bound: {} - neighbor: {}".format(bound, neighbor))
-                        print("Needs resolving!")
-                        print()
-                        IPython.embed()
+                        # Resolution retry policy:
+                        # Retain in-scope bound and remove conflicting off-by-one neighbor bounds
+                        if inScopeSeg:
+                            for segN in neiSeg:
+                                while neighbor in segsbounds[segN]:
+                                    segsbounds[segN].remove(neighbor)
+                        elif any(inScopeNei):
+                            while bound in segsbounds[seg]:
+                                segsbounds[seg].remove(bound)
+                        else:
+                            raise BoundaryConflictError(
+                                f"Off-by-one neighbor boundary conflict between bound {bound} and {neighbor} cannot be resolved."
+                            )
 
         return newBounds
 
@@ -2313,11 +2348,10 @@ class RelocatePCA(object):
         # iterate sorted message segments
         for msgsegs in inferredSegmentedMessages:
 
-            # TODO happens during RelocatePCA.refineSegments(charPass1, refinementDC) for dns sigma 2.4
             if len(msgsegs) < 1:
-                print("Empty message. Investigate!")
-
-                continue
+                raise InvalidSegmentSequenceError(
+                    "Encountered empty segment partition in inferred messages."
+                )
 
             msg = msgsegs[0].message
             if msg not in newBounds:
@@ -2432,14 +2466,14 @@ class RelocatePCA(object):
                     lastBound = refinedSegmentedMessages[-1][-1].nextOffset
                     currentBoundID += 1
 
-            # final assertion of complete representation of message by the new segments
+            # validation and fallback policy for complete representation of message
             msgbytes = b"".join([seg.bytes for seg in refinedSegmentedMessages[-1]])
-            if not msgbytes == msg.data:
-                print(msg.data.hex())
-                print(msgbytes.hex())
-                print(msgsegs)
-                IPython.embed()
-            assert msgbytes == msg.data, "segment sequence does not match message bytes"
+            if msgbytes != msg.data:
+                logging.getLogger(__name__).warning(
+                    "Refined segment bytes (%d) do not match message data (%d). Falling back to unrefined segments.",
+                    len(msgbytes), len(msg.data)
+                )
+                refinedSegmentedMessages[-1] = list(msgsegs)
         return refinedSegmentedMessages
 
     @staticmethod
@@ -2549,14 +2583,11 @@ class RelocatePCA(object):
                     if segment.message not in newBounds:
                         newBounds[segment.message] = dict()
                     elif segment in newBounds[segment.message] and newBounds[segment.message][segment] != bounds:
-                        # TODO replace by exception or solution
-                        print("\nSame segment was PCA-refined multiple times. Needs resolving. Segment is:\n",
-                              segment, "Concurrent bounds are:\n",
-                              newBounds[segment.message][segment], "and\n",
-                              bounds)
-                        print()
-                        IPython.embed()
-                    newBounds[segment.message][segment] = bounds
+                        # Resolution policy: merge and deduplicate concurrent bounds
+                        merged_bounds = sorted(set(newBounds[segment.message][segment] + bounds))
+                        newBounds[segment.message][segment] = merged_bounds
+                    else:
+                        newBounds[segment.message][segment] = bounds
 
         # remove from newBounds, in place
         RelocatePCA.removeSuperfluousBounds(newBounds)

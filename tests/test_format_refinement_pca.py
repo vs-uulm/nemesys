@@ -3,9 +3,91 @@ import numpy as np
 import pytest
 from unittest.mock import MagicMock
 
-from nemere.inference.formatRefinement import RelocatePCA, RefinementHeuristics
+from nemere.core.message import RawMessage
+from nemere.inference.analyzers import Value
+from nemere.inference.formatRefinement import (
+    RelocatePCA,
+    RefinementHeuristics,
+    RefinementError,
+    DegeneratePartitionError,
+    BoundaryConflictError,
+    InvalidSegmentSequenceError,
+    PCAAnalysisError
+)
 from nemere.inference.templates import FieldTypeContext
 from nemere.inference.segments import MessageSegment
+
+
+class TestRefinementExceptionsAndFallbacks:
+    """
+    Unit tests for structured exception types and fallback/retry policies in format refinement.
+    """
+
+    def test_exception_hierarchy(self):
+        assert issubclass(DegeneratePartitionError, RefinementError)
+        assert issubclass(BoundaryConflictError, DegeneratePartitionError)
+        assert issubclass(InvalidSegmentSequenceError, DegeneratePartitionError)
+        assert issubclass(PCAAnalysisError, RefinementError)
+
+    def test_remove_superfluous_bounds_multi_segment_resolution(self):
+        msg = RawMessage(b"0123456789abcdef")
+        ana = Value(msg)
+        seg1 = MessageSegment(ana, 0, 8)   # span [0, 8)
+        seg2 = MessageSegment(ana, 8, 8)   # span [8, 16)
+
+        # Both seg1 and seg2 mistakenly have bound 4 in their list
+        new_bounds = {
+            msg: {
+                seg1: [4],
+                seg2: [4]
+            }
+        }
+
+        # Resolution policy should retain bound 4 only for seg1 (in-scope) and remove from seg2
+        resolved = RelocatePCA.removeSuperfluousBounds(new_bounds)
+        assert resolved[msg][seg1] == [4]
+        assert resolved[msg][seg2] == []
+
+    def test_remove_superfluous_bounds_unresolvable_raises_boundary_conflict_error(self):
+        msg = RawMessage(b"0123456789abcdef")
+        ana = Value(msg)
+        # Segments that do not cover bound 12 in-scope
+        seg1 = MessageSegment(ana, 0, 4)   # span [0, 4)
+        seg2 = MessageSegment(ana, 4, 4)   # span [4, 8)
+
+        new_bounds = {
+            msg: {
+                seg1: [12],
+                seg2: [12]
+            }
+        }
+
+        with pytest.raises(BoundaryConflictError):
+            RelocatePCA.removeSuperfluousBounds(new_bounds)
+
+    def test_refine_segmented_messages_empty_partition_raises_invalid_segment_sequence_error(self):
+        msg = RawMessage(b"non_empty_bytes")
+        # Empty segment sequence for non-empty message
+        with pytest.raises(InvalidSegmentSequenceError):
+            RelocatePCA.refineSegmentedMessages([[]], {msg: {}})
+
+    def test_refine_segmented_messages_fallback_policy_on_mismatch(self):
+        msg = RawMessage(b"0123456789")
+        ana = Value(msg)
+        orig_seg = MessageSegment(ana, 0, 10)
+
+        # Malformed bounds producing truncated bytes
+        bad_bounds = {
+            msg: {
+                orig_seg: [15]  # out of message range
+            }
+        }
+
+        # Should fall back to original unrefined segments without crashing
+        result = RelocatePCA.refineSegmentedMessages([[orig_seg]], bad_bounds)
+        assert len(result) == 1
+        assert len(result[0]) == 1
+        assert result[0][0].bytes == b"0123456789"
 
 
 class TestRefinementHeuristics:
