@@ -5,7 +5,7 @@ Unit tests for nemere.core.reportWriter classes and calculations.
 import os
 import tempfile
 import unittest
-from nemere.core.reportWriter import CombinatorialClustersReport, IndividualClusterReport
+from nemere.core.reportWriter import CombinatorialClustersReport, IndividualClusterReport, SegmentClusterReport
 
 
 class TestReportWriter(unittest.TestCase):
@@ -59,6 +59,36 @@ class TestReportWriter(unittest.TestCase):
         csv_file = os.path.join(self.report_path, "segment-combined-cluster-statistics.csv")
         self.assertTrue(os.path.exists(csv_file))
 
+    def test_combinatorial_clusters_report_decoupled_calculation_and_save(self):
+        """
+        Verify that calling .calculate() performs statistics in-memory without creating files,
+        and .save() or .export_csv() explicitly serializes to the given path.
+        """
+        groundtruth = {
+            "x0": "x", "x1": "x", "x2": "x",
+            "o0": "o", "o1": "o",
+        }
+        clusters = {
+            "A": ["x0", "x1"],
+            "B": ["x2", "o0", "o1"],
+        }
+
+        report = CombinatorialClustersReport(groundtruth, pcap="test_trace", reportPath=self.report_path)
+        stats = report.calculate(clusters, ignoreUnknown=False)
+
+        self.assertIsInstance(stats, dict)
+        self.assertEqual(report.segTotal, 5)
+        self.assertEqual(report.tp, 2)  # cluster A: binom(2,2)=1; cluster B: binom(2,2)=1. Total=2.
+        
+        # Ensure NO files were created during .calculate()
+        self.assertEqual(os.listdir(self.report_path), [])
+
+        # Explicit export to custom path
+        custom_csv = os.path.join(self.report_path, "custom_combinatorial.csv")
+        saved_path = report.export_csv(path=custom_csv, runtitle="custom_run")
+        self.assertEqual(saved_path, custom_csv)
+        self.assertTrue(os.path.exists(custom_csv))
+
     def test_individual_cluster_report(self):
         """
         Verify precision, recall, conciseness and noise handling in IndividualClusterReport.
@@ -88,6 +118,36 @@ class TestReportWriter(unittest.TestCase):
         self.assertEqual(pr_A[1], "x")
         self.assertAlmostEqual(pr_A[2], 3 / 4)
         self.assertAlmostEqual(pr_A[3], 3 / 4)
+
+    def test_individual_cluster_report_decoupled_calculation_and_save(self):
+        """
+        Verify that IndividualClusterReport.calculate() does not create files,
+        and .save() explicitly creates the CSV.
+        """
+        groundtruth = {
+            "x0": "x", "x1": "x", "x2": "x",
+            "o0": "o", "o1": "o"
+        }
+        clusters = {
+            "A": ["x0", "x1"],
+            "B": ["x2", "o0", "o1"]
+        }
+
+        report = IndividualClusterReport(groundtruth, pcap="test_trace", reportPath=self.report_path)
+        pr_list = report.calculate(clusters)
+
+        self.assertIsInstance(pr_list, list)
+        self.assertEqual(len(pr_list), 2)
+        self.assertEqual(report.conciseness, 1.0)  # 2 clusters / 2 types
+        
+        # Ensure NO files were created during .calculate()
+        self.assertEqual(os.listdir(self.report_path), [])
+
+        # Explicit save
+        custom_csv = os.path.join(self.report_path, "custom_individual.csv")
+        saved_path = report.save(path=custom_csv, runtitle={"tokenizer": "test", "tokenParams": None, "refinement": None, "clusterer": "dbscan", "clusterParams": "eps=0.5", "postProcess": None})
+        self.assertEqual(saved_path, custom_csv)
+        self.assertTrue(os.path.exists(custom_csv))
 
 
 if __name__ == '__main__':

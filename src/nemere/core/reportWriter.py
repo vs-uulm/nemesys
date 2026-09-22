@@ -8,7 +8,7 @@ from abc import ABC, abstractmethod
 
 import IPython
 import numpy
-from typing import Dict, Tuple, Iterable, TypeVar, Hashable, List, Union, Any, Sequence
+from typing import Dict, Tuple, Iterable, TypeVar, Hashable, List, Union, Any, Sequence, Optional
 from os.path import isdir, splitext, basename, join, exists
 from itertools import chain
 from collections import Counter, defaultdict, OrderedDict
@@ -271,22 +271,53 @@ class Report(ABC):
     """
     statsFile = "statistics"
 
-    def __init__(self, groundtruth, pcap: Union[str, StartupFilecheck], reportPath: str=None):
+    def __init__(self, groundtruth, pcap: Union[str, StartupFilecheck], reportPath: str = None):
         """
         :param groundtruth: Lookup for Segment : true type string
         :param pcap: Reference to the PCAP file to report for.
+        :param reportPath: Path to report directory (defaults to reportFolder).
         """
         self.groundtruth = groundtruth
         self.pcap = pcap
         self.reportPath = reportPath if reportPath is not None else reportFolder
-        if not isdir(self.reportPath):
-            raise FileNotFoundError(f"The report folder {self.reportPath} needs to exist. It does not. Aborting.")
         self.runtitle = None
+
+    def calculate(self, *args, **kwargs):
+        """
+        Perform statistical calculations without disk I/O. Subclasses should override.
+        """
+        pass
+
+    def export_csv(self, path: Optional[str] = None, runtitle: Union[str, Dict] = None) -> str:
+        """
+        Serialize calculated statistics to a CSV file.
+
+        :param path: Destination file path. If None, default location in self.reportPath is used.
+        :param runtitle: Title or dictionary by which this analysis run is identified.
+        :return: Path to the generated CSV file.
+        """
+        return self._writeCSV(runtitle=runtitle, path=path)
+
+    def save(self, path: Optional[str] = None, runtitle: Union[str, Dict] = None) -> str:
+        """
+        Explicit serialization method saving report statistics to file.
+
+        :param path: Destination file path.
+        :param runtitle: Title or dictionary identifying the run.
+        :return: Path to the saved file.
+        """
+        return self.export_csv(path=path, runtitle=runtitle)
+
+    @abstractmethod
+    def _writeCSV(self, runtitle: Union[str, Dict] = None, path: Optional[str] = None) -> str:
+        """To be implemented by a subclass."""
+        raise NotImplementedError()
 
     @abstractmethod
     def write(self, inference, runtitle: Union[str, Dict]):
         """To be implemented by a subclass."""
         raise NotImplementedError()
+
 
 class ClusteringReport(Report, ABC):
     """
@@ -297,25 +328,19 @@ class ClusteringReport(Report, ABC):
     segmenttypeStatsFile = None
 
     @abstractmethod
-    def write(self, clusters: Dict[Hashable, List[Element]], runtitle: Union[str, Dict]):
-        """
-        :param clusters: clusterlabel : List of Segments (not Templates!)
-        :param runtitle: Label to identify the inference run with, e. g.
-            "{}-{}-eps={:.2f}-min_samples={}-split".format(tokenizer,
-            type(clusterer).__name__, clusterer.eps, clusterer.min_samples)
-        """
+    def calculate(self, clusters: Dict[Hashable, List[Element]], **kwargs):
+        """Perform statistical calculations without disk I/O."""
         raise NotImplementedError()
 
-    @abstractmethod
-    def _writeCSV(self, runtitle: Union[str, Dict]):
+    def write(self, clusters: Dict[Hashable, List[Element]], runtitle: Union[str, Dict] = None, **kwargs):
         """
-        :param runtitle: Label to identify the inference run with, e. g.
-            "{}-{}-eps={:.2f}-min_samples={}-split".format(tokenizer,
-            type(clusterer).__name__, clusterer.eps, clusterer.min_samples)
+        Calculate statistics and write the report to the file system.
+
+        :param clusters: clusterlabel : List of Segments (not Templates!)
+        :param runtitle: Label to identify the inference run with.
         """
-        raise NotImplementedError()
-        # TODO in implementing subclasses: add sigma, refinement type,
-        # TODO split runtitle into columns for tokenizer, type(clusterer).__name__, clusterer.eps, clusterer.min_samples
+        self.calculate(clusters, **kwargs)
+        return self.export_csv(path=None, runtitle=runtitle)
 
     def _printMessage(self, outfile: str):
         """Print a user notification about whats happening."""
@@ -337,13 +362,14 @@ class ClusteringReport(Report, ABC):
         infCols["postProcess"] = inferenceParams["postProcess"] if inferenceParams["postProcess"] is not None else ""
         return infCols
 
+
 class IndividualClusterReport(ClusteringReport):
     """from writeIndividualClusterStatistics"""
     messagetypeStatsFile = "messagetype-cluster-statistics"
     segmenttypeStatsFile = "segment-cluster-statistics"
 
-    def __init__(self, groundtruth: Dict[Element, str], pcap: Union[str, StartupFilecheck]):
-        super().__init__(groundtruth, pcap)
+    def __init__(self, groundtruth: Dict[Element, str], pcap: Union[str, StartupFilecheck], reportPath: str = None):
+        super().__init__(groundtruth, pcap, reportPath)
         # set filename for CSV depending on element type (message or segment)
         ClusteringReport.statsFile = IndividualClusterReport.messagetypeStatsFile \
             if isinstance(next(iter(groundtruth.keys())), AbstractMessage) \
@@ -358,12 +384,13 @@ class IndividualClusterReport(ClusteringReport):
         The order of the columns in the table is the same as they were added here."""
         self._additionalColumns[header] = colData
 
-    def write(self, clusters: Dict[Hashable, List[Element]], runtitle: Union[str, Dict]):
+    def calculate(self, clusters: Dict[Hashable, List[Element]]) -> List[Tuple]:
         """
-        Write the report with the individual cluster statistics for the given clusters to the file system.
+        Perform statistical calculations (conciseness, precision, recall per cluster, noise stats)
+        without triggering any disk I/O.
 
         :param clusters: Clusters to generate the report for.
-        :param runtitle: Title by which this analysis can be identified.
+        :return: precisionRecallList
         """
         numSegs = 0
         prList = []
@@ -376,12 +403,17 @@ class IndividualClusterReport(ClusteringReport):
             prList.append(None)
             noise = clusters[noisekey]
             clusters = {k: v for k, v in clusters.items() if k != noisekey}  # remove the noise
+        else:
+            self.hasNoise = False
+            self.noiseTypes = None
+            self.ratioNoise = None
+            self.numNoise = None
 
         # cluster statistics
         numClusters = len(clusters)
         numTypesOverall = Counter(self.groundtruth.values())
         numTypes = len(numTypesOverall)
-        self.conciseness = numClusters / numTypes
+        self.conciseness = numClusters / numTypes if numTypes > 0 else 0.0
         for label, cluster in clusters.items():
             # we assume correct Tuples of MessageSegments with all objects in one Tuple originating from the same message
             typeFrequency = Counter([self.groundtruth[element] for element in cluster])
@@ -389,8 +421,8 @@ class IndividualClusterReport(ClusteringReport):
             numSegsinCuster = len(cluster)
             numSegs += numSegsinCuster
 
-            precision = numMFTinCluster / numSegsinCuster
-            recall = numMFTinCluster / numTypesOverall[mostFreqentType]
+            precision = numMFTinCluster / numSegsinCuster if numSegsinCuster > 0 else 0.0
+            recall = numMFTinCluster / numTypesOverall[mostFreqentType] if numTypesOverall[mostFreqentType] > 0 else 0.0
 
             prList.append((label, mostFreqentType, precision, recall, numSegsinCuster))
         self.precisionRecallList = prList
@@ -399,36 +431,50 @@ class IndividualClusterReport(ClusteringReport):
         if noise:
             self.numNoise = len(noise)
             numSegs += self.numNoise
-            self.ratioNoise = self.numNoise / numSegs
+            self.ratioNoise = self.numNoise / numSegs if numSegs > 0 else 0.0
             self.noiseTypes = {self.groundtruth[element] for element in noise}
 
-        self._writeCSV(runtitle)
+        return self.precisionRecallList
 
-    def _writeCSV(self, runtitle: Union[str, Dict]):
+    def write(self, clusters: Dict[Hashable, List[Element]], runtitle: Union[str, Dict] = None):
+        """
+        Write the report with the individual cluster statistics for the given clusters to the file system.
+
+        :param clusters: Clusters to generate the report for.
+        :param runtitle: Title by which this analysis can be identified.
+        """
+        self.calculate(clusters)
+        return self.export_csv(path=None, runtitle=runtitle)
+
+    def _writeCSV(self, runtitle: Union[str, Dict] = None, path: Optional[str] = None) -> str:
         """Add the report to the appropriate CSV. Appends rows, if the CSV already exists."""
-        outfile = join(self.reportPath, self.statsFile + ".csv")
+        outfile = path if path is not None else join(self.reportPath, self.statsFile + ".csv")
+        outdir = os.path.dirname(os.path.abspath(outfile))
+        if not os.path.exists(outdir):
+            os.makedirs(outdir, exist_ok=True)
+
         self._printMessage(outfile)
 
         headers = [ 'trace', 'conciseness', 'cluster_label', 'most_freq_type', 'precision', 'recall', 'cluster_size' ]
-        if not isinstance(runtitle, str):
+        if runtitle is not None and not isinstance(runtitle, str):
             infCols = IndividualClusterReport.inferenceColumns(runtitle)
             headers = list(infCols.keys()) + headers
             infParams = list(infCols.values())
-        else:
+        elif runtitle is not None:
             headers = ['run_title'] + headers
             infParams = [runtitle]
+        else:
+            headers = ['run_title'] + headers
+            infParams = ['']
         headers += list(self._additionalColumns.keys())
 
         csvWriteHead = False if os.path.exists(outfile) else True
-        with open(outfile, 'a') as csvfile:
-            clStatscsv = csv.writer(csvfile)  # type: csv.writer
+        with open(outfile, 'a', newline='') as csvfile:
+            clStatscsv = csv.writer(csvfile)
             if csvWriteHead:
-                # in "pagetitle": "seg_length", "analysis", "dist_measure", 'min_cluster_size'
                 clStatscsv.writerow(headers)
             if self.hasNoise:
                 additionalCells = [colData.get("Noise", "") for colData in self._additionalColumns.values()]
-
-                # noinspection PyUnboundLocalVariable
                 clStatscsv.writerow([
                     *infParams,
                     self.pcap.pcapstrippedname if isinstance(self.pcap, StartupFilecheck) else self.pcap,
@@ -440,51 +486,46 @@ class IndividualClusterReport(ClusteringReport):
                 [*infParams,
                  self.pcap.pcapstrippedname if isinstance(self.pcap, StartupFilecheck) else self.pcap,
                  self.conciseness, *pr]
-                 + [colData.get(pr[0], "") for colData in self._additionalColumns.values()]  # additional columns
+                 + [colData.get(pr[0], "") for colData in self._additionalColumns.values()]
                  for pr in self.precisionRecallList if pr is not None
             ])
+        return outfile
+
 
 class CombinatorialClustersReport(ClusteringReport):
     """from writeCollectiveClusteringStaticstics"""
     messagetypeStatsFile = "messagetype-combined-cluster-statistics"
     segmenttypeStatsFile = "segment-combined-cluster-statistics"
 
-    def __init__(self, groundtruth: Dict[Element, str], pcap: Union[str, StartupFilecheck]):
-        super().__init__(groundtruth, pcap)
+    def __init__(self, groundtruth: Dict[Element, str], pcap: Union[str, StartupFilecheck], reportPath: str = None):
+        super().__init__(groundtruth, pcap, reportPath)
         # set filename for CSV depending on element type (message or segment)
         ClusteringReport.statsFile = CombinatorialClustersReport.messagetypeStatsFile \
             if isinstance(next(iter(groundtruth.keys())), AbstractMessage) \
             else CombinatorialClustersReport.segmenttypeStatsFile
-        self.tp, self.tpfp, self.fn, self.tnfn, self.fn = [None] * 5
+        self.tp, self.tpfp, self.fn, self.tnfn = [None] * 4
         self.numNoise, self.numUnknown, self.segTotal, self.segUniqu = [None] * 4
 
     @property
     def precision(self):
-        # return self.tp / (self.tp + self.fp)
         if self.tp == 0:
-            return 0
-        return self.tp / self.tpfp
+            return 0.0
+        return self.tp / self.tpfp if self.tpfp else 0.0
 
     @property
     def recall(self):
-        return self.tp / (self.tp + self.fn)
+        if self.tp == 0:
+            return 0.0
+        return self.tp / (self.tp + self.fn) if (self.tp + self.fn) else 0.0
 
-    def write(self, clusters: Dict[Hashable, List[Element]], runtitle: Union[str, Dict], ignoreUnknown=True):
+    def calculate(self, clusters: Dict[Hashable, List[Element]], ignoreUnknown=True) -> Dict[str, Any]:
         """
-        Write the report with the individual cluster statistics for the given clusters to the file system.
-
-        Precision and recall for the whole clustering interpreted as number of draws from pairs of messages.
-
-        For details see: https://nlp.stanford.edu/IR-book/html/htmledition/evaluation-of-clustering-1.html
-        How to calculate the draws is calculated for the Rand index in the document.
-
-        Writes a CSV with tp, fp, fn, tn, pr, rc
-            for (a) all clusters and for (b) clusters that have a size of at least 1/40 of the number of samples/messages.
-
-        'total segs' and 'unique segs' are including 'unknown' and 'noise'
+        Perform combinatorial cluster statistical calculations (TP, FP, FN, TN, precision, recall, noise, unknown)
+        without triggering any disk I/O.
 
         :param clusters: Clusters to generate the report for.
-        :param runtitle: Title by which this analysis can be identified.
+        :param ignoreUnknown: Whether to ignore unknown groundtruth labels.
+        :return: Dictionary containing calculated statistics.
         """
         from collections import Counter
         from itertools import combinations, chain
@@ -508,7 +549,6 @@ class CombinatorialClustersReport(ClusteringReport):
 
         noise = []
         noisekey = 'Noise' if 'Noise' in clusters else -1 if -1 in clusters else None
-        # print("noisekey", noisekey)
         if noisekey is not None:
             noise = clusters[noisekey]
             clusters = {k: v for k, v in clusters.items() if k != noisekey}  # remove the noise
@@ -535,22 +575,51 @@ class CombinatorialClustersReport(ClusteringReport):
                   ) // 2
                   for typeName, typeTotal in numTypesOverall.items() if typeName in noiseTypes))
 
-        self._writeCSV(runtitle)
+        return {
+            'tp': self.tp,
+            'tpfp': self.tpfp,
+            'fn': self.fn,
+            'tnfn': self.tnfn,
+            'precision': self.precision,
+            'recall': self.recall,
+            'numNoise': self.numNoise,
+            'numUnknown': self.numUnknown,
+            'segTotal': self.segTotal,
+            'segUniqu': self.segUniqu,
+        }
 
-    def _writeCSV(self, runtitle: Union[str, Dict]):
+    def write(self, clusters: Dict[Hashable, List[Element]], runtitle: Union[str, Dict] = None, ignoreUnknown=True):
+        """
+        Write the report with the combinatorial cluster statistics for the given clusters to the file system.
+
+        :param clusters: Clusters to generate the report for.
+        :param runtitle: Title by which this analysis can be identified.
+        :param ignoreUnknown: Whether to ignore unknown groundtruth labels.
+        """
+        self.calculate(clusters, ignoreUnknown=ignoreUnknown)
+        return self.export_csv(path=None, runtitle=runtitle)
+
+    def _writeCSV(self, runtitle: Union[str, Dict] = None, path: Optional[str] = None) -> str:
         """Add the report to the appropriate CSV. Appends rows, if the CSV already exists."""
-        outfile = join(self.reportPath, self.statsFile + ".csv")
+        outfile = path if path is not None else join(self.reportPath, self.statsFile + ".csv")
+        outdir = os.path.dirname(os.path.abspath(outfile))
+        if not os.path.exists(outdir):
+            os.makedirs(outdir, exist_ok=True)
+
         self._printMessage(outfile)
 
         headers = [ 'trace', 'true positives', 'false positives', 'false negatives', 'true negatives',
                 'precision', 'recall', 'noise', 'unknown', 'total segs', 'unique segs' ]
-        if not isinstance(runtitle, str):
+        if runtitle is not None and not isinstance(runtitle, str):
             infCols = IndividualClusterReport.inferenceColumns(runtitle)
             headers = list(infCols.keys()) + headers
             infParams = list(infCols.values())
-        else:
+        elif runtitle is not None:
             headers = ['run_title'] + headers
             infParams = [runtitle]
+        else:
+            headers = ['run_title'] + headers
+            infParams = ['']
 
         row = [*infParams,
                self.pcap.pcapstrippedname if isinstance(self.pcap, StartupFilecheck) else self.pcap,
@@ -566,11 +635,12 @@ class CombinatorialClustersReport(ClusteringReport):
                self.segUniqu]
 
         csvWriteHead = False if os.path.exists(outfile) else True
-        with open(outfile, 'a') as csvfile:
-            clStatscsv = csv.writer(csvfile)  # type: csv.writer
+        with open(outfile, 'a', newline='') as csvfile:
+            clStatscsv = csv.writer(csvfile)
             if csvWriteHead:
                 clStatscsv.writerow(headers)
             clStatscsv.writerow(row)
+        return outfile
 
 
 def plotMultiSegmentLines(segmentGroups: List[Tuple[str, List[Tuple[str, TypedSegment]]]],
@@ -621,51 +691,67 @@ class SegmentClusterReport(ClusteringReport):
     """Clustered elements report for field type clustering with available ground truth to compare to."""
     statsFile = "segmentclusters"
 
-    def __init__(self, pcap: Union[str, StartupFilecheck], reportPath: str=None):
+    def __init__(self, pcap: Union[str, StartupFilecheck], reportPath: str = None):
         super().__init__(None, pcap, reportPath)
+        self.clusters = None
 
-    def write(self, clusters: Dict[str, List[Union[MessageSegment, Template]]], runtitle: Union[str, Dict]=None):
+    def calculate(self, clusters: Dict[str, List[Union[MessageSegment, Template]]]):
+        """Store clusters for reporting without disk I/O."""
+        self.clusters = clusters
+        return self.clusters
+
+    def export_csv(self, path: Optional[str] = None, runtitle: Union[str, Dict] = None) -> str:
+        return self._writeCSV(runtitle=runtitle, path=path)
+
+    def write(self, clusters: Dict[str, List[Union[MessageSegment, Template]]], runtitle: Union[str, Dict] = None):
         """
         Write the report with the cluster statistics for the given clusters to the file system.
 
         :param clusters: Clusters to generate the report for.
         :param runtitle: Title by which this analysis can be identified.
         """
-        self._writeCSV(clusters, runtitle)
+        self.calculate(clusters)
+        return self.export_csv(path=None, runtitle=runtitle)
 
-    def _writeCSV(self, clusters: Dict[str, List[Union[MessageSegment, Template]]], runtitle: Union[str, Dict]=None):
-        outfile = self._buildOutFilename(runtitle)
+    def _writeCSV(self, runtitle: Union[str, Dict] = None, path: Optional[str] = None) -> str:
+        outfile = path if path is not None else self._buildOutFilename(runtitle)
+        outdir = os.path.dirname(os.path.abspath(outfile))
+        if not os.path.exists(outdir):
+            os.makedirs(outdir, exist_ok=True)
+
         self._printMessage(outfile)
 
-        with open(outfile, "a") as segfile:
+        with open(outfile, "a", newline='') as segfile:
             segcsv = csv.writer(segfile)
             segcsv.writerow(["Cluster", "Hex", "Bytes", "occurrence"])
-            for cLabel, segments in clusters.items():  # type: Tuple[str, Union[MessageSegment, Template]]
-                segcsv.writerows({
-                    (cLabel, seg.bytes.hex(), seg.bytes, 1 if not isinstance(seg, Template) else len(seg.baseSegments))
-                    for seg in segments
-                })
+            if self.clusters:
+                for cLabel, segments in self.clusters.items():
+                    segcsv.writerows({
+                        (cLabel, seg.bytes.hex(), seg.bytes, 1 if not isinstance(seg, Template) else len(seg.baseSegments))
+                        for seg in segments
+                    })
+        return outfile
 
     def _printMessage(self, outfile: str):
         """Print a user notification about whats happening."""
         wora = "Append" if os.path.exists(outfile) else "Write"
         print(f'{wora} field type cluster elements to {outfile}...')
 
-    def _buildOutFilename(self, runtitle: Union[str, Dict]=None):
+    def _buildOutFilename(self, runtitle: Union[str, Dict] = None):
         return join(self.reportPath, self.statsFile + (
             "-" + runtitle if runtitle is not None else ""
         ) + "-" + (
             self.pcap.pcapstrippedname if isinstance(self.pcap, StartupFilecheck) else self.pcap
         ) + ".csv")
 
+
 class SegmentClusterGroundtruthReport(SegmentClusterReport):
     """Clustered elements report for field type clustering with available ground truth to compare to."""
     statsFile = "segmentclusters"
 
     def __init__(self, comparator: MessageComparator, segments: List[AbstractSegment],
-                 pcap: Union[str, StartupFilecheck], reportPath: str=None):
+                 pcap: Union[str, StartupFilecheck], reportPath: str = None):
         """
-
         :param comparator: The comparator providing the ground truth
         :param segments: List of segments to write statistics for
         :param pcap: The filename or StartupFilecheck object pointing to the pcap
@@ -681,40 +767,55 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
         self.groundtruth = {rawSeg: typSeg[1].fieldtype if typSeg[0] > 0.5 else unknown
                             for rawSeg, typSeg in self.typedMatchTemplates.items()}
 
-    def write(self, clusters: Dict[str, Union[MessageSegment, Template]], runtitle: Union[str, Dict]=None):
+    def calculate(self, clusters: Dict[str, Union[MessageSegment, Template]]):
+        """Store clusters for reporting without disk I/O."""
+        self.clusters = clusters
+        return self.clusters
+
+    def export_csv(self, path: Optional[str] = None, runtitle: Union[str, Dict] = None) -> str:
+        return self._writeCSV(runtitle=runtitle, path=path)
+
+    def write(self, clusters: Dict[str, Union[MessageSegment, Template]], runtitle: Union[str, Dict] = None):
         """
         Write the report with the cluster statistics for the given clusters to the file system.
 
         :param clusters: Clusters to generate the report for.
         :param runtitle: Title by which this analysis can be identified.
         """
-        self._writeCSV(clusters, runtitle)
+        self.calculate(clusters)
+        return self.export_csv(path=None, runtitle=runtitle)
 
-    def _writeCSV(self, clusters: Dict[str, Union[MessageSegment, Template]], runtitle: Union[str, Dict]=None):
+    def _writeCSV(self, runtitle: Union[str, Dict] = None, path: Optional[str] = None) -> str:
         """Add the report to the appropriate CSV. Appends rows, if the CSV already exists."""
-        outfile = self._buildOutFilename(runtitle)
+        outfile = path if path is not None else self._buildOutFilename(runtitle)
+        outdir = os.path.dirname(os.path.abspath(outfile))
+        if not os.path.exists(outdir):
+            os.makedirs(outdir, exist_ok=True)
+
         self._printMessage(outfile)
 
-        typedMatchTemplates = self.typedMatchTemplates  # type: Dict[Union[Template, MessageSegment], Tuple[float, Union[TypedSegment, TypedTemplate, Template, MessageSegment]]]
+        typedMatchTemplates = self.typedMatchTemplates
 
-        with open(outfile, "a") as segfile:
+        with open(outfile, "a", newline='') as segfile:
             segcsv = csv.writer(segfile)
             segcsv.writerow(["Cluster", "Hex", "Bytes", "occurrence", "Data Type", "Overlap",
-                             "| Field Name (Example)", "rStart", "rEnd"])  # r means "relative to the inferred segment"
-            for cLabel, segments in clusters.items():  # type: Tuple[str, Union[MessageSegment, Template]]
-                segcsv.writerows({
-                    (
-                        cLabel, seg.bytes.hex(), seg.bytes,
-                        len(seg.baseSegments) if isinstance(seg, Template) else 1,
-                        typedMatchTemplates[seg][1].fieldtype if segIsTyped(typedMatchTemplates[seg][1]) else unknown,
-                        typedMatchTemplates[seg][0],
-                        self._comparator.lookupField(
-                            typedMatchTemplates[seg][1].baseSegments[0] if isinstance(typedMatchTemplates[seg][1],
-                                                                                      Template)
-                            else typedMatchTemplates[seg][1])[1],
-                        *self.relativeOffsets(seg)
-                    ) for seg in segments
-                })
+                             "| Field Name (Example)", "rStart", "rEnd"])
+            if self.clusters:
+                for cLabel, segments in self.clusters.items():
+                    segcsv.writerows({
+                        (
+                            cLabel, seg.bytes.hex(), seg.bytes,
+                            len(seg.baseSegments) if isinstance(seg, Template) else 1,
+                            typedMatchTemplates[seg][1].fieldtype if segIsTyped(typedMatchTemplates[seg][1]) else unknown,
+                            typedMatchTemplates[seg][0],
+                            self._comparator.lookupField(
+                                typedMatchTemplates[seg][1].baseSegments[0] if isinstance(typedMatchTemplates[seg][1],
+                                                                                          Template)
+                                else typedMatchTemplates[seg][1])[1],
+                            *self.relativeOffsets(seg)
+                        ) for seg in segments
+                    })
+        return outfile
 
     @staticmethod
     def segIsTyped(someSegment):
@@ -729,8 +830,8 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
     def _matchSegments(self):
         # mark segment matches with > 50% overlap with the prevalent true data type for the nearest boundaries.
         # list of tuples of overlap ratio ("intensity of match") and segment
-        typedMatchSegs = dict()  # type: Dict[Union[Template, MessageSegment], Tuple[float, Union[TypedSegment, MessageSegment]]]
-        typedMatchTemplates = dict()  # type: Dict[Union[Template, MessageSegment], Tuple[float, Union[TypedSegment, TypedTemplate, Template, MessageSegment]]]
+        typedMatchSegs = dict()
+        typedMatchTemplates = dict()
         for seg in self._segments:
             # create typed segments/templates per cluster to get the inferred assignment
             if isinstance(seg, MessageSegment):
@@ -753,8 +854,6 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
                 machingType = ftkeys[0]
 
                 if len(typeRatios) > 1:
-                    # print("Segment's matching field types are not the same in template, e. g., "
-                    #   "{} and {} ({})".format( machingType, tempTyped.fieldtype, tempTyped.bytes.hex() ))
                     typedMatchTemplates[seg] = (0.0, seg)
                 else:
                     typedMatchTemplates[seg] = (float(meanRatios[machingType]),
