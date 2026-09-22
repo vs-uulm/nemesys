@@ -24,8 +24,38 @@ class ClusterAligner(object):
         self.alignedClusters = alignedClusters
         self.dc = dc
 
+    def _pairSimilarity(self, fcK: Union[Template, MessageSegment], fcL: Union[Template, MessageSegment],
+                        dc: DistanceCalculator = None) -> float:
+        """
+        Calculate symmetric similarity between two field classes (Templates or MessageSegments).
+        Guarantees metric symmetry: _pairSimilarity(A, B) == _pairSimilarity(B, A).
+
+        :param fcK: First field class (Template or MessageSegment)
+        :param fcL: Second field class (Template or MessageSegment)
+        :param dc: Optional DistanceCalculator instance; defaults to self.dc.
+        :return: Symmetric similarity score between 0.0 and 1.0.
+        """
+        calc = dc if dc is not None else self.dc
+        if isinstance(fcK, Template) and isinstance(fcL, Template):
+            if fcK == fcL:
+                return 1.0
+            # Symmetrize DYN-DYN similarity: (sim(A, B) + sim(B, A)) / 2.0
+            sim_KL = 1.0 - 0.4 * fcL.distToNearest(fcK.baseSegments, calc)
+            sim_LK = 1.0 - 0.4 * fcK.distToNearest(fcL.baseSegments, calc)
+            return float((sim_KL + sim_LK) / 2.0)
+        elif isinstance(fcK, Template) and isinstance(fcL, MessageSegment):
+            mod = 0.6 if set(fcL.bytes) != {0} else 0.1
+            return float(1.0 - fcK.distToNearest(fcL, calc) * mod)
+        elif isinstance(fcL, Template) and isinstance(fcK, MessageSegment):
+            mod = 0.6 if set(fcK.bytes) != {0} else 0.1
+            return float(1.0 - fcL.distToNearest(fcK, calc) * mod)
+        elif isinstance(fcK, MessageSegment) and isinstance(fcL, MessageSegment):
+            mod = 0.4 if (set(fcK.bytes) != {0} or set(fcL.bytes) != {0}) else 0.1
+            return float(1.0 - calc.pairDistance(fcK, fcL) * mod)
+        return 0.0
+
     def generateHirsch(self, mmg=(0, -1, 5)):
-        """TODO fix the non-symmetric DYN-DYN similarity."""
+        """Generate Hirschberg aligner on symmetric field class similarity matrix."""
         alignedFields = {clunu: [field for field in zip(*cluelms)] for clunu, cluelms in self.alignedClusters.items() if
                          clunu != -1}
         statDynFields = dict()
@@ -45,21 +75,8 @@ class ClusterAligner(object):
         # generate a similarity matrix for field-classes (static-dynamic)
         statDynValues = list(set(chain.from_iterable(statDynFields.values())))
 
-
         fcSimMatrix = numpy.array([[
-            # 1.0 if fcL.bytes == fcK.bytes else
-            1.0 - 0.4 * fcL.distToNearest(fcK.baseSegments, self.dc)  # DYN-DYN similarity
-            if isinstance(fcL, Template) and isinstance(fcK, Template)
-            else 1.0 - fcL.distToNearest(fcK, self.dc)  # DYN-STA similarity, modified 00 field
-                 * (0.6 if set(fcK.bytes) != {0} else 0.1)
-            if isinstance(fcL, Template) and isinstance(fcK, MessageSegment)
-            else 1.0 - fcK.distToNearest(fcL, self.dc)  # STA-DYN similarity, modified 00 field  min(0.2,
-                 * (0.6 if set(fcK.bytes) != {0} else 0.1)
-            if isinstance(fcK, Template) and isinstance(fcL, MessageSegment)
-            else 1.0 - self.dc.pairDistance(fcK, fcL)  # STA-STA similarity, modified 00 field
-                 * (0.4 if set(fcK.bytes) != {0} or set(fcL.bytes) != {0} else 0.1)
-            if isinstance(fcK, MessageSegment) and isinstance(fcL, MessageSegment)
-            else 0.0
+            self._pairSimilarity(fcK, fcL)
             for fcL in statDynValues] for fcK in statDynValues])
 
         # fcdc = DistanceCalculator(statDynValues)

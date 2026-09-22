@@ -2,14 +2,18 @@
 Unit tests for NEMETYL cluster merging and consensus realignment in TypeIdentificationByAlignment.
 """
 
+import itertools
+import math
 import unittest
 from collections import OrderedDict
+import numpy
 
 from nemere.core.message import RawMessage
 from nemere.inference.analyzers import Value
 from nemere.inference.segments import MessageSegment
-from nemere.inference.templates import DistanceCalculator
+from nemere.inference.templates import DistanceCalculator, Template
 from nemere.alignment.alignMessages import SegmentedMessages, TypeIdentificationByAlignment
+from nemere.alignment.clusterMerging import ClusterAligner, ClusterMerger
 
 
 class TestClusterMergingRealignment(unittest.TestCase):
@@ -127,6 +131,114 @@ class TestClusterMergingRealignment(unittest.TestCase):
         self.assertEqual(set(tyl.alignedClusters.keys()), {"{0, 1}", 2})
         self.assertEqual(len(tyl.alignedClusters["{0, 1}"]), 3)
         self.assertEqual(tyl.alignedClusters[2], orig_cluster2_aln)
+
+
+class TestClusterAlignerSymmetry(unittest.TestCase):
+    def setUp(self):
+        DistanceCalculator.debug = False
+        # Construct a variety of messages including zeros, fixed patterns, and varying bytes
+        msgs_data = [
+            bytes([0x00, 0x00, 0x00, 0x00]),
+            bytes([0x01, 0x02, 0x03, 0x04]),
+            bytes([0x01, 0x02, 0x03, 0x05]),
+            bytes([0x01, 0x02, 0x0A, 0x0B]),
+            bytes([0x10, 0x20, 0x30, 0x40]),
+            bytes([0x50, 0x60, 0x70, 0x80]),
+            bytes([0xAA, 0xBB, 0xCC, 0xDD]),
+            bytes([0xEE, 0xFF, 0x00, 0x11]),
+        ]
+        self.raw_msgs = [RawMessage(d) for d in msgs_data]
+        self.analyzers = [Value(m) for m in self.raw_msgs]
+        self.segments = [
+            MessageSegment(an, 0, 4) for an in self.analyzers
+        ]
+        self.dc = DistanceCalculator(self.segments)
+
+        # Construct multiple templates with different subsets of segments
+        self.t_zero = Template(tuple(ClusterMerger.FC_DYN), [self.segments[0]])
+        self.t_zero.medoid = self.dc.findMedoid(self.t_zero.baseSegments)
+
+        self.t_cluster1 = Template(tuple(ClusterMerger.FC_DYN), [self.segments[1], self.segments[2]])
+        self.t_cluster1.medoid = self.dc.findMedoid(self.t_cluster1.baseSegments)
+
+        self.t_cluster2 = Template(tuple(ClusterMerger.FC_DYN), [self.segments[3], self.segments[4], self.segments[5]])
+        self.t_cluster2.medoid = self.dc.findMedoid(self.t_cluster2.baseSegments)
+
+        self.t_cluster3 = Template(tuple(ClusterMerger.FC_DYN), [self.segments[6], self.segments[7]])
+        self.t_cluster3.medoid = self.dc.findMedoid(self.t_cluster3.baseSegments)
+
+        self.templates = [self.t_zero, self.t_cluster1, self.t_cluster2, self.t_cluster3]
+        self.all_entities = self.segments + self.templates
+        self.aligner = ClusterAligner({}, self.dc)
+
+    def test_pair_similarity_symmetry_all_permutations(self):
+        """
+        Property-based test: For all pairs (A, B) across MessageSegments and Templates,
+        verify that _pairSimilarity(A, B) == _pairSimilarity(B, A).
+        """
+        for a, b in itertools.product(self.all_entities, self.all_entities):
+            sim_ab = self.aligner._pairSimilarity(a, b)
+            sim_ba = self.aligner._pairSimilarity(b, a)
+            self.assertTrue(
+                math.isclose(sim_ab, sim_ba, abs_tol=1e-12),
+                f"Asymmetry detected for pair ({type(a).__name__}, {type(b).__name__}): "
+                f"sim(a, b)={sim_ab} != sim(b, a)={sim_ba}"
+            )
+            if a == b:
+                self.assertAlmostEqual(sim_ab, 1.0, places=5)
+
+    def test_dyn_dyn_asymmetric_underlying_distances_symmetry(self):
+        """
+        Verify that DYN-DYN similarity is symmetric even when one template's base segments
+        are a strict subset of another or have asymmetric nearest distances.
+        """
+        # Template A with 1 segment, Template B with 3 segments (including segments not in A)
+        t_small = Template(tuple(ClusterMerger.FC_DYN), [self.segments[1]])
+        t_large = Template(tuple(ClusterMerger.FC_DYN), [self.segments[1], self.segments[4], self.segments[5]])
+
+        sim_small_large = self.aligner._pairSimilarity(t_small, t_large)
+        sim_large_small = self.aligner._pairSimilarity(t_large, t_small)
+
+        self.assertEqual(sim_small_large, sim_large_small)
+
+        # Verify direct computation formula: (sim_KL + sim_LK) / 2.0
+        raw_sim_1 = 1.0 - 0.4 * t_large.distToNearest(t_small.baseSegments, self.dc)
+        raw_sim_2 = 1.0 - 0.4 * t_small.distToNearest(t_large.baseSegments, self.dc)
+        expected = (raw_sim_1 + raw_sim_2) / 2.0
+        self.assertAlmostEqual(sim_small_large, expected, places=7)
+
+    def test_generate_hirsch_produces_symmetric_matrix(self):
+        """
+        Verify that generateHirsch generates a fully symmetric similarity matrix
+        for clusters with both static and dynamic fields.
+        """
+        aligned_clusters = {
+            0: [
+                (self.segments[1], self.segments[0]),
+                (self.segments[2], self.segments[0]),
+            ],
+            1: [
+                (self.segments[3], self.segments[6]),
+                (self.segments[4], self.segments[7]),
+            ],
+            2: [
+                (self.segments[5], self.segments[0]),
+                (self.segments[5], self.segments[0]),
+            ]
+        }
+        aligner = ClusterAligner(aligned_clusters, self.dc)
+        fclassHirsch, statDynFields, statDynValues = aligner.generateHirsch()
+
+        sim_matrix = numpy.array([
+            [aligner._pairSimilarity(fcK, fcL) for fcL in statDynValues]
+            for fcK in statDynValues
+        ])
+
+        # Check that matrix is symmetric: M == M.T
+        self.assertTrue(
+            numpy.allclose(sim_matrix, sim_matrix.T, atol=1e-12),
+            f"Similarity matrix is not symmetric:\n{sim_matrix}"
+        )
 
 
 if __name__ == "__main__":
