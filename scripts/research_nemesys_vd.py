@@ -99,17 +99,23 @@ if __name__ == '__main__':
 
     startsegmentation = time.time()
     if args.bcdg:
-        bcdg = [BitCongruenceDeltaGauss(msg, sigma) for msg in specimens.messagePool.keys()]
+        bcdg = [BitCongruenceDeltaGauss(msg) for msg in specimens.messagePool.keys()]
+        for bc in bcdg:
+            bc.setAnalysisParams(sigma)
+            bc.analyze()
     else:
-        bcdg = [ValueVariance(msg, sigma) for msg in specimens.messagePool.keys()]
-    segmentsPerMsg = [bc.segments for bc in bcdg]
+        bcdg = [ValueVariance(msg) for msg in specimens.messagePool.keys()]
+        for bc in bcdg:
+            bc.analyze()
+    segmentsPerMsg = [bc.messageSegmentation() for bc in bcdg]
     runtimeSegmentation = time.time() - startsegmentation
 
     print('Segmented in {:.3f}s'.format(runtimeSegmentation))
     print("Refine segments...")
 
+    startrefinement = time.time()
     refinedPerMsg = charRefinements(segmentsPerMsg)
-    runtimeRefinement = time.time() - startsegmentation
+    runtimeRefinement = time.time() - startrefinement
 
     print('Segmented and refined in {:.3f}s'.format(runtimeRefinement))
 

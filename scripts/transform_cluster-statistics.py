@@ -36,8 +36,21 @@ def typedrecallsums(clusterlist: List) -> Dict[str, float]:
     return trsums
 
 
+from argparse import ArgumentParser
+
+
 if __name__ == '__main__':
-    target_folder = sys.argv[1] if len(sys.argv) > 1 else reportFolder
+    parser = ArgumentParser(
+        description="Transform segment-cluster-statistics.csv into a scoreTable.csv summary."
+    )
+    parser.add_argument(
+        'target_folder',
+        nargs='?',
+        default=reportFolder,
+        help="Target folder containing segment-cluster-statistics.csv (default: 'reports')."
+    )
+    args = parser.parse_args()
+    target_folder = args.target_folder
     scStatsFile = os.path.join(target_folder, 'segment-cluster-statistics.csv')
     if not os.path.isfile(scStatsFile):
         print(f"Stats file not found: {scStatsFile}")
