@@ -9,7 +9,7 @@ import IPython
 import numpy
 import pandas
 from bitstring import Bits
-from typing import Dict, List, Tuple, Union, Type
+from typing import Dict, List, Tuple, Union, Type, Optional
 # from scipy.ndimage.filters import gaussian_filter1d
 from scipy.ndimage import gaussian_filter1d
 
@@ -1549,16 +1549,50 @@ class Value(MessageAnalyzer):
     """
     Simply returns the byte values of the message.
 
-    LOL. this is CumulatedProgressionDelta == ValueProgression == Value. :-D
-
     Alternative Idea
     ====
     A difference quotient of n > 1 (8, 6, 4) may show regularly recurring 0s for consecutive fields
-        of equal length ant type.
+        of equal length and type.
     """
     @property
     def domain(self):
         return 0, 255 if self.unit == MessageAnalyzer.U_BYTE else 128
+
+    def __init__(self, message: AbstractMessage, unit=MessageAnalyzer.U_BYTE,
+                 epsfact: Union[float, str, Tuple] = 0.3):
+        super().__init__(message, unit)
+        self._epsfact = None
+        self.setAnalysisParams(epsfact)
+
+    def setAnalysisParams(self, epsfact: Union[float, str, Tuple] = 0.3):
+        """
+        Configure the steepness threshold factor.
+
+        :param epsfact: Range deviation fraction (float in (0, 1]) or 'auto' for dynamic inference.
+        """
+        if isinstance(epsfact, (tuple, list)):
+            self._epsfact = epsfact[0]
+        else:
+            self._epsfact = epsfact
+
+    @property
+    def epsfact(self) -> float:
+        """Return configured epsfact or infer dynamically from data variance."""
+        if self._epsfact == "auto" or self._epsfact is None:
+            return self._inferEpsFact()
+        return float(self._epsfact)
+
+    def _inferEpsFact(self) -> float:
+        """Dynamically infer epsfact threshold from sequence variance and dynamic range."""
+        vals = self.values
+        if not vals or len(vals) < 2:
+            return 0.3
+        std = float(numpy.std(vals))
+        data_range = float(max(vals) - min(vals))
+        if data_range == 0:
+            return 0.3
+        # Adaptive threshold: normalized spread bounded between 0.05 and 0.45
+        return float(numpy.clip(1.0 - (std / (data_range / 2.0 + 1e-6)), 0.05, 0.45))
 
     def analyze(self):
         """
@@ -1573,17 +1607,20 @@ class Value(MessageAnalyzer):
         else:
             return MessageAnalyzer.nibblesFromBytes(self.message.data)
 
-    def messageSegmentation(self) -> List[MessageSegment]:
+    def messageSegmentation(self, epsfact: Optional[Union[float, str]] = None) -> List[MessageSegment]:
         """
-        produces very bad/unusable results.
+        Segment message based on steep value changes.
 
-        :return:
+        :param epsfact: Allowed range deviation factor or 'auto' for dynamic inference from variance.
+        :return: List of MessageSegment objects.
         """
         if not self.values:
             self.analyze()
 
-        # sudden drop (inversion?) in progression delta steepness.
-        sc = self.steepChanges(.3)  # TODO iterate best value
+        factor = self.epsfact if epsfact is None else (
+            self._inferEpsFact() if epsfact == "auto" else float(epsfact)
+        )
+        sc = self.steepChanges(factor)
 
         cutat = numpy.add(sorted(set(sc)), self._startskip).tolist()
         if len(cutat) == 0 or cutat[0] != 0:
@@ -1596,19 +1633,20 @@ class Value(MessageAnalyzer):
             segments.append(MessageSegment(self, cutCurr, cutNext-cutCurr))
         return segments
 
-    def steepChanges(self, epsfact: float=.1):
+    def steepChanges(self, epsfact: Optional[float] = None):
         """
         From the top of the value range to the bottom of the value range directly.
 
         :param epsfact: value deviation towards the middle considered to be at the limits of the value range.
         :return:
         """
-        if epsfact > 1 or epsfact <= 0:
+        factor = self.epsfact if epsfact is None else float(epsfact)
+        if factor > 1 or factor <= 0:
             raise ValueError('epsilon factor for allowed range deviation is below 0 or above 1.')
 
         vmin = min(self.values)
         vmax = max(self.values)
-        epsilon = (vmax - vmin) * epsfact
+        epsilon = (vmax - vmin) * factor
         emin = vmin + epsilon
         emax = vmax - epsilon
         return [ ix

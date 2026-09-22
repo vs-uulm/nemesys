@@ -124,6 +124,7 @@ if __name__ == '__main__':
         refinement=DEFAULT_REFINEMENT_METHODS,
         refinement_default=DEFAULT_REFINEMENT_METHODS[-2],
         plots=True,
+        merging=True,
     )
     parser.add_argument('-r', '--no-groundtruth', default=False, action='store_true',
                         help='Do not load/parse groundtruth dissections via tshark.')
@@ -151,7 +152,8 @@ if __name__ == '__main__':
     segmentedMessages = fromCache.segmentedMessages
     specimens, comparator, dc = fromCache.specimens, fromCache.comparator, fromCache.dc
 
-    tyl = TypeIdentificationByAlignment(dc, segmentedMessages, tokenizer, specimens.messagePool)
+    tyl_kwargs = ctx.merging_params if ctx.merging_params is not None else {}
+    tyl = TypeIdentificationByAlignment(dc, segmentedMessages, tokenizer, specimens.messagePool, **tyl_kwargs)
     tyl.clusterMessages()
     inferenceParams = TitleBuilder(tokenizer, args.refinement, args.sigma, tyl.clusterer)
 

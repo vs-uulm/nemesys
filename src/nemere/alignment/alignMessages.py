@@ -479,7 +479,13 @@ class TypeIdentificationByAlignment(object):
     """
 
     def __init__(self, dc: DistanceCalculator, segmentedMessages: Sequence[Tuple[MessageSegment]],
-                 tokenizer: str, messagePool: OrderedDict[AbstractMessage, RawMessage]):
+                 tokenizer: str, messagePool: OrderedDict[AbstractMessage, RawMessage],
+                 mismatchGrace: float = 0.2,
+                 chainMergeRatio: float = 0.66,
+                 maxGapRatio: float = 0.4,
+                 dynStaDistThreshold: float = 0.7,
+                 staMismatchDistThreshold: float = 0.1,
+                 mmg: Tuple[int, int, int] = (0, -1, 5)):
         """
         Initialize the TYL instance to hold all results in its attributes.
         clusterAlignSplitMerge() must be called to perform the inference.
@@ -488,9 +494,21 @@ class TypeIdentificationByAlignment(object):
         :param segmentedMessages:
         :param tokenizer:
         :param messagePool:
+        :param mismatchGrace: Mismatch tolerance for segment pairwise distance in cluster merging.
+        :param chainMergeRatio: Maximum fraction of total clusters a single merge chain may encompass.
+        :param maxGapRatio: Maximum allowed ratio of gaps in aligned field classes.
+        :param dynStaDistThreshold: Distance threshold for DYN-STA matching conditions.
+        :param staMismatchDistThreshold: Pairwise distance threshold to detect static field value conflicts.
+        :param mmg: Mismatch / gap penalty parameters tuple for Hirschberg alignment.
         """
         self._dc, self._segmentedMessages = dc, segmentedMessages
         self._tokenizer, self._messagePool = tokenizer, messagePool
+        self.mismatchGrace = mismatchGrace
+        self.chainMergeRatio = chainMergeRatio
+        self.maxGapRatio = maxGapRatio
+        self.dynStaDistThreshold = dynStaDistThreshold
+        self.staMismatchDistThreshold = staMismatchDistThreshold
+        self.mmg = mmg
         self.sm = None  # type: Union[None, SegmentedMessages]
         self.eps = None  # type: Union[None, float]
         self.messageTupClusters = None  # type: Union[None, Dict[int, List[Tuple[MessageSegment]]]]
@@ -593,7 +611,15 @@ class TypeIdentificationByAlignment(object):
         from nemere.alignment.clusterMerging import ClusterMerger
         print("Check for cluster merge candidates...")
         # ClusterMerger
-        clustermerger = ClusterMerger(self.alignedClusters, self._dc, self.messageTupClusters)
+        clustermerger = ClusterMerger(
+            self.alignedClusters, self._dc, self.messageTupClusters,
+            mismatchGrace=self.mismatchGrace,
+            chainMergeRatio=self.chainMergeRatio,
+            maxGapRatio=self.maxGapRatio,
+            dynStaDistThreshold=self.dynStaDistThreshold,
+            staMismatchDistThreshold=self.staMismatchDistThreshold,
+            mmg=self.mmg,
+        )
         self.messageTupClusters = clustermerger.merge(self._isNemesys)
         self.messageObjClusters = {lab: [self._messagePool[element[0].message] for element in segseq]
                               for lab, segseq in self.messageTupClusters.items()}

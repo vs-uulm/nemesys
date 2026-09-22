@@ -151,6 +151,26 @@ def add_disable_cache_argument(parser: argparse.ArgumentParser,
     parser.add_argument("-c", "--disable-cache", action="store_true", help=help_text)
 
 
+def add_merging_arguments(parser: argparse.ArgumentParser) -> None:
+    """Add configurable heuristics arguments for cluster merging."""
+    parser.add_argument("--chain-merge-ratio", "--chainmergeratio", type=float, default=0.66,
+                        help="Maximum fraction of total clusters a single merge chain may encompass (default: 0.66).")
+    parser.add_argument("--mismatch-grace", "--mismatchgrace", type=float, default=0.2,
+                        help="Mismatch tolerance for segment pairwise distance in cluster merging (default: 0.2).")
+    parser.add_argument("--max-gap-ratio", "--maxgapratio", type=float, default=0.4,
+                        help="Maximum allowed ratio of gaps in aligned field classes (default: 0.4).")
+    parser.add_argument("--dyn-sta-dist", "--dynstadist", type=float, default=0.7,
+                        help="Distance threshold for DYN-STA matching conditions (default: 0.7).")
+    parser.add_argument("--sta-mismatch-dist", "--stamismatchdist", type=float, default=0.1,
+                        help="Pairwise distance threshold to detect static field value conflicts (default: 0.1).")
+
+
+def add_analyzer_arguments(parser: argparse.ArgumentParser) -> None:
+    """Add analyzer threshold arguments."""
+    parser.add_argument("--value-steepness", "--valuesteepness", type=str, default="0.3",
+                        help="Epsilon factor threshold (float or 'auto') for Value analyzer steepChanges segmentation (default: 0.3).")
+
+
 def build_argument_parser(
     description: str,
     pcap: bool = True,
@@ -170,6 +190,8 @@ def build_argument_parser(
     relative_distances: bool = False,
     write_segments: bool = False,
     disable_cache: bool = False,
+    merging: bool = False,
+    analyzer: bool = False,
 ) -> argparse.ArgumentParser:
     """
     Factory function to construct an ArgumentParser configured with standard NEMERE CLI flags.
@@ -202,6 +224,10 @@ def build_argument_parser(
         add_write_segments_argument(parser)
     if disable_cache:
         add_disable_cache_argument(parser)
+    if merging:
+        add_merging_arguments(parser)
+    if analyzer:
+        add_analyzer_arguments(parser)
 
     return parser
 
@@ -317,6 +343,8 @@ class RunnerContext:
     tokenizer: Optional[str] = None
     little_endian: bool = False
     with_plots: bool = False
+    merging_params: Optional[Dict[str, Any]] = None
+    analyzer_params: Optional[Dict[str, Any]] = None
 
 
 def bootstrap_runner(
@@ -373,6 +401,19 @@ def bootstrap_runner(
                 collected_subclusters=collected_subclusters,
             )
 
+    merging_params = {
+        "mismatchGrace": getattr(args, "mismatch_grace", 0.2),
+        "chainMergeRatio": getattr(args, "chain_merge_ratio", 0.66),
+        "maxGapRatio": getattr(args, "max_gap_ratio", 0.4),
+        "dynStaDistThreshold": getattr(args, "dyn_sta_dist", 0.7),
+        "staMismatchDistThreshold": getattr(args, "sta_mismatch_dist", 0.1),
+    } if hasattr(args, "chain_merge_ratio") or hasattr(args, "mismatch_grace") else None
+
+    raw_steepness = getattr(args, "value_steepness", None)
+    analyzer_params = {
+        "value_steepness": float(raw_steepness) if raw_steepness not in (None, "auto") else raw_steepness
+    } if raw_steepness is not None else None
+
     return RunnerContext(
         args=args,
         filechecker=filechecker,
@@ -382,4 +423,6 @@ def bootstrap_runner(
         tokenizer=tokenizer,
         little_endian=little_endian,
         with_plots=with_plots,
+        merging_params=merging_params,
+        analyzer_params=analyzer_params,
     )

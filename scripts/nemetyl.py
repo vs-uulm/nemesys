@@ -64,6 +64,7 @@ if __name__ == '__main__':
         refinement=DEFAULT_REFINEMENT_METHODS,
         refinement_default=DEFAULT_REFINEMENT_METHODS[-2],
         plots=True,
+        merging=True,
     )
     args = parser.parse_args()
 
@@ -93,7 +94,8 @@ if __name__ == '__main__':
 
     # # # # # # # # # # # # # # # # # # # # # # # #
     # Start the NEMETYL inference process
-    tyl = TypeIdentificationByAlignment(dc, segmentedMessages, tokenizer, specimens.messagePool)
+    tyl_kwargs = ctx.merging_params if ctx.merging_params is not None else {}
+    tyl = TypeIdentificationByAlignment(dc, segmentedMessages, tokenizer, specimens.messagePool, **tyl_kwargs)
     # # # # # # # # # # # # # # # # # # # # # # # #
 
     # # # # # # # # # # # # # # # # # # # # # # # #
