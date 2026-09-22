@@ -908,13 +908,15 @@ class RelocatePCA(object):
         """
         self._similarSegments = similarSegments
         self._eigen = eigenValuesAndVectors if eigenValuesAndVectors is not None \
-            else numpy.linalg.eigh(similarSegments.cov)
+            else RelocatePCA.computeEigen(similarSegments.cov)
         """Tuple of eigenvalues (one-dimensional ndarray) and eigenvectors (two-dimensional ndarray)"""
         self._screeKnee = screeKnee if screeKnee is not None \
             else RelocatePCA.screeKneedle(self._eigen)
 
-        self._screeThresh = max(self._screeKnee, RelocatePCA.screeMinThresh, max(self._eigen[0]) / 10) \
-                                if any(self._eigen[0] < RelocatePCA.screeMinThresh) \
+        maxEigen = max(self._eigen[0]) if len(self._eigen[0]) > 0 else 0.0
+        hasLowEigen = any(self._eigen[0] < RelocatePCA.screeMinThresh) if len(self._eigen[0]) > 0 else False
+        self._screeThresh = max(self._screeKnee, RelocatePCA.screeMinThresh, maxEigen / 10) \
+                                if hasLowEigen \
                                 else RelocatePCA.screeMinThresh
         """
             defines a minimum for any principal component, that is
@@ -945,6 +947,32 @@ class RelocatePCA(object):
         return self._eigen
 
     @staticmethod
+    def computeEigen(cov: numpy.ndarray, epsilon: float = 1e-6) -> Tuple[numpy.ndarray, numpy.ndarray]:
+        """
+        Compute eigen-decomposition of a covariance matrix with Tikhonov regularization
+        to prevent numerical instability on low-variance or collinear segment clusters.
+
+        :param cov: Covariance matrix.
+        :param epsilon: Tikhonov regularization factor (added to diagonal).
+        :return: Tuple of eigenvalues and eigenvectors.
+        """
+        if cov is None or cov.size == 0:
+            return numpy.array([]), numpy.empty((0, 0))
+        cov_clean = numpy.nan_to_num(cov, nan=0.0, posinf=0.0, neginf=0.0)
+        cov_sym = (cov_clean + cov_clean.T) / 2.0
+        if cov_sym.ndim == 2 and cov_sym.shape[0] == cov_sym.shape[1] and cov_sym.shape[0] > 0:
+            cov_reg = cov_sym + epsilon * numpy.eye(cov_sym.shape[0])
+        else:
+            cov_reg = cov_sym
+        try:
+            eigenvalues, eigenvectors = numpy.linalg.eigh(cov_reg)
+        except numpy.linalg.LinAlgError:
+            cov_reg = cov_reg + (epsilon * 10) * numpy.eye(cov_sym.shape[0])
+            eigenvalues, eigenvectors = numpy.linalg.eigh(cov_reg)
+        eigenvalues = numpy.maximum(eigenvalues, 0.0)
+        return eigenvalues, eigenvectors
+
+    @staticmethod
     def screeKneedle(eigenValuesAndVectors: Tuple[numpy.ndarray, numpy.ndarray]) -> float:
         """
         Scree is the name of the downward curve of the eigenvalues of the principal components. Typically, it has a
@@ -956,6 +984,8 @@ class RelocatePCA(object):
         :param eigenValuesAndVectors:
         :return: y-value of the knee, 0 if there is no knee.
         """
+        if eigenValuesAndVectors is None or len(eigenValuesAndVectors[0]) == 0:
+            return 0.0
         scree = list(reversed(sorted(eigenValuesAndVectors[0].tolist())))
         try:
             import warnings
@@ -1015,7 +1045,7 @@ class RelocatePCA(object):
         eigenVnV = dict()
         screeKnees = dict()
         for cid in interestingClusters.copy():
-            eigen = numpy.linalg.eigh(fTypeContext[cid].cov)  # type: Tuple[numpy.ndarray, numpy.ndarray]
+            eigen = RelocatePCA.computeEigen(fTypeContext[cid].cov)  # type: Tuple[numpy.ndarray, numpy.ndarray]
             eigenVnV[cid] = eigen
             screeKnees[cid] = RelocatePCA.screeKneedle(eigen)
             if all(eigen[0] <= screeKnees[cid]):
@@ -1294,15 +1324,18 @@ class RelocatePCA(object):
         contribution = self._contribution
 
         if littleEndian:
-            contributingLoadingComponents = numpy.flip(contributingLoadingComponents)
-            contribution = numpy.flip(contribution)
+            contributingLoadingComponents = numpy.flip(contributingLoadingComponents, axis=0)
+            contribution = numpy.flip(contribution, axis=0)
 
         if conditionA:
             # lc (loading component) is equivalent to the byte offset in the message
             for lc in reversed(range(1, contributingLoadingComponents.shape[0])):
                 # a "significant" relative drop in covariance
-                relPCdelta = (abs(contribution[lc - 1]).max() - abs(contribution[lc]).max()) \
-                             / abs(contribution[lc - 1]).max()
+                maxPrev = abs(contribution[lc - 1]).max()
+                if maxPrev > 0:
+                    relPCdelta = (maxPrev - abs(contribution[lc]).max()) / maxPrev
+                else:
+                    relPCdelta = 0.0
 
                 if not contributingLoadingComponents[lc] and contributingLoadingComponents[lc - 1] \
                         and relPCdelta > RelocatePCA.pcDeltaMin:
@@ -1361,7 +1394,10 @@ class RelocatePCA(object):
         eigVsorted = list(reversed(sorted([(val, vec) for val, vec in zip(
             self._eigen[0][self.principalComponents], self.contribution.T)],
                                           key=lambda x: x[0])))
-        eigVecS = numpy.array([colVec[1] for colVec in eigVsorted]).T
+        if len(eigVsorted) > 0:
+            eigVecS = numpy.array([colVec[1] for colVec in eigVsorted]).T
+        else:
+            eigVecS = numpy.empty((self.similarSegments.length if hasattr(self.similarSegments, 'length') else 0, 0))
 
         # TODO caveat: precision of numerical method for cov or eigen does not suffice for near zero resolution
         #  in all cases. e. g. setting nearZero to 0.003 indeterministically results in a false negative for the
@@ -1375,26 +1411,27 @@ class RelocatePCA(object):
         # for rank in range(eigVecS.shape[1]):
         # rank = 0
 
+        pcLoadings = numpy.flip(eigVecS, axis=0) if littleEndian else eigVecS
         rnzCount = 0
-        for lc in range(1, eigVecS.shape[0]):
+        for lc in range(1, pcLoadings.shape[0]):
             # alternative: just one PC
             # pcLoadings = eigVecS[:, rank]
 
-            if littleEndian:
-                pcLoadings = numpy.flip(eigVecS)
-            else:
-                pcLoadings = eigVecS
             if all(abs(pcLoadings[lc - 1]) < RelocatePCA.relaxedNearZero):
                 rnzCount += 1
             else:
                 rnzCount = 0
-            relPCdelta = (abs(pcLoadings[lc]).max() - abs(pcLoadings[lc - 1]).max()) / abs(pcLoadings[lc]).max()
+            maxCurr = abs(pcLoadings[lc]).max()
+            if maxCurr > 0:
+                relPCdelta = (maxCurr - abs(pcLoadings[lc - 1]).max()) / maxCurr
+            else:
+                relPCdelta = 0.0
 
             if conditionE1 \
                     and all(abs(pcLoadings[lc - 1]) < RelocatePCA.nearZero) \
                     and any(abs(pcLoadings[lc]) > RelocatePCA.notableContrib):
                 if littleEndian:
-                    offset = eigVecS.shape[0] - lc
+                    offset = pcLoadings.shape[0] - lc
                 else:
                     offset = lc
                 # # # # # # # # # # # # # # # # # # # # # # # #
@@ -1436,7 +1473,7 @@ class RelocatePCA(object):
                     # # that is away more than 1 position from another new cut (see smb tf03), leads to only one FP
                     # not any(nearBound in relocate for nearBound in [lc, lc - 1, lc + 1]):
                 if littleEndian:
-                    offset = eigVecS.shape[0] - lc
+                    offset = pcLoadings.shape[0] - lc
                 else:
                     offset = lc
                 # # # # # # # # # # # # # # # # # # # # # # # #
@@ -1461,7 +1498,7 @@ class RelocatePCA(object):
                             "all", rnzCount,
                             repr(offset not in mostCommonTrueBounds) if comparator else "",
                             repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
-                            lc, max(abs(pcLoadings[lc - 1])), max(abs(pcLoadings[lc]))
+                            offset, max(abs(pcLoadings[lc - 1])), max(abs(pcLoadings[lc]))
                         ])
                 relocate.append(offset)
 
@@ -1473,14 +1510,14 @@ class RelocatePCA(object):
         # # Condition f: inversion of loading of the first principal component if it has a "notable" loading, i. e.,
         # transition from/to: -0.5 <  --|--  > 0.5
         # just concerns ntp tf01
-        if conditionF:
-            # TODO little endian not implemented!
-            for lc in range(1, eigVecS.shape[0]):
-                pcLoadings = eigVecS[:, 0]
-                if pcLoadings[lc - 1] < -RelocatePCA.relaxedNotableContrib \
-                            and pcLoadings[lc] > RelocatePCA.relaxedNotableContrib \
-                        or pcLoadings[lc - 1] > RelocatePCA.relaxedNotableContrib \
-                            and pcLoadings[lc] < -RelocatePCA.relaxedNotableContrib:
+        if conditionF and eigVecS.shape[1] > 0:
+            pcLoadingsF = numpy.flip(eigVecS[:, 0], axis=0) if littleEndian else eigVecS[:, 0]
+            for lc in range(1, pcLoadingsF.shape[0]):
+                if pcLoadingsF[lc - 1] < -RelocatePCA.relaxedNotableContrib \
+                            and pcLoadingsF[lc] > RelocatePCA.relaxedNotableContrib \
+                        or pcLoadingsF[lc - 1] > RelocatePCA.relaxedNotableContrib \
+                            and pcLoadingsF[lc] < -RelocatePCA.relaxedNotableContrib:
+                    offset = pcLoadingsF.shape[0] - lc if littleEndian else lc
 
                     # # # # # # # # # # # # # # # # # # # # # # # #
                     # write statistics
@@ -1503,24 +1540,23 @@ class RelocatePCA(object):
                                 trace, self.similarSegments.fieldtype, len(self.similarSegments.baseSegments),
                                 self.similarSegments.length, sum(self.principalComponents),
                                 eigVsorted[0][0],
-                                repr(lc not in mostCommonTrueBounds) if comparator else "",
-                                repr(any(nearBound in relocate for nearBound in [lc, lc - 1, lc + 1])),
-                                lc, abs(pcLoadings[lc - 1]), abs(pcLoadings[lc])
+                                repr(offset not in mostCommonTrueBounds) if comparator else "",
+                                repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
+                                offset, abs(pcLoadingsF[lc - 1]), abs(pcLoadingsF[lc])
                             ])
 
-                    relocate.append(lc)
+                    relocate.append(offset)
 
         # # Condition g:
         if conditionG and eigVecS.shape[1] > 1:
-            # TODO little endian not implemented!
             smallLoadingDelta = 0.5
+            pcLoadingsG = numpy.flip(eigVecS, axis=0) if littleEndian else eigVecS
 
-            for lc in range(1, eigVecS.shape[0]):
-                pcLoadings = eigVecS
-
-                if max(pcLoadings[lc - 1]) - min(pcLoadings[lc - 1]) < smallLoadingDelta \
-                        < pcLoadings[lc - 1].mean() - pcLoadings[lc].mean() \
-                        and max(pcLoadings[lc]) - min(pcLoadings[lc]) < smallLoadingDelta:
+            for lc in range(1, pcLoadingsG.shape[0]):
+                if max(pcLoadingsG[lc - 1]) - min(pcLoadingsG[lc - 1]) < smallLoadingDelta \
+                        < pcLoadingsG[lc - 1].mean() - pcLoadingsG[lc].mean() \
+                        and max(pcLoadingsG[lc]) - min(pcLoadingsG[lc]) < smallLoadingDelta:
+                    offset = pcLoadingsG.shape[0] - lc if littleEndian else lc
 
                     # # # # # # # # # # # # # # # # # # # # # # # #
                     # write statistics
@@ -1544,15 +1580,15 @@ class RelocatePCA(object):
                             segcsv.writerow([
                                 trace, self.similarSegments.fieldtype, len(self.similarSegments.baseSegments),
                                 self.similarSegments.length, sum(self.principalComponents),
-                                repr(lc not in mostCommonTrueBounds) if comparator else "",
-                                repr(any(nearBound in relocate for nearBound in [lc, lc - 1, lc + 1])),
-                                lc,
-                                max(pcLoadings[lc - 1]) - min(pcLoadings[lc - 1]),
-                                max(pcLoadings[lc]) - min(pcLoadings[lc]),
-                                pcLoadings[lc - 1].mean() - pcLoadings[lc].mean()
+                                repr(offset not in mostCommonTrueBounds) if comparator else "",
+                                repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
+                                offset,
+                                max(pcLoadingsG[lc - 1]) - min(pcLoadingsG[lc - 1]),
+                                max(pcLoadingsG[lc]) - min(pcLoadingsG[lc]),
+                                pcLoadingsG[lc - 1].mean() - pcLoadingsG[lc].mean()
                             ])
 
-                    relocate.append(lc)
+                    relocate.append(offset)
 
 
         return relocate
