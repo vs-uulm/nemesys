@@ -46,12 +46,13 @@ class MessagePlotter(object):
     # def figure(self):
     #     return self._figure
 
-    def writeOrShowFigure(self, plotfolder: str=None):
+    def writeOrShowFigure(self, plotfolder: str = None, overwrite: bool = False):
         """
         :param plotfolder: Folder to place the plot in. If not set, use reportFolder from nemere.utils.evaluationHelpers
+        :param overwrite: Whether to overwrite an existing plot file if not interactive.
 
         If isInteractive was set to true, show the plot in a window, else write it to a file,
-        if none of the same name already exists. Closes all figures afterwards.
+        if none of the same name already exists (unless overwrite=True). Closes all figures afterwards.
         """
         if plotfolder is None:
             plotfolder = reportFolder
@@ -63,11 +64,13 @@ class MessagePlotter(object):
         plt.suptitle('{} | {}'.format(pcapName, self._title))
         plt.tight_layout(rect=[0,0,1,1])
 
-        if not self._interactive and not exists(plotfile):
+        if self._interactive:
+            plt.show()
+        elif overwrite or not exists(plotfile):
             plt.savefig(plotfile)
             print('plot written to file', plotfile)
         else:
-            plt.show()
+            print('plot not saved. File {} already exists.'.format(plotfile))
         plt.close('all')
         # del self._figure
 
@@ -106,4 +109,3 @@ class MessagePlotter(object):
     def fig(self) -> plt.Figure:
         """Convenience property for future change of the class to use something else then pyplot."""
         return plt.gcf()
-

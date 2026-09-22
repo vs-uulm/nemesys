@@ -1,0 +1,226 @@
+"""
+End-to-End Integration Tests for Main Pipeline, Check, Transform, and Research Scripts.
+
+Automates functionality verification for all entry-point scripts:
+1. Core inference pipelines (nemesys, nemepca, nemeftr-prod, nemetyl)
+2. Check, debug, and exploratory scripts (check_*, debug_*, exploratory_*, legacy_*)
+3. Trace prep and transform scripts (prep_*, transform_*)
+4. Research scripts (research_*)
+"""
+
+import os
+import sys
+import shutil
+import subprocess
+from pathlib import Path
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+DATA_DIR = REPO_ROOT / "data"
+
+PCAP_DNS_2 = DATA_DIR / "deduped-orig" / "dns_ictf2010_deduped-2.pcap"
+PCAP_NTP_100 = DATA_DIR / "deduped-orig" / "ntp_SMIA-20111010_deduped-100.pcap"
+PCAP_NTP_MAXDIFF = DATA_DIR / "maxdiff-fromOrig" / "ntp_SMIA-20111010_maxdiff-100.pcap"
+
+
+def run_script(script_name: str, args: list, input_text: str = "exit\n", timeout: int = 60) -> subprocess.CompletedProcess:
+    """Helper to run a script in subprocess with repo root in PYTHONPATH and captured input."""
+    script_path = str(SCRIPTS_DIR / script_name)
+    cmd = [sys.executable, script_path] + [str(a) for a in args]
+
+    env = os.environ.copy()
+    src_path = str(REPO_ROOT / "src")
+    if "PYTHONPATH" in env:
+        env["PYTHONPATH"] = f"{src_path}:{env['PYTHONPATH']}"
+    else:
+        env["PYTHONPATH"] = src_path
+
+    res = subprocess.run(
+        cmd,
+        input=input_text.encode("utf-8") if input_text else None,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        cwd=str(REPO_ROOT),
+        env=env,
+        timeout=timeout,
+    )
+    return res
+
+
+class TestCoreScriptsE2E:
+    """Test core inference pipelines."""
+
+    def test_nemesys(self):
+        res = run_script("nemesys.py", ["--sigma", "0.6", str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"nemesys.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Segment messages..." in stdout or "Segmented and refined" in stdout
+
+    def test_nemepca(self):
+        res = run_script("nemepca.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"nemepca.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Segmented and refined" in stdout or "inferredMessages.tikz" in stdout
+
+    def test_nemeftr_prod_cluster_segments(self):
+        res = run_script("nemeftr-prod_cluster-segments.py", [str(PCAP_NTP_100)])
+        assert res.returncode == 0, f"nemeftr-prod_cluster-segments.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "clusters generated" in stdout
+
+    def test_nemetyl(self):
+        res = run_script("nemetyl.py", [str(PCAP_NTP_100)])
+        assert res.returncode == 0, f"nemetyl.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Clusters found" in stdout or "Align each cluster" in stdout
+
+
+class TestCheckAndExploratoryScriptsE2E:
+    """Test check, debug, exploratory, and legacy parsing scripts."""
+
+    def test_check_parse_compare(self):
+        res = run_script("check_parse-compare.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"check_parse-compare.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Dissection ran in" in stdout or "Loaded PCAP in:" in stdout
+
+    def test_check_parse_json(self):
+        res = run_script("check_parse-json.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"check_parse-json.py failed: {res.stderr.decode()}"
+
+    def test_check_pcap_info(self):
+        res = run_script("check_pcap-info.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"check_pcap-info.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Number of messages:" in stdout
+
+    def test_debug_parsing(self):
+        res = run_script("debug_parsing.py", ["--file", "data/deduped-orig/dns_ictf2010_deduped-2.pcap"])
+        assert res.returncode == 0, f"debug_parsing.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Parsed messages in: dissectedMessages" in stdout or "Dissection ran in" in stdout
+
+    def test_exploratory_nemetyl_cluster_merging(self):
+        res = run_script("exploratory_nemetyl_cluster_merging.py", [str(PCAP_NTP_100)])
+        assert res.returncode == 0, f"exploratory_nemetyl_cluster_merging.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Clusters found" in stdout
+
+    def test_exploratory_pca_investigations(self):
+        res = run_script("exploratory_pca_investigations.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"exploratory_pca_investigations.py failed: {res.stderr.decode()}"
+
+    def test_legacy_parser_testcase(self):
+        res = run_script("legacy_parser_testcase.py", [])
+        assert res.returncode == 0, f"legacy_parser_testcase.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "ntp.flags" in stdout
+
+
+class TestPrepAndTransformScriptsE2E:
+    """Test prep and transform scripts."""
+
+    def test_prep_deduplicate_trace(self, tmp_path):
+        test_pcap = tmp_path / "sample.pcap"
+        shutil.copy(PCAP_DNS_2, test_pcap)
+        res = run_script("prep_deduplicate-trace.py", ["-p", "1", str(test_pcap)])
+        assert res.returncode == 0, f"prep_deduplicate-trace.py failed: {res.stderr.decode()}"
+
+    def test_prep_filter_maxdiff_trace(self, tmp_path):
+        test_pcap = tmp_path / "sample.pcap"
+        shutil.copy(PCAP_DNS_2, test_pcap)
+        res = run_script("prep_filter-maxdiff-trace.py", ["-p", "1", "-r", str(test_pcap)])
+        assert res.returncode == 0, f"prep_filter-maxdiff-trace.py failed: {res.stderr.decode()}"
+
+    def test_transform_cluster_statistics(self):
+        res = run_script("transform_cluster-statistics.py", ["reports"])
+        assert res.returncode == 0, f"transform_cluster-statistics.py failed: {res.stderr.decode()}"
+
+    def test_transform_combine_nemesys_fms(self):
+        res = run_script("transform_combine-nemesys-fms.py", ["-q", "-f", "reports"])
+        assert res.returncode == 0, f"transform_combine-nemesys-fms.py failed: {res.stderr.decode()}"
+
+    def test_transform_combine_nemetyl_results(self):
+        res = run_script("transform_combine-nemetyl-results.py", ["-q", "-f", "reports"])
+        assert res.returncode == 0, f"transform_combine-nemetyl-results.py failed: {res.stderr.decode()}"
+
+    def test_transform_combine_stats(self):
+        res = run_script("transform_combine-stats.py", ["-q", "reports"])
+        assert res.returncode == 0, f"transform_combine-stats.py failed: {res.stderr.decode()}"
+
+
+class TestResearchScriptsE2E:
+    """Test all 11 research scripts."""
+
+    def test_research_nemeftr_cluster_segments(self):
+        res = run_script("research_nemeftr_cluster-segments.py", [str(PCAP_NTP_100)])
+        assert res.returncode == 0, f"research_nemeftr_cluster-segments.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "clusters generated" in stdout
+
+    def test_research_nemeftr_cluster_segments_iterate_eps(self):
+        res = run_script("research_nemeftr_cluster-segments_iterate-eps.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"research_nemeftr_cluster-segments_iterate-eps.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Clustering eps=" in stdout
+
+    def test_research_nemeftr_cluster_true_fields(self):
+        res = run_script("research_nemeftr_cluster-true-fields.py", [str(PCAP_NTP_100)])
+        assert res.returncode == 0, f"research_nemeftr_cluster-true-fields.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "clusters generated" in stdout
+
+    def test_research_nemeftr_cluster_true_fields_iterate_eps(self):
+        res = run_script("research_nemeftr_cluster-true-fields_iterate-eps.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"research_nemeftr_cluster-true-fields_iterate-eps.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Clustering segments..." in stdout
+
+    def test_research_nemesys_field_deviation_plot(self):
+        res = run_script("research_nemesys_field-deviation-plot.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"research_nemesys_field-deviation-plot.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "distances-distribution" in stdout or "plot written" in stdout
+
+    def test_research_nemesys_fms(self):
+        res = run_script("research_nemesys_fms.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"research_nemesys_fms.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Calculate FMS..." in stdout
+
+    def test_research_nemesys_pca_refinement(self):
+        res = run_script("research_nemesys_pca-refinement.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"research_nemesys_pca-refinement.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Format Match Scores" in stdout
+
+    def test_research_nemesys_vd_default(self):
+        res = run_script("research_nemesys_vd.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"research_nemesys_vd.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Segmented in" in stdout
+
+    def test_research_nemesys_vd_bcdg(self):
+        res = run_script("research_nemesys_vd.py", ["--bcdg", str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"research_nemesys_vd.py --bcdg failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Segmented in" in stdout
+
+    def test_research_nemetyl_align_segments(self):
+        res = run_script("research_nemetyl_align-segments.py", [str(PCAP_NTP_100)])
+        assert res.returncode == 0, f"research_nemetyl_align-segments.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Align each cluster" in stdout
+
+    def test_research_nemezero_pca_refinement(self):
+        res = run_script("research_nemezero_pca-refinement.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"research_nemezero_pca-refinement.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Format Match Scores" in stdout
+
+    def test_research_visualize_fieldtype_separation(self):
+        res = run_script("research_visualize_fieldtype_separation.py", [str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"research_visualize_fieldtype_separation.py failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Plot dissimilarities..." in stdout
