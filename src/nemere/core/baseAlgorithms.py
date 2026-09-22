@@ -1,5 +1,86 @@
 import numpy
-from typing import List, Tuple
+from typing import List, Tuple, Union, Sequence, Optional
+
+
+def normFactor(method: str, dimensions: int, analyzerDomain: Tuple[float, float]) -> float:
+    """
+    For a distance value with given parameters, calculate the factor to normalize this distance.
+    This is static for cosine and correlation, but dynamic for canberra and euclidean measures.
+
+    >>> normFactor("euclidean", 4, (0.0, 2.0))
+    0.125
+    >>> normFactor("canberra", 4, (0.0, 2.0))
+    0.25
+    >>> normFactor("cosine", 4, (0.0, 2.0))
+    1.0
+    >>> normFactor("correlation", 4, (0.0, 2.0))
+    0.5
+    >>> normFactor("sqeuclidean", 4, (0.0, 2.0))
+    0.0625
+
+    :param method: distance calculation method. One of cosine, correlation, canberra, euclidean, sqeuclidean
+    :param dimensions: The number of dimensions of the shorter segment
+    :param analyzerDomain: the value domain of the used analyzer
+    :return: Factor to multiply to the corresponding distance to normalize it to 1.
+    """
+    distanceMax = {
+        'cosine': 1,
+        'correlation': 2,
+        'canberra': None,
+        'euclidean': None,
+        'sqeuclidean': None
+    }
+    assert method in distanceMax, f"Unknown distance method: {method}"
+    if method == 'canberra':
+        distanceMax['canberra'] = dimensions  # max number of dimensions
+    elif method == 'euclidean':
+        domainSize = analyzerDomain[1] - analyzerDomain[0]
+        distanceMax['euclidean'] = dimensions * domainSize
+    elif method == 'sqeuclidean':
+        domainSize = analyzerDomain[1] - analyzerDomain[0]
+        distanceMax['sqeuclidean'] = dimensions * domainSize ** 2
+    return 1 / distanceMax[method]
+
+
+def minMaxScale(values: Union[numpy.ndarray, Sequence[float]],
+                featureRange: Tuple[float, float] = (0.0, 1.0),
+                axis: Optional[int] = None) -> numpy.ndarray:
+    """
+    Min-max feature scaling / normalization of an array or sequence to a given range.
+
+    >>> a = [10.0, 20.0, 30.0, 40.0, 50.0]
+    >>> minMaxScale(a)
+    array([0.  , 0.25, 0.5 , 0.75, 1.  ])
+    >>> minMaxScale(a, featureRange=(-1.0, 1.0))
+    array([-1. , -0.5,  0. ,  0.5,  1. ])
+    >>> # Constant input avoids division by zero and returns the lower bound
+    >>> minMaxScale([5.0, 5.0, 5.0])
+    array([0., 0., 0.])
+
+    :param values: Array or sequence of numbers to scale.
+    :param featureRange: Desired range of transformed data (min, max), default is (0.0, 1.0).
+    :param axis: Axis along which the scaling is computed. If None, scales the entire array.
+    :return: Scaled numpy ndarray.
+    """
+    arr = numpy.asarray(values, dtype=float)
+    minVal = numpy.amin(arr, axis=axis, keepdims=True)
+    maxVal = numpy.amax(arr, axis=axis, keepdims=True)
+    diff = maxVal - minVal
+
+    fMin, fMax = featureRange
+    if fMin >= fMax:
+        raise ValueError(f"featureRange min ({fMin}) must be strictly less than max ({fMax})")
+
+    with numpy.errstate(divide='ignore', invalid='ignore'):
+        scaled = numpy.where(diff == 0, fMin, (arr - minVal) / diff * (fMax - fMin) + fMin)
+
+    if not isinstance(scaled, numpy.ndarray):
+        scaled = numpy.array(scaled)
+    return scaled
+
+
+min_max_scale = minMaxScale
+
 
 def ngrams(sequence, n: int):
     """
@@ -46,7 +127,7 @@ def trilNaN(distances: numpy.ndarray):
     :return: lower triangle in original shape. Upper triangle and identity (diagonal) set to nan.
     """
     mask = numpy.tril(numpy.full_like(distances, True, bool), k=-1)
-    dist = distances.copy()
+    dist = distances.astype(float, copy=True)
     dist[~mask] = numpy.nan
     return dist
 
@@ -143,4 +224,3 @@ def ecdf(data: List, evenlySpaced: bool = True):
         y_values.append(value)
     # return both x and y values
     return x_values, y_values
-

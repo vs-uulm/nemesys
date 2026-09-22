@@ -526,6 +526,12 @@ class CachedDistances(object):
 
     def _load(self):
         print("Load distances from cache file {}".format(self.dccachefn))
+        if not hasattr(numpy, '_core'):
+            import sys
+            sys.modules['numpy._core'] = numpy.core
+            sys.modules['numpy._core.multiarray'] = numpy.core.multiarray
+            if hasattr(numpy.core, '_multiarray_umath'):
+                sys.modules['numpy._core._multiarray_umath'] = numpy.core._multiarray_umath
         with open(self.dccachefn, 'rb') as f:
             self.segmentedMessages, self.comparator, self.dc = pickle.load(f)
         if not (isinstance(self.comparator, BaseComparator)

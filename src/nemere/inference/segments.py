@@ -512,7 +512,7 @@ class AbstractSegment(ABC):
         :param method: The method to correlate with (see class constants prefixed with CORR_ for available options)
         :return:
         """
-        from nemere.core.baseAlgorithms import ngrams
+        from nemere.core.baseAlgorithms import ngrams, sad
         import scipy.spatial.distance
 
         selfCorrMsgs = list()
@@ -546,7 +546,7 @@ class AbstractSegment(ABC):
                     corrvalues = list(corrarray[0])
                 elif method == AbstractSegment.CORR_SAD:
                     measure = CorrelatedSegment.MEASURE_DISTANCE
-                    corrvalues = [numpy.sum(numpy.abs(numpy.subtract(self.values, cand)))
+                    corrvalues = [sad(self.values, cand)
                                   for cand in ngrams(hayhay.values, len(self.values))
                                   ]
                 else:

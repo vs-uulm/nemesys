@@ -16,7 +16,7 @@ from sklearn.cluster import OPTICS
 from nemere.inference.fieldTypes import FieldTypeMemento
 from nemere.inference.analyzers import MessageAnalyzer, Value
 from nemere.inference.segments import MessageSegment, AbstractSegment, CorrelatedSegment, HelperSegment, TypedSegment
-from nemere.core.baseAlgorithms import ecdf
+from nemere.core.baseAlgorithms import ecdf, normFactor, minMaxScale
 
 
 debug = False
@@ -882,7 +882,7 @@ class DistanceCalculator(object):
         :param dimensions: The number of dimensions of the shorter segment
         :return: Factor to multiply to the corresponding distance to normalize it to 1.
         """
-        return DistanceCalculator.normFactor(self._method, dimensions, self._segments[0].analyzer.domain)
+        return normFactor(self._method, dimensions, self._segments[0].analyzer.domain)
 
 
     @staticmethod
@@ -903,23 +903,7 @@ class DistanceCalculator(object):
         :param analyzerDomain: the value domain of the used analyzer
         :return: Factor to multiply to the corresponding distance to normalize it to 1.
         """
-        distanceMax = {
-            'cosine': 1,
-            'correlation': 2,
-            'canberra': None,
-            'euclidean': None,
-            'sqeuclidean': None
-        }
-        assert method in distanceMax
-        if method == 'canberra':
-            distanceMax['canberra'] = dimensions  # max number of dimensions
-        elif method == 'euclidean':
-            domainSize = analyzerDomain[1] - analyzerDomain[0]
-            distanceMax['euclidean'] = dimensions * domainSize
-        elif method == 'sqeuclidean':
-            domainSize = analyzerDomain[1] - analyzerDomain[0]
-            distanceMax['sqeuclidean'] = dimensions * domainSize**2
-        return 1 / distanceMax[method]
+        return normFactor(method, dimensions, analyzerDomain)
 
     def neighbors(self, segment: AbstractSegment, subset: List[MessageSegment]=None) -> List[Tuple[int, float]]:
         # noinspection PyUnresolvedReferences
@@ -1169,7 +1153,7 @@ class Template(AbstractSegment):
         assert baseValues.shape[1] == self.values.shape[0], "cannot calc distances to mixed lengths segments"
         cenDist = scipy.spatial.distance.cdist(self.values.reshape((1, self.values.shape[0])),
                                                baseValues, self._method)
-        normf = DistanceCalculator.normFactor(self._method, len(self.values), self.baseSegments[0].analyzer.domain)
+        normf = normFactor(self._method, len(self.values), self.baseSegments[0].analyzer.domain)
         return normf * cenDist
 
 
