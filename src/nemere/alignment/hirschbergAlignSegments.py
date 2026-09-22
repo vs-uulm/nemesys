@@ -36,8 +36,25 @@ class Alignment(ABC):
         """
 
     @staticmethod
-    def scoreDomainSimilarityMatrix(similarityMatrix, score_mismatch=SCORE_MISMATCH, score_match=SCORE_MATCH):
-        return similarityMatrix * (score_match - score_mismatch) + score_mismatch
+    def scoreDomainSimilarityMatrix(similarityMatrix, score_mismatch=SCORE_MISMATCH, score_match=SCORE_MATCH, out=None):
+        if score_mismatch == Alignment.SCORE_MISMATCH and score_match == Alignment.SCORE_MATCH:
+            return similarityMatrix
+        factor = score_match - score_mismatch
+        if out is not None:
+            numpy.multiply(similarityMatrix, factor, out=out)
+            if score_mismatch != 0:
+                numpy.add(out, score_mismatch, out=out)
+            return out
+        from nemere.inference.templates import MemmapDC
+        if isinstance(similarityMatrix, numpy.memmap) or (
+            hasattr(similarityMatrix, 'size') and similarityMatrix.size > getattr(MemmapDC, 'maxMemMatrix', 750000)
+        ):
+            res = MemmapDC.largeFilled(similarityMatrix.shape, filler=0)
+            numpy.multiply(similarityMatrix, factor, out=res)
+            if score_mismatch != 0:
+                numpy.add(res, score_mismatch, out=res)
+            return res
+        return similarityMatrix * factor + score_mismatch
 
     @abstractmethod
     def align(self, message0: List[int], message1: List[int]):
@@ -159,8 +176,6 @@ class HirschbergOnSegmentSimilarity(Alignment):
         for x in range(1, len(tokensX)+1):  # init array
             score[1,0] = score[0,0] + self.score_gap
             for y in range(1, len(tokensY)+1):
-                # TODO if we optimize this some time, we must not copy the self._similarities matrix for each process!
-                # see https://research.wmz.ninja/articles/2018/03/on-sharing-large-arrays-when-using-pythons-multiprocessing.html
                 scoreSub = score[0,y-1] + self._similarities[tokensX[x-1], tokensY[y-1]]
                 scoreDel = score[0,y] + self.score_gap
                 scoreIns = score[1,y-1] + self.score_gap

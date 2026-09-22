@@ -40,6 +40,47 @@ class ClusterAutoconfException(Exception):
         super().__init__(description)
 
 
+def _outerloop_worker(lenGrps, outerlen, rslens, method, analyzerDomain,
+                       thresholdFunction, thresholdArgs, reliefFactor, offsetCutoff=6, debug=False):
+    """
+    Module-level worker function for parallel distance calculations across workers without copying
+    the full DistanceCalculator instance.
+    """
+    dissimilarities = list()
+    outersegs = lenGrps[outerlen]
+    if debug:
+        print("    outersegs, length {}, segments {}".format(outerlen, len(outersegs)))
+    # a) for segments of identical length: call calcDistances()
+    ilDist = DistanceCalculator.calcDistances(outersegs, method=method)
+    norm_outer = normFactor(method, outerlen, analyzerDomain)
+    dissimilarities.extend([
+        (i, l, thresholdFunction(d * norm_outer, **thresholdArgs), None)
+        for i, l, d in ilDist])
+    # b) on segments with mismatching length: embedSegment:
+    for innerlen in rslens[rslens.index(outerlen) + 1:]:
+        innersegs = lenGrps[innerlen]
+        if debug:
+            print("        innersegs, length {}, segments {}".format(innerlen, len(innersegs)))
+        norm_inner = normFactor(method, innerlen, analyzerDomain)
+        ratio = (outerlen - innerlen) / outerlen
+        penalty = innerlen / outerlen ** 2
+
+        for iseg in innersegs:
+            for oseg in outersegs:
+                embedded = DistanceCalculator.embedSegment(iseg, oseg, method)
+                interseg = embedded[2]
+
+                distEmb = interseg[2] * norm_inner
+                mlDistance =                     (1 - ratio) * distEmb                     + ratio                     + ratio * penalty * (1 - distEmb)                     - reliefFactor * ratio * (1 - distEmb)
+
+                dlDist = (interseg[0], interseg[1],
+                          thresholdFunction(mlDistance, **thresholdArgs),
+                          embedded[1]
+                          )
+                dissimilarities.append(dlDist)
+    return dissimilarities
+
+
 class DistanceCalculator(object):
     """
     Wrapper to calculate and look up pairwise distances between segments.
@@ -140,7 +181,7 @@ class DistanceCalculator(object):
         """
         return self._distances
 
-    def similarityMatrix(self) -> numpy.ndarray:
+    def similarityMatrix(self, out: numpy.ndarray = None) -> numpy.ndarray:
         # noinspection PyUnresolvedReferences
         """
         Converts the distances into similarities using the knowledge about distance method and analysis type.
@@ -184,8 +225,18 @@ class DistanceCalculator(object):
         ----  ----  ----  ----  ----  ----  ----  ----  ----
 
 
+        :param out: Optional destination array to write similarities in-place.
         :return: The pairwise similarities of all segments in this object represented as an symmetric array.
         """
+        if out is not None:
+            numpy.subtract(1, self._distances, out=out)
+            return out
+        if isinstance(self._distances, numpy.memmap) or (
+            hasattr(self._distances, 'size') and self._distances.size > getattr(MemmapDC, 'maxMemMatrix', 750000)
+        ):
+            simtrx = MemmapDC.largeFilled(self._distances.shape, filler=0)
+            numpy.subtract(1, self._distances, out=simtrx)
+            return simtrx
         similarityMatrix = 1 - self._distances
         return similarityMatrix
 
@@ -784,10 +835,19 @@ class DistanceCalculator(object):
         #         int_runtime, self.segments[0].message.data[:5].hex(), outerlen))
         else:
             import concurrent.futures
-            with concurrent.futures.ProcessPoolExecutor(max_workers=cpu_count()-1) as executor:   # Process # Thread
+            domain = self._segments[0].analyzer.domain if len(self._segments) > 0 else (0.0, 255.0)
+            workers = (cpu_count() - 1) if cpu_count() else 1
+            with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as executor:   # Process # Thread
                 futureDis = dict()
                 for outerlen in rslens:
-                    futureDis[executor.submit(self._outerloop, lenGrps, outerlen, rslens)] = outerlen
+                    futureDis[executor.submit(
+                        _outerloop_worker,
+                        lenGrps, outerlen, rslens,
+                        self._method, domain,
+                        self.thresholdFunction, self.thresholdArgs,
+                        self._reliefFactor, self._offsetCutoff,
+                        DistanceCalculator.debug
+                    )] = outerlen
                 futureRes = dict()
                 for future in concurrent.futures.as_completed(futureDis.keys()):
                     try:
@@ -817,65 +877,14 @@ class DistanceCalculator(object):
 
         :return:
         """
-        dissimilarities = list()
-        outersegs = lenGrps[outerlen]
-        if DistanceCalculator.debug:
-            print("    outersegs, length {}, segments {}".format(outerlen, len(outersegs)))
-        # a) for segments of identical length: call _calcDistancesPerLen()
-        # TODO something outside of calcDistances takes a lot longer to return during the embedding loop. Investigate.
-        ilDist = DistanceCalculator.calcDistances(outersegs, method=self._method)
-        # # # # # # # # # # # # # # # # # # # # # # # #
-        dissimilarities.extend([
-            (i, l, self.thresholdFunction( d * self._normFactor(outerlen), **self.thresholdArgs), None)
-            for i, l, d in ilDist])
-        # # # # # # # # # # # # # # # # # # # # # # # #
-        # b) on segments with mismatching length: embedSegment:
-        #       for all length groups with length < current length
-        for innerlen in rslens[rslens.index(outerlen) + 1:]:
-            innersegs = lenGrps[innerlen]
-            if DistanceCalculator.debug:
-                print("        innersegs, length {}, segments {}".format(innerlen, len(innersegs)))
-            # else:
-            #     print(" .", end="", flush=True)
-            # for all segments in "shorter length" group
-            #     for all segments in current length group
-            for iseg in innersegs:
-                # TODO performance improvement: embedSegment directly generates six (offset cutoff) ndarrays per run
-                #  and gets called a lot of times: e.g. for dhcp-10000 511008 times alone for outerlen = 9 taking 50 sec.
-                # :
-                # instead, prepare one values matrix for all outersegs of one innerseg iteration at once (the "embedded"
-                # lengths are all of innerlen, so they are compatible for one single run of cdist). Remember offset for
-                # each "embedding subsequence", i.e. each first slice from the outerseg values.
-                # this then is a list of embedding options (to take the minimum distance from) for all outersegs
-                # embedded into the one innerseg.
-
-                for oseg in outersegs:
-                    # embedSegment(shorter in longer)
-                    embedded = DistanceCalculator.embedSegment(iseg, oseg, self._method)
-                    # add embedding similarity to list of InterSegments
-                    interseg = embedded[2]
-
-                    distEmb = interseg[2] * self._normFactor(innerlen)  # d_e
-                    ratio = (outerlen - innerlen) / outerlen  # ratio = 1 - (l_i/l_o)
-                    penalty = innerlen / outerlen ** 2
-                    # self._reliefFactor  # f
-
-                    mlDistance = \
-                        (1 - ratio) * distEmb \
-                        + ratio \
-                        + ratio * penalty * (1 - distEmb) \
-                        - self._reliefFactor * ratio * (1 - distEmb)
-
-                    # # # # # # # # # # # # # # # # # # # # # # # #
-                    dlDist = (interseg[0], interseg[1],
-                              ( self.thresholdFunction( mlDistance, **self.thresholdArgs ) ),
-                              embedded[1]  # byte offset between interseg[0] and interseg[1] from embedding
-                              )  # minimum of dimensions
-                    # # # # # # # # # # # # # # # # # # # # # # # #
-                    dissimilarities.append(dlDist)
-        # if not DistanceCalculator.debug:
-        #     print()
-        return dissimilarities
+        domain = self._segments[0].analyzer.domain if len(self._segments) > 0 else (0.0, 255.0)
+        return _outerloop_worker(
+            lenGrps, outerlen, rslens,
+            self._method, domain,
+            self.thresholdFunction, self.thresholdArgs,
+            self._reliefFactor, self._offsetCutoff,
+            DistanceCalculator.debug
+        )
 
 
     def _normFactor(self, dimensions: int):

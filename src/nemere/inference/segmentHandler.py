@@ -827,14 +827,38 @@ def matrixFromTpairs(distances: Iterable[Tuple[T,T,float]], segmentOrder: Sequen
     else:
         # reduce memory footprint by limiting precision to 16 bit float
         # https://docs.scipy.org/doc/numpy-1.13.0/user/basics.types.html?highlight=float16
-        simtrx = numpy.ones((numsegs, numsegs), dtype=numpy.float16)
-        if incomparable != 1:
-            simtrx.fill(incomparable)
+        if numsegs * numsegs > MemmapDC.maxMemMatrix:
+            simtrx = MemmapDC.largeFilled((numsegs, numsegs), filler=incomparable)
+        else:
+            simtrx = numpy.ones((numsegs, numsegs), dtype=numpy.float16)
+            if incomparable != 1:
+                simtrx.fill(incomparable)
     numpy.fill_diagonal(simtrx, identity)
+
+    # fast index lookup
+    if isinstance(segmentOrder, range):
+        order_map = None
+        use_id = False
+    else:
+        try:
+            order_map = {seg: i for i, seg in enumerate(segmentOrder)}
+            use_id = False
+        except TypeError:
+            order_map = {id(seg): i for i, seg in enumerate(segmentOrder)}
+            use_id = True
+
     # fill matrix with pairwise distances
     for intseg in distances:
-        row = segmentOrder.index(intseg[0])
-        col = segmentOrder.index(intseg[1])
+        if order_map is not None:
+            if use_id:
+                row = order_map[id(intseg[0])]
+                col = order_map[id(intseg[1])]
+            else:
+                row = order_map[intseg[0]]
+                col = order_map[intseg[1]]
+        else:
+            row = intseg[0]
+            col = intseg[1]
         simtrx[row, col] = intseg[2]
         simtrx[col, row] = intseg[2]
         # check that the diagonal is only populated by the identity value

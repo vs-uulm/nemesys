@@ -54,15 +54,15 @@ All Python commands should be run using `uv`:
 
 ```bash
 # In WSL / Linux environment:
-uv run scripts/nemesys_pca-refinement.py [options] <trace.pcap>
+uv run scripts/research_nemesys_pca-refinement.py [options] <trace.pcap>
 ```
 
-### 1. Format Inference & PCA Refinement (`scripts/nemesys_pca-refinement.py`)
+### 1. Format Inference & PCA Refinement (`scripts/research_nemesys_pca-refinement.py`)
 
 Performs NEMESYS segmentation followed by refinement (such as PCA or consecutive chars) and clustering.
 
 ```bash
-uv run scripts/nemesys_pca-refinement.py [options] <trace.pcap>
+uv run scripts/research_nemesys_pca-refinement.py [options] <trace.pcap>
 ```
 
 **Key Options:**
@@ -93,7 +93,7 @@ When working with unknown, proprietary, or custom protocols where Wireshark / `t
 
 1. Use the `-r` (or `--no-groundtruth` / `--no-ground-truth`) flag on CLI scripts:
    ```bash
-   uv run scripts/nemesys_pca-refinement.py -r data/unknown_proto.pcap
+   uv run scripts/research_nemesys_pca-refinement.py -r data/unknown_proto.pcap
    ```
 2. In Python code, use `CachedDistances`:
    ```python

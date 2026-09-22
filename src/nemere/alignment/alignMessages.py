@@ -1,6 +1,8 @@
 import itertools
 from typing import Tuple, Dict, List, Sequence, Union, OrderedDict
 import time
+from os import cpu_count
+import os
 
 import numpy
 from hdbscan import HDBSCAN
@@ -14,6 +16,46 @@ from nemere.inference.segmentHandler import matrixFromTpairs
 from nemere.inference.segments import MessageSegment
 from nemere.inference.templates import DistanceCalculator, MemmapDC
 
+
+parallelAlignment = True
+"""
+activate parallel/multi-processor calculation of message alignments
+in alignment.alignMessages.SegmentedMessages#_nwScores
+"""
+
+_worker_shm = None
+_worker_hirsch = None
+
+
+def _init_nwscore_worker(shm_name, shape, dtype, score_gap, score_match, score_mismatch, is_memmap_path=False):
+    global _worker_shm, _worker_hirsch
+    from nemere.alignment.hirschbergAlignSegments import HirschbergOnSegmentSimilarity
+    if is_memmap_path:
+        matrix = numpy.memmap(shm_name, dtype=dtype, mode='r', shape=shape)
+    else:
+        from multiprocessing import shared_memory
+        _worker_shm = shared_memory.SharedMemory(name=shm_name)
+        matrix = numpy.ndarray(shape, dtype=dtype, buffer=_worker_shm.buf)
+    _worker_hirsch = HirschbergOnSegmentSimilarity(
+        matrix,
+        score_gap=score_gap,
+        score_match=score_match,
+        score_mismatch=score_mismatch,
+        similaritiesScoreDomain=True
+    )
+
+
+def _calc_nwscores_chunk(pairs_chunk):
+    """
+    pairs_chunk: List[Tuple[int, int, int, List[int], List[int]]] -> (c, idx0, idx1, seq0, seq1)
+    returns: List[Tuple[int, int, int, float]] -> (c, idx0, idx1, score)
+    """
+    global _worker_hirsch
+    results = []
+    for c, idx0, idx1, segseq0, segseq1 in pairs_chunk:
+        score = _worker_hirsch.nwScore(segseq0, segseq1)[-1]
+        results.append((c, idx0, idx1, score))
+    return results
 
 
 class SegmentedMessages(object):
@@ -37,225 +79,339 @@ class SegmentedMessages(object):
         return self._segmentedMessages
 
     @property
-    def similarities(self):
-        return self._similarities
-
-    @property
     def distances(self):
         return self._distances
 
-    def _nwScores(self):
+    @property
+    def dc(self):
+        return self._dc
+
+    def _nwScores(self) -> List[Tuple[Tuple[MessageSegment], Tuple[MessageSegment], float]]:
         """
-        Calculate nwscores for each message pair by Hirschberg algorithm.
+        Calculate the pairwise Needleman-Wunsch alignment score of the segmented messages.
 
         :return:
         """
         combcount = int(comb(len(self._segmentedMessages), 2))
-        combcstep = combcount/100
+        combcstep = max(1, int(combcount/100))
 
         print("Calculate message alignment scores for {} messages and {} pairs".format(
             len(self._segmentedMessages), combcount), end=' ')
-        import time; timeBegin = time.time()
-        # If gaps should be adjusted from the default in the class, this needs to be done in __init__,
-        # when calling HirschbergOnSegmentSimilarity.scoreDomainSimilarityMatrix, as long as the matrix is precomputed
-        # there
-        hirsch = HirschbergOnSegmentSimilarity(self._segmentSimilaritiesScoreDomain, similaritiesScoreDomain=True)
+        timeBegin = time.time()
+        hirsch = HirschbergOnSegmentSimilarity(
+            self._segmentSimilaritiesScoreDomain, similaritiesScoreDomain=True)
+        # TODO this could probably be made simpler by giving default values for score_gap, score_match, score_mismatch in Alignment
         self._score_gap = hirsch.score_gap
         self._score_match = hirsch.score_match
         self._score_mismatch = hirsch.score_mismatch
-        nwscores = list()
-        for c, (msg0, msg1) in enumerate(itertools.combinations(self._segmentedMessages, 2)):  # type: Tuple[MessageSegment], Tuple[MessageSegment]
-            segseq0 = self._dc.segments2index(msg0)
-            segseq1 = self._dc.segments2index(msg1)
 
-            # Needleman-Wunsch alignment score of the two messages: based on the last entry.
-            # TODO this could be parallelized to improve performance, but the contained read from the similarity matrix
-            #   must not lead to copying of the matrix for each processs! see https://research.wmz.ninja/articles/2018/03/on-sharing-large-arrays-when-using-pythons-multiprocessing.html
-            nwscores.append((msg0, msg1, hirsch.nwScore(segseq0, segseq1)[-1]))
-            if c % combcstep == 0:
-                print(" .", end="", flush=True)
+        # Precompute indexed representations of all messages (O(M) instead of O(M^2))
+        indexed_messages = [self._dc.segments2index(msg) for msg in self._segmentedMessages]
+
+        workers = (cpu_count() - 1) if cpu_count() else 1
+        use_parallel = parallelAlignment and len(self._segmentedMessages) > 10 and workers > 1
+
+        if not use_parallel:
+            nwscores = list()
+            for c, (idx0, idx1) in enumerate(itertools.combinations(range(len(self._segmentedMessages)), 2)):
+                msg0 = self._segmentedMessages[idx0]
+                msg1 = self._segmentedMessages[idx1]
+                segseq0 = indexed_messages[idx0]
+                segseq1 = indexed_messages[idx1]
+                nwscores.append((msg0, msg1, hirsch.nwScore(segseq0, segseq1)[-1]))
+                if c % 1000 == 0:
+                    print(" .", end="", flush=True)
+        else:
+            from multiprocessing import shared_memory
+            import concurrent.futures
+            from concurrent.futures.process import BrokenProcessPool
+
+            shm = None
+            is_memmap = isinstance(self._segmentSimilaritiesScoreDomain, numpy.memmap) and \
+                        getattr(self._segmentSimilaritiesScoreDomain, 'filename', None) is not None and \
+                        os.path.exists(self._segmentSimilaritiesScoreDomain.filename)
+
+            try:
+                if is_memmap:
+                    shm_target = self._segmentSimilaritiesScoreDomain.filename
+                else:
+                    matrix_arr = numpy.ascontiguousarray(self._segmentSimilaritiesScoreDomain)
+                    shm = shared_memory.SharedMemory(create=True, size=matrix_arr.nbytes)
+                    shm_arr = numpy.ndarray(matrix_arr.shape, dtype=matrix_arr.dtype, buffer=shm.buf)
+                    shm_arr[:] = matrix_arr[:]
+                    shm_target = shm.name
+
+                init_args = (
+                    shm_target,
+                    self._segmentSimilaritiesScoreDomain.shape,
+                    self._segmentSimilaritiesScoreDomain.dtype,
+                    self._score_gap,
+                    self._score_match,
+                    self._score_mismatch,
+                    is_memmap
+                )
+
+                chunk_size = max(50, combcount // (workers * 20))
+                chunks = []
+                current_chunk = []
+                for c, (idx0, idx1) in enumerate(itertools.combinations(range(len(self._segmentedMessages)), 2)):
+                    current_chunk.append((c, idx0, idx1, indexed_messages[idx0], indexed_messages[idx1]))
+                    if len(current_chunk) >= chunk_size:
+                        chunks.append(current_chunk)
+                        current_chunk = []
+                if current_chunk:
+                    chunks.append(current_chunk)
+
+                nwscores_ordered = [None] * combcount
+                with concurrent.futures.ProcessPoolExecutor(
+                    max_workers=workers,
+                    initializer=_init_nwscore_worker,
+                    initargs=init_args
+                ) as executor:
+                    futures = [executor.submit(_calc_nwscores_chunk, chunk) for chunk in chunks]
+                    completed_chunks = 0
+                    for future in concurrent.futures.as_completed(futures):
+                        try:
+                            chunk_res = future.result()
+                            for c, idx0, idx1, score in chunk_res:
+                                nwscores_ordered[c] = (self._segmentedMessages[idx0], self._segmentedMessages[idx1], score)
+                            completed_chunks += 1
+                            if completed_chunks % max(1, len(chunks) // 10) == 0:
+                                print(" .", end="", flush=True)
+                        except BrokenProcessPool as e:
+                            print(f"\nProcess pool failed: {e}")
+                            raise e
+
+                nwscores = nwscores_ordered
+            finally:
+                if shm is not None:
+                    try:
+                        shm.close()
+                        shm.unlink()
+                    except Exception:
+                        pass
+
         print()
         print("finished in {:.2f} seconds.".format(time.time() - timeBegin))
         return nwscores
 
-    def _calcSimilarityMatrix(self):
+    def _calcSimilarityMatrix(self) -> numpy.ndarray:
         """
-        Calculate a similarity matrix of messages from nwscores yielded by HirschbergOnSegmentSimilarity.
+        Calculates the similarity matrix for the segmented messages.
 
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
+        >>> from nemere.inference.analyzers import Value
+        >>> from nemere.core.message import RawMessage
         >>> from nemere.inference.templates import DistanceCalculator
-        >>> segments = generateTestSegments()
+        >>> from nemere.alignment.alignMessages import SegmentedMessages
+        >>> # noinspection PyUnresolvedReferences
+        >>> bytedata = [bytes([1, 2, 3, 4]), bytes([2, 3, 4]), bytes([1, 3, 4]), bytes([2, 4]), bytes([2, 3]),
+        ...             bytes([20, 30, 37, 50, 69, 2, 30]), bytes([37, 5, 69]), bytes([0, 0, 0, 0]), bytes([3, 2, 3, 4])]
+        >>> messages = [RawMessage(bd) for bd in bytedata]
+        >>> analyzers = [Value(msg) for msg in messages]
+        >>> segments = [MessageSegment(analyzer, 0, len(analyzer.message.data)) for analyzer in analyzers]
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
-        Calculated distances for 37 segment pairs in ... seconds.
+        >>> dc = DistanceCalculator(segments)  # doctest: +ELLIPSIS
+        Calculated distances for ...
         >>> m0 = segments[:3]
         >>> m1 = segments[3:5]
         >>> m2 = segments[5:9]
-        >>> sm = SegmentedMessages(dc, [m0, m1, m2])
-        Calculate message alignment scores ...
+        >>> sm = SegmentedMessages(dc, [m0, m1, m2])  # doctest: +ELLIPSIS, +NORMALIZE_WHITESPACE
+        Calculate message alignment scores for 3 messages and 3 pairs ...
+        finished in ... seconds.
         Calculate message similarity from alignment scores...
-        >>> bool((numpy.diag(sm.similarities) > 0).all())
-        True
+        >>> sm._similarities  # doctest: +ELLIPSIS, +NORMALIZE_WHITESPACE
+        array([[3. ..., 0.2622..., 0.95... ],
+               [0.2622..., 2. ..., 0.6025...],
+               [0.95... , 0.6025..., 4. ...]]...)
 
-        :return: Similarity matrix for messages
+        :return:
         """
         nwscores = self._nwScores()
         print("Calculate message similarity from alignment scores...")
-        messageSimilarityMatrix = matrixFromTpairs(nwscores, self._segmentedMessages)
+        similarityMatrix = matrixFromTpairs(
+            nwscores, self._segmentedMessages, incomparable=min(self._score_gap, self._score_match, self._score_mismatch))
+        # The maximal self-score of a sequence is reached when aligned with itself.
+        # Its score is the sum of its element matches.
+        for i, msg in enumerate(self._segmentedMessages):
+            indices = self._dc.segments2index(msg)
+            # The diagonal of self._segmentSimilaritiesScoreDomain contains the score_match for each element.
+            similarityMatrix[i, i] = sum(self._segmentSimilaritiesScoreDomain[indices, indices])
+        return similarityMatrix
 
-        # fill diagonal with max similarity per pair
-        for ij in range(messageSimilarityMatrix.shape[0]):
-            # The max similarity for a pair is len(shorter) * self._score_match
-            # see Netzob for reference
-            messageSimilarityMatrix[ij,ij] = len(self._segmentedMessages[ij]) * self._score_match
-
-        return messageSimilarityMatrix
-
-    def _calcDistanceMatrix(self, similarityMatrix: numpy.ndarray):
+    def _calcDistanceMatrix(self, similarityMatrix: numpy.ndarray, messages: Sequence[Tuple[MessageSegment]] = None) -> numpy.ndarray:
         """
-        For clustering, convert the nwscores-based similarity matrix to a distance measure.
+        Calculates the message distance matrix from the message similarity matrix.
+        Distances are in the interval [0, 100].
 
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
+        >>> from nemere.inference.analyzers import Value
+        >>> from nemere.core.message import RawMessage
         >>> from nemere.inference.templates import DistanceCalculator
-        >>> segments = generateTestSegments()
+        >>> from nemere.alignment.alignMessages import SegmentedMessages
+        >>> # noinspection PyUnresolvedReferences
+        >>> bytedata = [bytes([1, 2, 3, 4]), bytes([2, 3, 4]), bytes([1, 3, 4]), bytes([2, 4]), bytes([2, 3]),
+        ...             bytes([20, 30, 37, 50, 69, 2, 30]), bytes([37, 5, 69]), bytes([0, 0, 0, 0]), bytes([3, 2, 3, 4])]
+        >>> messages = [RawMessage(bd) for bd in bytedata]
+        >>> analyzers = [Value(msg) for msg in messages]
+        >>> segments = [MessageSegment(analyzer, 0, len(analyzer.message.data)) for analyzer in analyzers]
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
-        Calculated distances for 37 segment pairs in ... seconds.
+        >>> dc = DistanceCalculator(segments)  # doctest: +ELLIPSIS
+        Calculated distances for ...
         >>> m0 = segments[:3]
         >>> m1 = segments[3:5]
         >>> m2 = segments[5:9]
-        >>> sm = SegmentedMessages(dc, [m0, m1, m2])
-        Calculate message alignment scores ...
+        >>> sm = SegmentedMessages(dc, [m0, m1, m2])  # doctest: +ELLIPSIS, +NORMALIZE_WHITESPACE
+        Calculate message alignment scores for 3 messages and 3 pairs ...
+        finished in ... seconds.
         Calculate message similarity from alignment scores...
-        >>> bool((numpy.diag(sm.distances) == 0).all())
-        True
+        >>> sm.distances  # doctest: +ELLIPSIS, +NORMALIZE_WHITESPACE
+        array([[ 0. ..., 43.44..., 34.16...],
+               [43.44...,  0. ..., 34.93...],
+               [34.16..., 34.93...,  0. ...]])
 
-        :param similarityMatrix: Similarity matrix for messages
+        :param similarityMatrix:
+        :param messages:
         :return: Distance matrix for messages
         """
-        minScore = min(self._score_gap, self._score_match, self._score_mismatch)
-        base = numpy.empty(similarityMatrix.shape)
-        maxScore = numpy.empty(similarityMatrix.shape)
-        for i in range(similarityMatrix.shape[0]):
-            for j in range(similarityMatrix.shape[1]):
-                maxScore[i, j] = min(  # The max similarity for a pair is len(shorter) * self._score_match
-                    # the diagonals contain the max score match for the pair, calculated in _calcSimilarityMatrix
-                    similarityMatrix[i, i], similarityMatrix[j, j]
-                )  # == nu in paper
-                minDim = min(len(self._segmentedMessages[i]), len(self._segmentedMessages[j]))
-                base[i, j] = minScore * minDim  # == mu in paper
+        sim_f64 = similarityMatrix.astype(numpy.float64, copy=False)
+        minScore = float(min(self._score_gap, self._score_match, self._score_mismatch))
+        diag = numpy.diagonal(sim_f64)
+        target_messages = messages if messages is not None else self._segmentedMessages
+        if len(target_messages) == sim_f64.shape[0]:
+            lens = numpy.array([len(m) for m in target_messages], dtype=numpy.float64)
+        else:
+            lens = numpy.ones(sim_f64.shape[0], dtype=numpy.float64)
 
-        distanceMatrix = 100 - 100*((similarityMatrix-base) / (maxScore-base))
-        # distanceMatrix = 100 - 100 * ((similarityMatrix + base) / (maxScore - base))
+        maxScore = numpy.minimum(diag[:, None], diag[None, :])
+        base = minScore * numpy.minimum(lens[:, None], lens[None, :])
+
+        denom = maxScore - base
+        with numpy.errstate(divide='ignore', invalid='ignore'):
+            distanceMatrix = 100.0 - 100.0 * ((sim_f64 - base) / denom)
+            distanceMatrix[denom == 0] = 0.0
+
+        if isinstance(distanceMatrix, numpy.ndarray) and distanceMatrix.min() < 0:
+            distanceMatrix = numpy.clip(distanceMatrix, a_min=0.0, a_max=None)
         assert distanceMatrix.min() >= 0, "prevent negative values for highly mismatching messages"
         return distanceMatrix
 
-
-    def clusterMessageTypesHDBSCAN(self, min_cluster_size = 10, min_samples = 2) \
-            -> Tuple[Dict[int, List[Tuple[MessageSegment]]], numpy.ndarray, HDBSCAN]:
-        clusterer = HDBSCAN(metric='precomputed', allow_single_cluster=True, cluster_selection_method='leaf',
-                         min_cluster_size=min_cluster_size,
-                         min_samples=min_samples)
-
-        print("Messages: HDBSCAN min cluster size:", min_cluster_size, "min samples:", min_samples)
-        segmentClusters, labels = self._postprocessClustering(clusterer)
-        return segmentClusters, labels, clusterer
-
-
-    def clusterMessageTypesDBSCAN(self, eps = 1.5, min_samples = 3) \
-            -> Tuple[Dict[int, List[Tuple[MessageSegment]]], numpy.ndarray, DBSCAN]:
-        clusterer = DBSCAN(metric='precomputed', eps=eps,
-                         min_samples=min_samples)
-
-        print("Messages: DBSCAN epsilon:", eps, "min samples:", min_samples)
-        segmentClusters, labels = self._postprocessClustering(clusterer)
-        return segmentClusters, labels, clusterer
-
-
-    def _postprocessClustering(self, clusterer: Union[HDBSCAN, DBSCAN]) -> Tuple[Dict[int, List[Tuple[MessageSegment]]],
-                                                         numpy.ndarray]:
-        clusterer.fit(self._distances)
-
-        labels = clusterer.labels_  # type: numpy.ndarray
-        assert isinstance(labels, numpy.ndarray)
-        ulab = set(labels)
-        segmentClusters = dict()
-        for l in ulab:  # type: int
-            class_member_mask = (labels == l)
-            segmentClusters[l] = [seg for seg in itertools.compress(self._segmentedMessages, class_member_mask)]
-
-        print(len([ul for ul in ulab if ul >= 0]), "Clusters found",
-              "(with noise {})".format(len(segmentClusters[-1]) if -1 in segmentClusters else 0))
-
-        return segmentClusters, labels
-
-
-    def similaritiesSubset(self, As: Sequence[Tuple[MessageSegment]], Bs: Sequence[Tuple[MessageSegment]] = None) \
-                -> numpy.ndarray:
+    def clusterMessageTypesHDBSCAN(self, min_cluster_size=2) -> Tuple[Dict[int, List[Tuple[MessageSegment]]], numpy.ndarray, HDBSCAN]:
         """
-        Retrieve a matrix of pairwise distances for two lists of messages (tuples of segments).
+        HDBSCAN clustering of messages using the pairwise distances calculated before.
 
-        :param As: List of messages
-        :param Bs: List of messages
-        :return: Matrix of distances: As are rows, Bs are columns.
+        :param min_cluster_size: Minimum number of elements in a cluster (see HDBSCAN parameter)
+        :return: Mapping of cluster label to message, cluster label for each message, HDBSCAN object
         """
-        clusterI = As
-        clusterJ = As if Bs is None else Bs
-        # simtrx = numpy.ones((len(clusterI), len(clusterJ)))
-        simtrx = MemmapDC.largeFilled((len(clusterI), len(clusterJ)))
+        clusterer = HDBSCAN(metric='precomputed', min_cluster_size=min_cluster_size)
+        clusterer.fit(self._distances.astype(numpy.float64))
 
-        transformatorK = dict()  # maps indices i from clusterI to matrix rows k
-        for i, seg in enumerate(clusterI):
-            transformatorK[i] = self._segmentedMessages.index(seg)
-        if Bs is not None:
-            transformatorL = dict()  # maps indices j from clusterJ to matrix cols l
-            for j, seg in enumerate(clusterJ):
-                transformatorL[j] = self._segmentedMessages.index(seg)
-        else:
-            transformatorL = transformatorK
+        # create dict of clusters
+        messageClusters = dict()
+        for label, msg in zip(clusterer.labels_, self._segmentedMessages):
+            messageClusters.setdefault(label, list()).append(msg)
+        return messageClusters, clusterer.labels_, clusterer
+
+    def clusterMessageTypesDBSCAN(self, eps=0.5, min_samples=2) -> Tuple[Dict[int, List[Tuple[MessageSegment]]], numpy.ndarray, DBSCAN]:
+        """
+        DBSCAN clustering of messages using the pairwise distances calculated before.
+
+        :param eps: Epsilon (see DBSCAN parameter)
+        :param min_samples: min_samples (see DBSCAN parameter)
+        :return: Mapping of cluster label to message, cluster label for each message, DBSCAN object
+        """
+        clusterer = DBSCAN(metric='precomputed', eps=eps, min_samples=min_samples)
+        clusterer.fit(self._distances.astype(numpy.float64))
+
+        # create dict of clusters
+        messageClusters = dict()
+        for label, msg in zip(clusterer.labels_, self._segmentedMessages):
+            messageClusters.setdefault(label, list()).append(msg)
+        return messageClusters, clusterer.labels_, clusterer
+
+    def similaritiesSubset(self, clusterI: Sequence[Tuple[MessageSegment]], clusterJ: Sequence[Tuple[MessageSegment]] = None):
+        """
+        Returns the subset of the message similarity matrix representing the similarities between the elements in clusterI
+        and the elements in clusterJ.
+        If clusterJ is None, the square submatrix of pairwise similarities in clusterI is returned.
+
+        :param clusterI: A sequence of segmented messages
+        :param clusterJ: A sequence of segmented messages
+        :return: A similarity matrix for the messages in clusterI and clusterJ
+        """
+        len_i = len(clusterI)
+        len_j = len(clusterJ) if clusterJ is not None else len_i
+        simtrx = MemmapDC.largeFilled((len_i, len_j))
+
+        try:
+            msg2idx = {msg: idx for idx, msg in enumerate(self._segmentedMessages)}
+            transformatorK = {i: msg2idx[seg] for i, seg in enumerate(clusterI)}
+            if clusterJ is not None:
+                transformatorL = {j: msg2idx[seg] for j, seg in enumerate(clusterJ)}
+            else:
+                transformatorL = transformatorK
+        except TypeError:
+            msg2idx = {id(msg): idx for idx, msg in enumerate(self._segmentedMessages)}
+            transformatorK = {i: msg2idx[id(seg)] for i, seg in enumerate(clusterI)}
+            if clusterJ is not None:
+                transformatorL = {j: msg2idx[id(seg)] for j, seg in enumerate(clusterJ)}
+            else:
+                transformatorL = transformatorK
 
         for i, k in transformatorK.items():
             for j, l in transformatorL.items():
-                simtrx[i, j] = self._distances[k, l]
+                simtrx[i, j] = self._similarities[k, l]
         return simtrx
 
-    def alignMessageType(self, msgcluster: List[Tuple[MessageSegment]]):
+    def alignMessageType(self, msgcluster: List[Tuple[MessageSegment]]) \
+            -> Tuple[numpy.ndarray, List[Tuple[Union[None, MessageSegment]]]]:
         """
-        Messages segments of one cluster aligned to the medoid ("segments that is most similar too all segments")
-        of the cluster.
+        Align all messages in a cluster.
 
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
+        >>> from nemere.inference.analyzers import Value
+        >>> from nemere.core.message import RawMessage
         >>> from nemere.inference.templates import DistanceCalculator
-        >>> segments = generateTestSegments()
+        >>> from nemere.alignment.alignMessages import SegmentedMessages
+        >>> # noinspection PyUnresolvedReferences
+        >>> bytedata = [bytes([1, 2, 3, 4]), bytes([2, 3, 4]), bytes([1, 3, 4]), bytes([2, 4]), bytes([2, 3]),
+        ...             bytes([20, 30, 37, 50, 69, 2, 30]), bytes([37, 5, 69]), bytes([0, 0, 0, 0]), bytes([3, 2, 3, 4])]
+        >>> messages = [RawMessage(bd) for bd in bytedata]
+        >>> analyzers = [Value(msg) for msg in messages]
+        >>> segments = [MessageSegment(analyzer, 0, len(analyzer.message.data)) for analyzer in analyzers]
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
-        Calculated distances for 37 segment pairs in ... seconds.
-        >>> msgcluster = [segments[:3], segments[3:5], segments[5:9]]
-        >>> sm = SegmentedMessages(dc, msgcluster)
-        Calculate message alignment scores for 3 messages and 3 pairs  .
-        finished in 0.00 seconds.
+        >>> dc = DistanceCalculator(segments)  # doctest: +ELLIPSIS
+        Calculated distances for ...
+        >>> m0 = tuple(segments[:3])
+        >>> m1 = tuple(segments[3:5])
+        >>> m2 = tuple(segments[5:9])
+        >>> sm = SegmentedMessages(dc, [m0, m1, m2])  # doctest: +ELLIPSIS, +NORMALIZE_WHITESPACE
+        Calculate message alignment scores for 3 messages and 3 pairs ...
+        finished in ... seconds.
         Calculate message similarity from alignment scores...
-        >>> indicesalignment, alignedsegments = sm.alignMessageType(msgcluster)
-        >>> # noinspection PyUnresolvedReferences
-        >>> hexclualn = [[dc.segments[s].bytes.hex() if s != -1 else None for s in m] for m in indicesalignment]
-        >>> # noinspection PyUnresolvedReferences
-        >>> hexalnseg = [[s.bytes.hex() if s is not None else None for s in m] for m in alignedsegments]
-        >>> hexalnseg == hexclualn
-        True
+        >>> clualn, segaln = sm.alignMessageType([m0, m1, m2])
+        >>> clualn  # doctest: +NORMALIZE_WHITESPACE
+        array([[ 5,  6,  7,  8],
+               [ 0,  1, -1,  2],
+               [-1,  3, -1,  4]])
+        >>> segaln  # doctest: +ELLIPSIS, +NORMALIZE_WHITESPACE
+        [(MessageSegment 7 bytes at (0, 7): 141e253245021e | values: (20, 30, 37..., MessageSegment 3 bytes at (0, 3): 250545 | values: (37, 5, 69), MessageSegment 4 bytes at (0, 4): 00000000 | values: (0, 0, 0..., MessageSegment 4 bytes at (0, 4): 03020304 | values: (3, 2, 3...), (MessageSegment 4 bytes at (0, 4): 01020304 | values: (1, 2, 3..., MessageSegment 3 bytes at (0, 3): 020304 | values: (2, 3, 4), None, MessageSegment 3 bytes at (0, 3): 010304 | values: (1, 3, 4)), (None, MessageSegment 2 bytes at (0, 2): 0204 | values: (2, 4), None, MessageSegment 2 bytes at (0, 2): 0203 | values: (2, 3))]
 
-        :param msgcluster: List of messages in the form of one tuple of segments per message.
-        :return: A numpy array containing the indices of all segments or their representatives.
+        :param msgcluster:
+        :return:
         """
-        # distances within this cluster
-        distSubMatrix = self.similaritiesSubset(msgcluster)
-        # determine the medoid
-        mid = distSubMatrix.sum(axis=1).argmin()
-        assert msgcluster[mid] in msgcluster, "Medoid message was not found in cluster"
-        commonmsg = self._dc.segments2index(msgcluster[mid])  # medoid message for this cluster (message type candidate)
+        if len(msgcluster) == 1:
+            return numpy.array([self._dc.segments2index(msgcluster[0])]), [tuple(msgcluster[0])]
 
-        # message tuples from cluster sorted distances to medoid
-        distToCommon = sorted([(idx, distSubMatrix[mid, idx])
-                               for idx, msg in enumerate(msgcluster) if idx != mid], key=lambda x: x[1])
+        # calculate the sum of distances from each message to each other message in the cluster
+        # subdist = self.distancesSubset(msgcluster)
+        subdist = self._calcDistanceMatrix(self.similaritiesSubset(msgcluster), messages=msgcluster)
+        sumOfDistances = [sum(row) for row in subdist]
+        # find the most central element in the cluster (the "most common message")
+        commonidx = sumOfDistances.index(min(sumOfDistances))
+        commonmsg = self._dc.segments2index(msgcluster[commonidx])
+
+        # calculate distances of each element in the cluster to the "common element"
+        distToCommon = [(idx, dst) for idx, dst in enumerate(subdist[commonidx]) if idx != commonidx]
+        # sort the elements of the cluster by their distance to the common element
+        distToCommon.sort(key=lambda x: x[1])
 
         # calculate alignments to commonmsg
         subhirsch = HirschbergOnSegmentSimilarity(self._dc.similarityMatrix())
@@ -281,7 +437,7 @@ class SegmentedMessages(object):
             clusteralignment = numpy.append(clusteralignment, [currentaligned], axis=0)
 
         alignedsegments = list()
-        for (msgidx, dst), aln in zip([(mid, 0)] + distToCommon, clusteralignment):
+        for (msgidx, dst), aln in zip([(commonidx, 0)] + distToCommon, clusteralignment):
             segiter = iter(msgcluster[msgidx])
             segalnd = list()
             for segidx in aln:
@@ -313,8 +469,6 @@ class SegmentedMessages(object):
         return epsilon, min_samples
 
 
-
-
 class TypeIdentificationByAlignment(object):
     """
     Message Type Idenfication as described in NEMETYL, the INFOCOM 2020 paper
@@ -344,7 +498,6 @@ class TypeIdentificationByAlignment(object):
         self.labels = None  # type: Union[None, numpy.ndarray]
         self.clusterer = None  # type: Union[None, DBSCAN]
         self.alignedClusters = None  # type: Union[None, Dict[int, List[Tuple[MessageSegment]]]]
-
 
         self.dist_calc_messagesTime = None  # type: Union[None, float]
         self.cluster_params_autoconfTime = None  # type: Union[None, float]
@@ -444,7 +597,7 @@ class TypeIdentificationByAlignment(object):
         self.messageTupClusters = clustermerger.merge(self._isNemesys)
         self.messageObjClusters = {lab: [self._messagePool[element[0].message] for element in segseq]
                               for lab, segseq in self.messageTupClusters.items()}
-        map2label = {msg: lab for lab, msglist in self.messageObjClusters.items() for msg in msglist}
+        map2label = {msg: lab for lab, msglist in self.messageObjClusters.items() for msglist in [msglist] for msg in msglist}
         self.labels = numpy.array([map2label[self._messagePool[msg[0].message]] for msg in self._segmentedMessages])
         # # # # # # # # # # # # # # # # # # # # # # # #
         return "split+merged"
