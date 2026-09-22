@@ -12,6 +12,15 @@ from ..parsingConstants import MessageTypeIdentifiers, ParsingConstants
 
 class MTID_SMB(MessageTypeIdentifiers):
     FOR_PROTCOL = {
+        'smb'   : [{
+            'field': 'smb.cmd',
+            'filter': lambda v: v != 'ff',
+            'select': lambda w: w
+        }, {
+            'field': 'smb.flags',
+            'filter': lambda v: True,
+            'select': lambda w: (int.from_bytes(bytes.fromhex(w), "big") & 128) != 0  # first bit denotes request/response
+        }],
         'nbss'  : ['nbss.type', {
             'field': 'smb.cmd',
             'filter': lambda v: v != 'ff',
