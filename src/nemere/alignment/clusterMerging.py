@@ -8,7 +8,6 @@ from networkx.algorithms.components.connected import connected_components
 
 from nemere.inference.templates import DistanceCalculator, Template
 from nemere.alignment.hirschbergAlignSegments import HirschbergOnSegmentSimilarity
-from nemere.inference.analyzers import *
 from nemere.inference.segments import MessageSegment
 from nemere.core.message import AbstractMessage
 

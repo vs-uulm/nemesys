@@ -6,18 +6,31 @@ from collections import defaultdict, Counter
 from typing import TypeVar, Sequence, Callable, Iterable, Optional, Union, Tuple, List, Dict, Type
 
 from itertools import chain
-import os, csv, pickle, time
+import os, csv, pickle, time, numpy
 from os.path import join, splitext, isfile, isdir, basename, exists, abspath
 
 from tabulate import tabulate
 
 from nemere.core import reportFolder, cacheFolder
 from nemere.core.loader import SpecimenLoader
-from nemere.core.message import RawMessage
+from nemere.core.message import RawMessage, AbstractMessage
 from nemere.core.pcap_importer import TOP_LAYER
 from nemere.validation.dissectorMatcher import MessageComparator, BaseComparator
 from nemere.visualization.simplePrint import inferred4segment, markSegNearMatch
-from nemere.inference.analyzers import *
+from nemere.inference.analyzers import (
+    BitCongruence,
+    BitCongruenceGauss,
+    BitCongruenceDelta,
+    BitCongruenceDeltaGauss,
+    BitCongruenceNgramMean,
+    PivotBitCongruence,
+    SlidingNbcDeltaGauss,
+    HorizonBitcongruenceGauss,
+    ValueVariance,
+    Value,
+    EntropyWithinNgrams,
+    Entropy,
+)
 from nemere.inference.formatRefinement import isOverlapping, BlendZeroSlices, CropChars
 from nemere.inference.segmentHandler import segmentsFromLabels, bcDeltaGaussMessageSegmentation, refinements, \
     fixedlengthSegmenter, bcDeltaGaussMessageSegmentationLE
