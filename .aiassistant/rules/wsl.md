@@ -1,5 +1,5 @@
 ---
-apply: always
+apply: manually
 ---
 
 Run all python commands on WSL with the following commandline (the scripts/verify_fix.py is an example you should replace as necessary):
