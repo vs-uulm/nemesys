@@ -132,6 +132,87 @@ class TestClusterMergingRealignment(unittest.TestCase):
         self.assertEqual(len(tyl.alignedClusters["{0, 1}"]), 3)
         self.assertEqual(tyl.alignedClusters[2], orig_cluster2_aln)
 
+    def test_align_cluster_members_concurrent_and_sequential_equivalence(self):
+        """
+        Verify that concurrent alignment with ThreadPoolExecutor yields identical results
+        to sequential alignment (max_workers=1).
+        """
+        msgs_data = [
+            bytes([0x01, 0x02, 0x00, 0x10, 0xAA, 0xBB]),
+            bytes([0x01, 0x02, 0x00, 0x20, 0xAA, 0xCC]),
+            bytes([0x01, 0x02, 0x00, 0x30, 0xAA, 0xDD]),
+            bytes([0x01, 0x02, 0x00, 0x40, 0xEE, 0xFF]),
+            bytes([0x05, 0x06, 0x07, 0x08, 0x09, 0x0A]),
+            bytes([0x05, 0x06, 0x07, 0x08, 0x09, 0x0B]),
+        ]
+        raw_msgs = [RawMessage(d) for d in msgs_data]
+        message_pool = OrderedDict((m, m) for m in raw_msgs)
+        analyzers = [Value(m) for m in raw_msgs]
+
+        segmented_messages = []
+        for an in analyzers:
+            s1 = MessageSegment(an, 0, 2)
+            s2 = MessageSegment(an, 2, 2)
+            s3 = MessageSegment(an, 4, 2)
+            segmented_messages.append((s1, s2, s3))
+
+        DistanceCalculator.debug = False
+        all_segments = [s for msg in segmented_messages for s in msg]
+        dc = DistanceCalculator(all_segments)
+
+        tyl = TypeIdentificationByAlignment(dc, segmented_messages, "nemesys", message_pool)
+        tyl.sm = SegmentedMessages(dc, segmented_messages)
+        tyl.messageTupClusters = {
+            0: [segmented_messages[0], segmented_messages[1]],
+            1: [segmented_messages[2], segmented_messages[3]],
+            2: [segmented_messages[4], segmented_messages[5]]
+        }
+
+        # Run sequential (max_workers=1)
+        tyl.alignClusterMembers(max_workers=1)
+        seq_aligned = dict(tyl.alignedClusters)
+
+        # Run concurrent (max_workers=4)
+        tyl.alignClusterMembers(max_workers=4)
+        par_aligned = dict(tyl.alignedClusters)
+
+        # Run default concurrent (max_workers=None)
+        tyl.alignClusterMembers()
+        default_aligned = dict(tyl.alignedClusters)
+
+        self.assertEqual(set(seq_aligned.keys()), set(par_aligned.keys()))
+        self.assertEqual(set(seq_aligned.keys()), set(default_aligned.keys()))
+        for clunu in seq_aligned:
+            self.assertEqual(seq_aligned[clunu], par_aligned[clunu])
+            self.assertEqual(seq_aligned[clunu], default_aligned[clunu])
+
+    def test_align_cluster_members_single_and_empty_clusters(self):
+        """
+        Verify that alignClusterMembers handles single-cluster and empty-cluster dictionaries gracefully.
+        """
+        msgs_data = [bytes([0x01, 0x02, 0x03, 0x04])]
+        raw_msgs = [RawMessage(d) for d in msgs_data]
+        message_pool = OrderedDict((m, m) for m in raw_msgs)
+        analyzers = [Value(m) for m in raw_msgs]
+        segmented_messages = [(MessageSegment(analyzers[0], 0, 4),)]
+
+        DistanceCalculator.debug = False
+        dc = DistanceCalculator([segmented_messages[0][0]])
+
+        tyl = TypeIdentificationByAlignment(dc, segmented_messages, "nemesys", message_pool)
+        tyl.sm = SegmentedMessages(dc, segmented_messages)
+
+        # Single cluster
+        tyl.messageTupClusters = {0: [segmented_messages[0]]}
+        tyl.alignClusterMembers()
+        self.assertEqual(len(tyl.alignedClusters), 1)
+        self.assertEqual(tyl.alignedClusters[0], [segmented_messages[0]])
+
+        # Empty clusters
+        tyl.messageTupClusters = {}
+        tyl.alignClusterMembers()
+        self.assertEqual(tyl.alignedClusters, {})
+
 
 class TestClusterAlignerSymmetry(unittest.TestCase):
     def setUp(self):

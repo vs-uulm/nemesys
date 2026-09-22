@@ -1,5 +1,5 @@
 import itertools
-from typing import Tuple, Dict, List, Sequence, Union, OrderedDict
+from typing import Tuple, Dict, List, Sequence, Union, OrderedDict, Optional
 import time
 from os import cpu_count
 import os
@@ -557,22 +557,36 @@ class TypeIdentificationByAlignment(object):
                             for lab, segseq in self.messageTupClusters.items()}
         # # # # # # # # # # # # # # # # # # # # # # # #
 
-    def alignClusterMembers(self):
+    def alignClusterMembers(self, max_workers: Optional[int] = None):
         """
-        ALIGN cluster members
+        ALIGN cluster members concurrently across disjoint clusters.
+
+        :param max_workers: Optional maximum number of concurrent workers for parallel alignment of clusters.
         """
         assert isinstance(self.sm, SegmentedMessages) and isinstance(self.messageTupClusters, dict), \
-            "clusterMessages() must have run before alignClusterMembers()"
+            "clusterMessages() must have run before alignClusterMembers()" 
 
         self.align_messagesTime = time.time()
         self.alignedClusters = dict()
         # alignedClustersHex = dict()
         print("Align each cluster...")
-        for clunu, msgcluster in self.messageTupClusters.items():  # type: int, List[Tuple[MessageSegment]]
-            # TODO perform this in parallel (per future)
-            clusteralignment, alignedsegments = self.sm.alignMessageType(msgcluster)
-            self.alignedClusters[clunu] = alignedsegments
-            # alignedClustersHex[clunu] = [[s.bytes.hex() if s is not None else None for s in m] for m in alignedsegments]
+        clusters_to_align = list(self.messageTupClusters.items())
+        if len(clusters_to_align) <= 1 or (max_workers is not None and max_workers <= 1):
+            for clunu, msgcluster in clusters_to_align:  # type: int, List[Tuple[MessageSegment]]
+                clusteralignment, alignedsegments = self.sm.alignMessageType(msgcluster)
+                self.alignedClusters[clunu] = alignedsegments
+        else:
+            import concurrent.futures
+            workers = max_workers if max_workers is not None else min(32, (os.cpu_count() or 1) + 4)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+                future_to_clunu = {
+                    executor.submit(self.sm.alignMessageType, msgcluster): clunu
+                    for clunu, msgcluster in clusters_to_align
+                }
+                for future in concurrent.futures.as_completed(future_to_clunu):
+                    clunu = future_to_clunu[future]
+                    clusteralignment, alignedsegments = future.result()
+                    self.alignedClusters[clunu] = alignedsegments
         print()
         self.align_messagesTime = time.time() - self.align_messagesTime
         # # # # # # # # # # # # # # # # # # # # # # # #
@@ -629,29 +643,47 @@ class TypeIdentificationByAlignment(object):
         # Realign merged cluster chains against the consensus matrix
         print("Realign merged clusters...")
         newAlignedClusters = dict()
+        realign_needed = []
         for clunu, msgcluster in self.messageTupClusters.items():
             if clunu in self.alignedClusters and len(msgcluster) == len(self.alignedClusters[clunu]):
                 newAlignedClusters[clunu] = self.alignedClusters[clunu]
             else:
+                realign_needed.append((clunu, msgcluster))
+
+        if len(realign_needed) <= 1:
+            for clunu, msgcluster in realign_needed:
                 clusteralignment, alignedsegments = self.sm.alignMessageType(msgcluster)
                 newAlignedClusters[clunu] = alignedsegments
+        else:
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor() as executor:
+                future_to_clunu = {
+                    executor.submit(self.sm.alignMessageType, msgcluster): clunu
+                    for clunu, msgcluster in realign_needed
+                }
+                for future in concurrent.futures.as_completed(future_to_clunu):
+                    clunu = future_to_clunu[future]
+                    clusteralignment, alignedsegments = future.result()
+                    newAlignedClusters[clunu] = alignedsegments
         self.alignedClusters = newAlignedClusters
 
         # # # # # # # # # # # # # # # # # # # # # # # #
         return "split+merged"
 
-    def clusterAlignSplitMerge(self):
+    def clusterAlignSplitMerge(self, max_workers: Optional[int] = None):
         """
         This is the main function that implements all steps of the NEMETYL method.
         Find all results in this obejct instances attributes.
         If intermediate results are required, run clusterMessages(), alignClusterMembers(), splitClusters()
         and mergeClusters() yourself and capture self.messageTupClusters, self.messageObjClusters, and self.labels that
         are updated after each step..
+
+        :param max_workers: Optional maximum number of concurrent workers for parallel alignment of clusters.
         """
         # Calculate Alignment-Score and CLUSTER messages
         self.clusterMessages()
         # ALIGN cluster members
-        self.alignClusterMembers()
+        self.alignClusterMembers(max_workers=max_workers)
         # SPLIT clusters based on fields without rare values (internally realigns split subclusters)
         self.splitClusters()
         # Check for cluster MERGE candidates (realigns merged cluster chains against consensus matrix)
