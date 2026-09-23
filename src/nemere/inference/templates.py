@@ -715,7 +715,6 @@ class DistanceCalculator(object):
             maxOffset = longSegment[1] - shortSegment[1]
 
         subsets = list()
-        # TODO overlapping offset from -1
         for offset in range(0, maxOffset + 1):
             offSegment = longSegment[2][offset:offset + shortSegment[1]]
             subsets.append((-1, shortSegment[1], offSegment))
@@ -725,6 +724,29 @@ class DistanceCalculator(object):
         shift = subsetsSimi.argmin() # for debugging and evaluation
         # noinspection PyArgumentList
         distance = subsetsSimi.min()
+
+        # overlapping offset from -1
+        if shortSegment[1] > 1:
+            shortTrunc = shortSegment[2][1:]
+            longTrunc = longSegment[2][0:shortSegment[1] - 1]
+            if method == 'canberra':
+                penalty = 1.0
+            elif method == 'euclidean':
+                penalty = 255.0
+            elif method == 'sqeuclidean':
+                penalty = 255.0 ** 2
+            elif method in ('cosine', 'correlation'):
+                penalty = 1.0 / shortSegment[1]
+            else:
+                penalty = 1.0
+
+            truncDist = scipy.spatial.distance.cdist(
+                numpy.array([longTrunc]), numpy.array([shortTrunc]), method
+            )[0, 0] + penalty
+
+            if truncDist < distance:
+                shift = numpy.int64(-1)
+                distance = truncDist
 
         return method, shift, (shortSegment[0], longSegment[0], distance)
 
@@ -1200,17 +1222,46 @@ class Template(AbstractSegment):
              ... from the function: 0.2461
         Matches: True
         Dissimilarities and offsets for a mean center:
+        --------  -
+        0.246...  0
+        0.373...  0
+        0.285...  0
+        0.5...    1
+        0.497...  0
+        0.825...  1
+        0.682...  1
+        1         0
+        0.371...  0
+        --------  -
+        Dissimilarities and offsets for a medoid center:
         --------  --
-        0.246...   0
-        0.373...   0
-        0.285...   0
-        0.5...   1
-        0.497...   0
-        0.825...  -3
-        0.682...   1
+        0          0
+        0.214...   1
+        0.301...   1
+        0.440...   1
+        0.397...   1
+        0.808...  -3
+        0.748...   1
         1          0
-        0.371...   0
+        0.125      0
         --------  --
+        Calculated distances for 37 segment pairs in ... seconds.
+        Calculated distances for 46 segment pairs in ... seconds.
+        Dissimilarity to Segment 0: 0.24615384615384617
+             ... from the function: 0.2461
+        Matches: True
+        Dissimilarities and offsets for a mean center:
+        --------  -
+        0.246...  0
+        0.373...  0
+        0.285...  0
+        0.5...    1
+        0.497...  0
+        0.825...  1
+        0.682...  1
+        1         0
+        0.371...  0
+        --------  -
         Dissimilarities and offsets for a medoid center:
         --------  --
         0          0
@@ -2225,8 +2276,8 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         5  {np.float16(0.2444)}
         6  {np.float16(0.2632)}
         7  {np.float16(0.2783)}
-        8  {np.float16(0.2937)}
-        9  {np.float16(0.286)}
+        8  {np.float16(0.2915)}
+        9  {np.float16(0.2856)}
         -  --------------------
         >>> plt.legend()  # doctest: +SKIP
         >>> plt.show()  # doctest: +SKIP

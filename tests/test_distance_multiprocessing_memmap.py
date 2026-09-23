@@ -122,6 +122,18 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
             shm.close()
             shm.unlink()
 
+    def test_embed_segment_offset_minus_one(self):
+        # Segment 0: [1, 2, 3, 4]
+        # Short segment starting with a byte that doesn't match at offset 0, but [1, 2] matches perfectly at offset -1
+        short_seg = (9, 3, (99.0, 1.0, 2.0))
+        long_seg = (0, 4, (1.0, 2.0, 3.0, 4.0))
+
+        method, shift, (s_idx, l_idx, dist) = DistanceCalculator.embedSegment(short_seg, long_seg, method='canberra')
+        self.assertEqual(shift, -1)
+        self.assertEqual(s_idx, 9)
+        self.assertEqual(l_idx, 0)
+        self.assertAlmostEqual(dist, 1.0)
+
     def test_memmap_large_filled_and_matrix_from_tpairs(self):
         # Test largeFilled with zeros and custom fillers
         memmap_arr = MemmapDC.largeFilled((10, 10), filler=0)
