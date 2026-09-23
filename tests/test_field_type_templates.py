@@ -1,0 +1,97 @@
+"""
+Unit tests for FieldTypeTemplate and FieldTypeContext (nemere.inference.templates).
+"""
+
+import unittest
+import warnings
+import numpy as np
+
+from nemere.core.message import RawMessage
+from nemere.inference.analyzers import Value
+from nemere.inference.segments import MessageSegment
+from nemere.inference.templates import FieldTypeTemplate, FieldTypeContext
+
+
+class TestFieldTypeTemplates(unittest.TestCase):
+    def test_identical_length_segments(self):
+        """FieldTypeTemplate computes valid mean, stdev, and covariance for identical length segments."""
+        raw_msgs = [RawMessage(bytes([10, 20, 30])), RawMessage(bytes([15, 25, 35]))]
+        analyzers = [Value(m) for m in raw_msgs]
+        segs = [MessageSegment(a, 0, 3) for a in analyzers]
+
+        ftt = FieldTypeTemplate(segs)
+        self.assertEqual(len(ftt.mean), 3)
+        self.assertEqual(len(ftt.stdev), 3)
+        self.assertEqual(ftt.cov.shape, (3, 3))
+        self.assertFalse(np.isnan(ftt.mean).any())
+        self.assertFalse(np.isnan(ftt.stdev).any())
+        self.assertFalse(np.isnan(ftt.cov).any())
+        np.testing.assert_allclose(ftt.mean, [12.5, 22.5, 32.5])
+
+    def test_all_zero_segments(self):
+        """FieldTypeTemplate handles collections where all segments contain only zeros."""
+        raw_msgs = [RawMessage(bytes([0, 0, 0, 0])), RawMessage(bytes([0, 0, 0, 0]))]
+        analyzers = [Value(m) for m in raw_msgs]
+        segs = [MessageSegment(a, 0, 4) for a in analyzers]
+
+        ftt = FieldTypeTemplate(segs)
+        self.assertEqual(len(ftt.mean), 4)
+        np.testing.assert_allclose(ftt.mean, [0, 0, 0, 0])
+        np.testing.assert_allclose(ftt.stdev, [0, 0, 0, 0])
+        self.assertEqual(ftt.cov.shape, (4, 4))
+        self.assertFalse(np.isnan(ftt.cov).any())
+
+    def test_empty_segments_raises_runtime_error(self):
+        """FieldTypeTemplate raises RuntimeError when passed an empty segment list."""
+        with self.assertRaises(RuntimeError):
+            FieldTypeTemplate([])
+
+    def test_heterogeneous_length_and_all_nan_padding_column(self):
+        """
+        FieldTypeTemplate should not emit RuntimeWarning: Mean of empty slice
+        when segments are shifted/truncated, producing an all-NaN column slice.
+        """
+        # Create segments where truncation heuristics cause left shift (-1)
+        raw_msgs = [
+            RawMessage(bytes([1, 10, 20, 30])),
+            RawMessage(bytes([2, 10, 20, 30])),
+            RawMessage(bytes([10, 20, 30]))
+        ]
+        analyzers = [Value(m) for m in raw_msgs]
+        segs = [
+            MessageSegment(analyzers[0], 0, 4),
+            MessageSegment(analyzers[1], 0, 4),
+            MessageSegment(analyzers[2], 0, 3)
+        ]
+
+        with warnings.catch_warnings(record=True) as recorded_warnings:
+            warnings.simplefilter("always")
+            ftt = FieldTypeTemplate(segs)
+
+            # Ensure no Mean of empty slice or Degrees of freedom warnings were raised
+            runtime_warnings = [
+                w for w in recorded_warnings
+                if issubclass(w.category, RuntimeWarning) and "slice" in str(w.message).lower()
+            ]
+            self.assertEqual(len(runtime_warnings), 0, f"Unexpected RuntimeWarnings: {runtime_warnings}")
+
+        self.assertFalse(np.isnan(ftt.mean).any())
+        self.assertFalse(np.isnan(ftt.stdev).any())
+        self.assertFalse(np.isnan(ftt.cov).any())
+        self.assertEqual(len(ftt.mean), len(ftt.stdev))
+        self.assertEqual(len(ftt.mean), len(ftt.cov.diagonal()))
+
+    def test_field_type_context_subclass(self):
+        """FieldTypeContext inherits clean initialization without warning."""
+        raw_msgs = [RawMessage(bytes([5, 15, 25])), RawMessage(bytes([6, 16, 26]))]
+        analyzers = [Value(m) for m in raw_msgs]
+        segs = [MessageSegment(a, 0, 3) for a in analyzers]
+
+        ftc = FieldTypeContext(segs)
+        self.assertEqual(len(ftc.mean), 3)
+        self.assertFalse(np.isnan(ftc.mean).any())
+        self.assertFalse(np.isnan(ftc.cov).any())
+
+
+if __name__ == '__main__':
+    unittest.main()

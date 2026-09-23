@@ -1,3 +1,4 @@
+import warnings
 import os.path
 from typing import List, Dict, Union, Iterable, Sequence, Tuple, Iterator
 from abc import ABC, abstractmethod
@@ -1484,6 +1485,7 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
         else:
             # handle situation when no base segment is relevant (all are zeros)
             # TODO overlapping offset from -1
+            self._mean = self._stdev = self._cov = None
             self._maxLen = max({seg.length for seg in self.baseSegments}) if len(self.baseSegments) > 0 else 0
             for bs in self.baseSegments:
                 if bs.length == self._maxLen:
@@ -1498,8 +1500,18 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
             super().__init__(self._mean, self.baseSegments, method)
             return
 
-        self._mean = numpy.nanmean(segV, 0)
-        self._stdev = numpy.nanstd(segV, 0)
+        if segV.size == 0 or len(relevantSegs) == 0:
+            raise RuntimeError("This collection of base segments is not suited to generate a FieldTypeTemplate.")
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)
+            self._mean = numpy.nanmean(segV, 0)
+            self._stdev = numpy.nanstd(segV, 0)
+
+        if numpy.isnan(self._mean).any():
+            self._mean = numpy.nan_to_num(self._mean, nan=0.0)
+        if numpy.isnan(self._stdev).any():
+            self._stdev = numpy.nan_to_num(self._stdev, nan=0.0)
 
         # for all components that have a stdev of 0 we need to scintillate the values (randomly) to derive a
         #   covariance matrix that shows no linear dependent entries ("don't care positions")
@@ -1510,13 +1522,13 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
             if compstdev == 0:
                 segV[:,compidx] = numpy.random.random_sample((len(relevantSegs),)) * .5
 
-        # print(segV)
-
         # self._cov = numpy.cov(segV, rowvar=False)
         # pandas cov allows for nans, numpy not
         if segV.shape[0] > 1:
             pd = DataFrame(segV)
             self._cov = pd.cov().values
+            if numpy.isnan(self._cov).any():
+                self._cov = numpy.nan_to_num(self._cov, nan=0.0)
         else:
             # handle cases that result in a runtime warning of numpy, 
             # since a single sequence of values cannot yield a cov.
