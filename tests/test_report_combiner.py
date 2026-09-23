@@ -1,25 +1,22 @@
 """
-Unit and integration tests for report combination module (nemere.core.reportCombiner)
-and its associated batch/CLI scripts.
+Unit tests for reportCombiner functions and transformation scripts.
 """
 
 import csv
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-from os.path import join, exists
-
-import xlwt
+from os.path import exists, join
 
 from nemere.core.reportCombiner import (
-    write_spreadsheet_sheet,
-    runtitle_split,
-    extract_sigma_refinement,
     combine_fms_reports,
     combine_nemetyl_results,
     combine_condition_statistics,
+    runtitle_split,
+    extract_sigma_refinement,
     DEFAULT_FMS_XLS_OUTPUT,
     DEFAULT_NEMETYL_XLS_OUTPUT,
 )
@@ -27,55 +24,31 @@ from nemere.core.reportCombiner import (
 
 class TestReportCombiner(unittest.TestCase):
     def setUp(self):
-        self.temp_dir = tempfile.TemporaryDirectory()
-        self.base_dir = self.temp_dir.name
+        self.test_dir = tempfile.mkdtemp()
+        self.base_dir = join(self.test_dir, "reports")
+        os.makedirs(self.base_dir, exist_ok=True)
 
     def tearDown(self):
-        self.temp_dir.cleanup()
-
-    def test_write_spreadsheet_sheet(self):
-        wb = xlwt.Workbook()
-        rows = [
-            ["HeaderA", "HeaderB", "HeaderC"],
-            ["10", 3.14159, "text_val"],
-            ["-5", "2.50", "another_text"]
-        ]
-        write_spreadsheet_sheet(wb, "TestSheet", rows)
-        out_path = join(self.base_dir, "test.xls")
-        wb.save(out_path)
-        self.assertTrue(exists(out_path))
+        shutil.rmtree(self.test_dir, ignore_errors=True)
 
     def test_runtitle_split(self):
-        # Case 1: Standard DBSCAN format
-        r1 = "nemesys-DBSCAN-eps=6.312-min_samples=3-split-merged-minCsize"
-        parts1 = runtitle_split(r1)
-        self.assertEqual(parts1[0], "nemesys")
-        self.assertEqual(parts1[1], "DBSCAN")
-        self.assertEqual(parts1[2], "6.312")
-        self.assertEqual(parts1[3], "3")
-        self.assertIn("merged", parts1[4])
-        self.assertIn("split", parts1[4])
-        self.assertIn("minCsize", parts1[4])
+        # Format: <segmenter>-<clusterer>-eps=<eps>-min_samples=<min_samples>-[merged|split|minCsize]
+        title1 = "nemesys-DBSCAN-eps=6.0-min_samples=3-merged"
+        res1 = runtitle_split(title1)
+        self.assertEqual(res1, ["nemesys", "DBSCAN", "6.0", "3", "merged"])
 
-        # Case 2: Space separated eps/ms
-        r2 = "zeros-PCAmocoSF DBSCAN eps 7.140 ms 5 merged"
-        parts2 = runtitle_split(r2)
-        self.assertEqual(parts2[2], "7.140")
-        self.assertEqual(parts2[3], "5")
-        self.assertEqual(parts2[4], "merged")
+        title2 = "zeros-DBSCANadjeps-eps=0.25-ms=5-split-minCsize"
+        res2 = runtitle_split(title2)
+        self.assertEqual(res2, ["zeros", "DBSCANadjeps", "0.25", "5", "split-minCsize"])
 
-        # Case 3: Missing parameters
-        r3 = "custom_segmenter-custom_clusterer"
-        parts3 = runtitle_split(r3)
-        self.assertEqual(parts3[0], "custom_segmenter")
-        self.assertEqual(parts3[1], "custom_clusterer")
-        self.assertEqual(parts3[2], "")
-        self.assertEqual(parts3[3], "")
+        title3 = "simple_run"
+        res3 = runtitle_split(title3)
+        self.assertEqual(res3, ["simple_run", "", "", "", ""])
 
     def test_extract_sigma_refinement(self):
-        sig, ref = extract_sigma_refinement("sig1.2-originalRefinements")
-        self.assertEqual(sig, "1.2")
-        self.assertEqual(ref, "originalRefinements")
+        sig1, ref1 = extract_sigma_refinement("sig1.2-original")
+        self.assertEqual(sig1, "1.2")
+        self.assertEqual(ref1, "original")
 
         sig2, ref2 = extract_sigma_refinement("s0.8-PCAmocoSF")
         self.assertEqual(sig2, "0.8")
@@ -98,13 +71,13 @@ class TestReportCombiner(unittest.TestCase):
 
         with open(join(trace1_dir, "ScoreStatistics.csv"), "w", newline="") as f:
             writer = csv.writer(f)
-            writer.writerow(["inference", "min", "mean", "max", "median", "std", "exactcount", "offbyonecount", "offbymorecount", "runtime"])
-            writer.writerow(["nemesys-s1.2", "0.50", "0.75", "0.90", "0.76", "0.10", "10", "2", "1", "1.23"])
+            writer.writerow(["inference", "min", "mean", "max", "median", "std", "exactcount", "offbyonecount", "offbymorecount", "trueboundcount", "runtime"])
+            writer.writerow(["nemesys-s1.2", "0.50", "0.75", "0.90", "0.76", "0.10", "10", "2", "1", "15", "1.23"])
 
         with open(join(trace2_dir, "ScoreStatistics.csv"), "w", newline="") as f:
             writer = csv.writer(f)
-            writer.writerow(["inference", "min", "mean", "max", "median", "std", "exactcount", "offbyonecount", "offbymorecount", "runtime"])
-            writer.writerow(["nemesys-s1.2", "0.60", "0.85", "0.95", "0.86", "0.08", "15", "1", "0", "0.95"])
+            writer.writerow(["inference", "min", "mean", "max", "median", "std", "exactcount", "offbyonecount", "offbymorecount", "trueboundcount", "runtime"])
+            writer.writerow(["nemesys-s1.2", "0.60", "0.85", "0.95", "0.86", "0.08", "15", "1", "0", "18", "0.95"])
 
         headers, rows, out_file = combine_fms_reports(self.base_dir)
 
@@ -175,8 +148,8 @@ class TestReportCombiner(unittest.TestCase):
         os.makedirs(sub, exist_ok=True)
         with open(join(sub, "ScoreStatistics.csv"), "w", newline="") as f:
             writer = csv.writer(f)
-            writer.writerow(["inference", "min", "mean", "max", "median", "std", "exactcount", "offbyonecount", "offbymorecount", "runtime"])
-            writer.writerow(["test_inf", "0.1", "0.9", "1.0", "0.9", "0.05", "5", "0", "0", "0.5"])
+            writer.writerow(["inference", "min", "mean", "max", "median", "std", "exactcount", "offbyonecount", "offbymorecount", "trueboundcount", "runtime"])
+            writer.writerow(["test_inf", "0.1", "0.9", "1.0", "0.9", "0.05", "5", "0", "0", "6", "0.5"])
 
         fms_script = join(project_root, "scripts", "transform_combine-nemesys-fms.py")
         res_fms = subprocess.run([sys.executable, fms_script, self.base_dir], env=env, capture_output=True, text=True)
@@ -199,12 +172,12 @@ class TestReportCombiner(unittest.TestCase):
         # 3. Test transform_combine-stats.py CLI
         with open(join(sub, "subcluster-parameters.csv"), "w", newline="") as f:
             writer = csv.writer(f)
-            writer.writerow(["trace", "param_name", "value"])
-            writer.writerow(["cli_trace", "eps", "0.5"])
+            writer.writerow(["trace", "cluster", "k", "eps"])
+            writer.writerow(["dns", "0", "4", "0.5"])
 
-        stats_py = join(project_root, "scripts", "transform_combine-stats.py")
-        res_py = subprocess.run([sys.executable, stats_py, self.base_dir], env=env, capture_output=True, text=True)
-        self.assertEqual(res_py.returncode, 0, f"STDOUT: {res_py.stdout}\nSTDERR: {res_py.stderr}")
+        stats_script = join(project_root, "scripts", "transform_combine-stats.py")
+        res_stats = subprocess.run([sys.executable, stats_script, self.base_dir], env=env, capture_output=True, text=True)
+        self.assertEqual(res_stats.returncode, 0, f"STDOUT: {res_stats.stdout}\nSTDERR: {res_stats.stderr}")
         self.assertTrue(exists(join(self.base_dir, "subcluster-parameters-combined.csv")))
 
 

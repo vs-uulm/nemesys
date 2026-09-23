@@ -291,7 +291,7 @@ if __name__ == '__main__':
             message2quality = DissectorMatcher.symbolListFMS(comparator, symbolsFromSegments(inferredSegmentedMessages))
             reportWriter.writeReport(message2quality, runtimeRefinement, comparator, inferenceTitle,
                                      filechecker.reportWithTimestamp(inferenceTitle))
-            exactcount, offbyonecount, offbymorecount = reportWriter.countMatches(message2quality.values())
+            exactcount, offbyonecount, offbymorecount, trueboundcount = reportWriter.countMatches(message2quality.values())
             minmeanmax = reportWriter.getMinMeanMaxFMS([round(q.score, 3) for q in message2quality.values()])
             print("Format Match Scores")
             print("  (min, mean, max): ", *minmeanmax)
@@ -299,6 +299,7 @@ if __name__ == '__main__':
             print("  off-by-one:", offbyonecount)
             print("  off-by-more:", offbymorecount)
             print("exact matches:", exactcount)
+            print("true field bounds:", trueboundcount)
 
         # # # # # # # # # # # # # # # # # # # # # # # #
         # Determine the amount of off-by-one errors in refined segmentation
@@ -306,7 +307,7 @@ if __name__ == '__main__':
         reportWriter.writeReport(message2quality, -1.0, comparator,
                                  refinementTitle,
                                  filechecker.reportWithTimestamp(refinementTitle))
-        exactcount, offbyonecount, offbymorecount = reportWriter.countMatches(message2quality.values())
+        exactcount, offbyonecount, offbymorecount, trueboundcount = reportWriter.countMatches(message2quality.values())
         minmeanmax = reportWriter.getMinMeanMaxFMS([round(q.score, 3) for q in message2quality.values()])
         print("Format Match Scores (refined)")
         print("  (min, mean, max): ", *minmeanmax)
@@ -314,6 +315,7 @@ if __name__ == '__main__':
         print("  off-by-one:", offbyonecount)
         print("  off-by-more:", offbymorecount)
         print("exact matches:", exactcount)
+        print("true field bounds:", trueboundcount)
         # # # # # # # # # # # # # # # # # # # # # # # #
         filechecker.writeReportMetadata(fromCache.dccachefn if fromCache.isLoaded else None)
 

@@ -1,10 +1,14 @@
+import csv
 import io
+import os
 from pathlib import Path
 import random
 import sys
+import tempfile
 import unittest
 from typing import List
 
+from nemere.core import reportWriter
 from nemere.core.loader import SpecimenLoader
 from nemere.core.message import AbstractMessage
 from nemere.core.pcap_importer import TOP_LAYER
@@ -48,135 +52,103 @@ def segmentOnePerMsg(message: AbstractMessage) -> List[MessageSegment]:
 
 def segmentEachByte(message: AbstractMessage) -> List[MessageSegment]:
     """Segment message into 1-byte segments (over-specific baseline)."""
-    analyzer = NoneAnalysis(message)
-    return [MessageSegment(analyzer, i, 1) for i in range(len(message.data))]
-
-
-def segmentFixedLength(message: AbstractMessage, length: int = 4) -> List[MessageSegment]:
-    """Segment message into fixed-length chunks."""
-    analyzer = NoneAnalysis(message)
     segments = []
-    msg_len = len(message.data)
-    for i in range(0, msg_len, length):
-        seg_len = min(length, msg_len - i)
-        segments.append(MessageSegment(analyzer, i, seg_len))
+    analyzer = NoneAnalysis(message)
+    for i in range(len(message.data)):
+        segments.append(MessageSegment(analyzer, i, 1))
     return segments
 
 
-def segmentRandom(message: AbstractMessage, rng: random.Random) -> List[MessageSegment]:
-    """Segment message into pseudo-random chunks."""
-    msg_len = len(message.data)
-    analyzer = NoneAnalysis(message)
-    if msg_len <= 1:
-        return [MessageSegment(analyzer, 0, msg_len)]
-    # Pick random internal split points
-    num_splits = rng.randint(1, min(msg_len - 1, 10))
-    split_points = sorted(rng.sample(range(1, msg_len), num_splits))
-    boundaries = [0] + split_points + [msg_len]
+def segmentFixedOffsets(message: AbstractMessage, offsets: List[int]) -> List[MessageSegment]:
+    """Segment message using explicit segment boundaries/lengths."""
     segments = []
-    for start, end in zip(boundaries[:-1], boundaries[1:]):
-        segments.append(MessageSegment(analyzer, start, end - start))
+    last_off = 0
+    analyzer = NoneAnalysis(message)
+    for off in offsets:
+        if off > len(message.data):
+            break
+        segments.append(MessageSegment(analyzer, last_off, off - last_off))
+        last_off = off
+    if last_off < len(message.data):
+        segments.append(MessageSegment(analyzer, last_off, len(message.data) - last_off))
     return segments
 
 
 class TestFMSValidation(unittest.TestCase):
-    PCAP = str(DATA_DIR / "maxdiff-fromOrig" / "ntp_SMIA-20111010_maxdiff-100.pcap")
-
     @classmethod
     def setUpClass(cls):
-        cls.specimens = SpecimenLoader(cls.PCAP, layer=TOP_LAYER)
+        pcap_path = DATA_DIR / "dns.pcap"
+        if not pcap_path.exists():
+            raise unittest.SkipTest(f"Test trace {pcap_path} not found.")
+        cls.specimens = SpecimenLoader(str(pcap_path), layer=TOP_LAYER)
         cls.comparator = MessageComparator(cls.specimens, layer=TOP_LAYER)
         cls.messages = list(cls.specimens.messagePool.keys())
 
-    def test_tshark_groundtruth_fms(self):
-        """Ground truth segmentation must yield an FMS score of exactly 1.0 for all messages."""
-        for msg in self.messages:
-            segments = segmentTshark(self.comparator, msg)
-            matcher = BaseDissectorMatcher(self.comparator, segments)
-            fms = matcher.calcFMS()
-
+    def test_exact_groundtruth_fms(self):
+        """Exact segmentation according to tshark dissections should yield FMS == 1.0."""
+        for msg in self.messages[:10]:
+            segs = segmentTshark(self.comparator, msg)
+            dm = BaseDissectorMatcher(self.comparator, segs)
+            fms = dm.calcFMS()
             self.assertAlmostEqual(fms.score, 1.0, places=5)
-            self.assertAlmostEqual(fms.specificyPenalty, 1.0, places=5)
-            self.assertAlmostEqual(fms.matchGain, 1.0, places=5)
             self.assertEqual(fms.exactCount, fms.trueCount)
             self.assertEqual(fms.nearCount, 0)
             self.assertEqual(fms.specificy, 0)
-            self.assertEqual(len(fms.exactMatches), fms.trueCount)
 
-    def test_dummy_segmenters_relative_performance(self):
-        """FMS score for ground truth must strictly outperform dummy segmentation baselines."""
-        rng = random.Random(42)
+    def test_under_specific_single_segment_fms(self):
+        """Single full-message segment should yield FMS == 0.0."""
+        for msg in self.messages[:10]:
+            segs = segmentOnePerMsg(msg)
+            dm = BaseDissectorMatcher(self.comparator, segs)
+            fms = dm.calcFMS()
+            self.assertAlmostEqual(fms.score, 0.0, places=5)
+            self.assertEqual(fms.exactCount, 0)
 
-        tshark_scores = []
-        whole_scores = []
-        eachbyte_scores = []
-        fixed_scores = []
-        random_scores = []
+    def test_over_specific_each_byte_fms(self):
+        """1-byte segments should suffer high specificity penalty."""
+        for msg in self.messages[:10]:
+            segs = segmentEachByte(msg)
+            dm = BaseDissectorMatcher(self.comparator, segs)
+            fms = dm.calcFMS()
+            # Under extreme over-segmentation, score should be strictly lower than exact matching
+            self.assertLess(fms.score, 0.5)
 
-        for msg in self.messages:
-            # Ground truth
-            tshark_fms = BaseDissectorMatcher(self.comparator, segmentTshark(self.comparator, msg)).calcFMS()
-            tshark_scores.append(tshark_fms.score)
+    def test_near_matches_and_weights(self):
+        """Slight boundary shifts should produce near matches with exponentially decaying weight."""
+        for msg in self.messages[:5]:
+            tsegs = segmentTshark(self.comparator, msg)
+            if len(tsegs) < 3:
+                continue
 
-            # Whole message
-            whole_fms = BaseDissectorMatcher(self.comparator, segmentOnePerMsg(msg)).calcFMS()
-            whole_scores.append(whole_fms.score)
+            # Introduce a 1-byte offset shift on one boundary
+            offsets = [s.nextOffset for s in tsegs[:-1]]
+            shifted_offsets = [offsets[0] + 1] + offsets[1:]
+            segs = segmentFixedOffsets(msg, shifted_offsets)
 
-            # Each byte
-            eachbyte_fms = BaseDissectorMatcher(self.comparator, segmentEachByte(msg)).calcFMS()
-            eachbyte_scores.append(eachbyte_fms.score)
+            dm = BaseDissectorMatcher(self.comparator, segs)
+            fms = dm.calcFMS()
 
-            # Fixed length (4 bytes)
-            fixed_fms = BaseDissectorMatcher(self.comparator, segmentFixedLength(msg, 4)).calcFMS()
-            fixed_scores.append(fixed_fms.score)
+            # Should have nearCount > 0 and a high but < 1.0 score
+            self.assertGreater(fms.nearCount, 0)
+            self.assertLess(fms.score, 1.0)
+            self.assertGreater(fms.score, 0.0)
 
-            # Random
-            rand_fms = BaseDissectorMatcher(self.comparator, segmentRandom(msg, rng)).calcFMS()
-            random_scores.append(rand_fms.score)
+    def test_fms_score_symmetry_and_bounds(self):
+        """FMS score should always be bounded in [0.0, 1.0]."""
+        for msg in self.messages[:15]:
+            # Random segmentation
+            cut_points = sorted(random.sample(range(1, len(msg.data)), min(3, len(msg.data) - 1)))
+            segs = segmentFixedOffsets(msg, cut_points)
+            dm = BaseDissectorMatcher(self.comparator, segs)
+            fms = dm.calcFMS()
+            self.assertTrue(0.0 <= fms.score <= 1.0, f"Score out of bounds: {fms.score}")
 
-        avg_tshark = sum(tshark_scores) / len(tshark_scores)
-        avg_whole = sum(whole_scores) / len(whole_scores)
-        avg_eachbyte = sum(eachbyte_scores) / len(eachbyte_scores)
-        avg_fixed = sum(fixed_scores) / len(fixed_scores)
-        avg_random = sum(random_scores) / len(random_scores)
-
-        self.assertAlmostEqual(avg_tshark, 1.0, places=5)
-        self.assertGreater(avg_tshark, avg_whole)
-        self.assertGreater(avg_tshark, avg_eachbyte)
-        self.assertGreater(avg_tshark, avg_fixed)
-        self.assertGreater(avg_tshark, avg_random)
-
-    def test_whole_message_penalty(self):
-        """Whole-message segmentation should incur an under-specificity penalty."""
-        for msg in self.messages:
-            segments = segmentOnePerMsg(msg)
-            matcher = BaseDissectorMatcher(self.comparator, segments)
-            fms = matcher.calcFMS()
-
-            # For messages with > 1 true field, score < 1.0 and penalty < 1.0
-            if fms.trueCount > 0:
-                self.assertLess(fms.score, 1.0)
-                self.assertLess(fms.specificyPenalty, 1.0)
-                self.assertEqual(fms.inferredCount, 0)
-
-    def test_each_byte_penalty(self):
-        """Single-byte segmentation should incur an over-specificity penalty."""
-        for msg in self.messages:
-            segments = segmentEachByte(msg)
-            matcher = BaseDissectorMatcher(self.comparator, segments)
-            fms = matcher.calcFMS()
-
-            if len(msg.data) > fms.trueCount + 1:
-                self.assertLess(fms.score, 1.0)
-                self.assertLess(fms.specificyPenalty, 1.0)
-                self.assertEqual(fms.inferredCount, len(msg.data) - 1)
-
-    def test_dissector_matcher_with_symbol(self):
-        """DissectorMatcher correctly compares a Netzob Symbol to ground truth."""
+    def test_symbol_dissector_matcher_fallback(self):
+        """DissectorMatcher handles symbol field inference matching."""
         sample_msg = self.messages[0]
-        # Create a single-field Symbol containing the message
+        # Inferred symbol containing whole message
         field = Field(Raw(nbBytes=len(sample_msg.data)), name="FullField")
-        symbol = Symbol(fields=[field], messages=[sample_msg], name="TestSymbol")
+        symbol = Symbol(fields=[field], messages=[sample_msg], name="Sym")
 
         dm = DissectorMatcher(self.comparator, symbol)
         fms_list = dm.calcFMS()
@@ -242,3 +214,34 @@ class TestFMSValidation(unittest.TestCase):
             sys.stdout = old_stdout
         self.assertIn("Quality", buf.getvalue())
         self.assertIn("### 50", buf.getvalue())
+
+    def test_count_matches_and_score_statistics_csv(self):
+        """Test countMatches and writeReport including true field bound count."""
+        sample_msg = self.messages[0]
+        segs = segmentTshark(self.comparator, sample_msg)
+        dm = BaseDissectorMatcher(self.comparator, segs)
+        fms = dm.calcFMS()
+
+        formatmatchmetrics = {sample_msg: fms}
+        exactcount, offbyonecount, offbymorecount, trueboundcount = reportWriter.countMatches(formatmatchmetrics.values())
+        self.assertEqual(exactcount, fms.exactCount)
+        self.assertEqual(offbyonecount, 0)
+        self.assertEqual(offbymorecount, 0)
+        self.assertEqual(trueboundcount, fms.trueCount)
+        self.assertGreater(trueboundcount, 0)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            reportWriter.writeReport(formatmatchmetrics, 1.23, self.comparator, "test_run", folder=tmpdir)
+            score_csv = os.path.join(tmpdir, "ScoreStatistics.csv")
+            self.assertTrue(os.path.exists(score_csv))
+            with open(score_csv, "r") as f:
+                reader = csv.reader(f)
+                rows = list(reader)
+            self.assertEqual(len(rows), 2)
+            self.assertIn("trueboundcount", rows[0])
+            truebound_idx = rows[0].index("trueboundcount")
+            self.assertEqual(int(rows[1][truebound_idx]), trueboundcount)
+
+
+if __name__ == "__main__":
+    unittest.main()

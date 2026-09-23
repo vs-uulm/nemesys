@@ -201,10 +201,10 @@ def combine_fms_reports(
                             csv_rows.append([trace_name] + row)
 
     if not csv_rows:
-        return (header or ["trace", "inference", "min", "mean", "max", "median", "std", "exactcount", "offbyonecount", "offbymorecount", "runtime"]), [], None
+        return (header or ["trace", "inference", "min", "mean", "max", "median", "std", "exactcount", "offbyonecount", "offbymorecount", "trueboundcount", "runtime"]), [], None
 
     if header is None:
-        header = ["trace", "inference", "min", "mean", "max", "median", "std", "exactcount", "offbyonecount", "offbymorecount", "runtime"]
+        header = ["trace", "inference", "min", "mean", "max", "median", "std", "exactcount", "offbyonecount", "offbymorecount", "trueboundcount", "runtime"]
 
     # Locate the score sorting index (default: mean column, which is usually index 3)
     mean_idx = 3

@@ -58,16 +58,19 @@ def getMinMeanMaxFMS(scores: Iterable[float]) -> Tuple[float, float, float]:
 def countMatches(quality: Iterable[FormatMatchScore]):
     """
     :param quality: List of FormatMatchScores
-    :return: Count of exact matches, off-by-one near matches, off-by-more-than-one matches
+    :return: Count of exact matches, off-by-one near matches, off-by-more-than-one matches, and true field bounds count
     """
     exactcount = 0
     offbyonecount = 0
     offbymorecount = 0
+    trueboundcount = 0
     for fms in quality:  # type: FormatMatchScore
         exactcount += fms.exactCount
         offbyonecount += sum(1 for truf, inff in fms.nearMatches.items() if abs(truf - inff) == 1)
         offbymorecount += sum(1 for truf, inff in fms.nearMatches.items() if abs(truf - inff) > 1)
-    return exactcount, offbyonecount, offbymorecount
+        if fms.trueCount is not None:
+            trueboundcount += fms.trueCount
+    return exactcount, offbyonecount, offbymorecount, trueboundcount
 
 
 def writeReport(formatmatchmetrics: Dict[AbstractMessage, FormatMatchScore],
@@ -108,7 +111,7 @@ def writeReport(formatmatchmetrics: Dict[AbstractMessage, FormatMatchScore],
         fmmcsv = csv.writer(csvfile)
         if writeHeader:
             fmmcsv.writerow(["inference", "min", "mean", "max", "median", "std",
-                             "exactcount", "offbyonecount", "offbymorecount", "runtime"])
+                             "exactcount", "offbyonecount", "offbymorecount", "trueboundcount", "runtime"])
         fmmcsv.writerow( [ inferenceTitle,
                            *scoreStats, *matchCounts,
                            runtime] )
@@ -699,7 +702,7 @@ class SegmentClusterReport(ClusteringReport):
         super().__init__(None, pcap, reportPath)
         self.clusters = None
 
-    def calculate(self, clusters: Dict[str, List[Union[MessageSegment, Template]]]):
+    def calculate(self, clusters: Dict[str, Union[MessageSegment, Template]]):
         """Store clusters for reporting without disk I/O."""
         self.clusters = clusters
         return self.clusters
@@ -707,7 +710,7 @@ class SegmentClusterReport(ClusteringReport):
     def export_csv(self, path: Optional[str] = None, runtitle: Union[str, Dict] = None) -> str:
         return self._writeCSV(runtitle=runtitle, path=path)
 
-    def write(self, clusters: Dict[str, List[Union[MessageSegment, Template]]], runtitle: Union[str, Dict] = None):
+    def write(self, clusters: Dict[str, Union[MessageSegment, Template]], runtitle: Union[str, Dict] = None):
         """
         Write the report with the cluster statistics for the given clusters to the file system.
 
