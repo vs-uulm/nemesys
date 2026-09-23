@@ -1,4 +1,5 @@
 from typing import Optional, Any
+from nemere.validation.tsharkConnector import TsharkEnvironmentError
 
 
 class DissectionInvalidError(Exception):
@@ -7,7 +8,7 @@ class DissectionInvalidError(Exception):
 
     :param: offending_frame nemere.validation.tsharkParser.Frame
     """
-    def __init__(self, message, offending_frame:Optional[Any]=None):
+    def __init__(self, message, offending_frame: Optional[Any] = None):
         super().__init__(message)
         self.offending_frame = offending_frame
 
