@@ -128,8 +128,8 @@ done
 mv reports/*.csv "${report}/" 2>/dev/null || true
 
 # Combine NEMETYL cluster statistics into a single overall spreadsheet if available
-if [ -f "scripts/transform_combine-nemetyl-results.py" ]; then
-  uv run scripts/transform_combine-nemetyl-results.py "${report}" 2>/dev/null || true
+if [ -f "batch/combine-reports.py" ]; then
+  uv run batch/combine-reports.py nemetyl "${report}" 2>/dev/null || true
 fi
 
 finish_report

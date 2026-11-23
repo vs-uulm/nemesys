@@ -142,8 +142,9 @@ class TestReportCombiner(unittest.TestCase):
     def test_cli_scripts_execution(self):
         project_root = join(os.path.dirname(__file__), "..")
         env = dict(os.environ, PYTHONPATH=join(project_root, "src"))
+        combine_script = join(project_root, "batch", "combine-reports.py")
 
-        # 1. Test transform_combine-nemesys-fms.py CLI
+        # 1. Test combine-reports.py nemesys-fms CLI
         sub = join(self.base_dir, "cli_trace", "run")
         os.makedirs(sub, exist_ok=True)
         with open(join(sub, "ScoreStatistics.csv"), "w", newline="") as f:
@@ -151,12 +152,11 @@ class TestReportCombiner(unittest.TestCase):
             writer.writerow(["inference", "min", "mean", "max", "median", "std", "exactcount", "offbyonecount", "offbymorecount", "trueboundcount", "runtime"])
             writer.writerow(["test_inf", "0.1", "0.9", "1.0", "0.9", "0.05", "5", "0", "0", "6", "0.5"])
 
-        fms_script = join(project_root, "scripts", "transform_combine-nemesys-fms.py")
-        res_fms = subprocess.run([sys.executable, fms_script, self.base_dir], env=env, capture_output=True, text=True)
+        res_fms = subprocess.run([sys.executable, combine_script, "nemesys-fms", self.base_dir], env=env, capture_output=True, text=True)
         self.assertEqual(res_fms.returncode, 0, f"STDOUT: {res_fms.stdout}\nSTDERR: {res_fms.stderr}")
         self.assertTrue(exists(join(self.base_dir, DEFAULT_FMS_XLS_OUTPUT)))
 
-        # 2. Test transform_combine-nemetyl-results.py CLI
+        # 2. Test combine-reports.py nemetyl CLI
         nemetyl_sub = join(self.base_dir, "sig1.2-original")
         os.makedirs(nemetyl_sub, exist_ok=True)
         with open(join(nemetyl_sub, "messagetype-combined-cluster-statistics.csv"), "w", newline="") as f:
@@ -164,19 +164,17 @@ class TestReportCombiner(unittest.TestCase):
             writer.writerow(["run_title", "trace", "clusters", "precision", "recall"])
             writer.writerow(["nemesys-DBSCAN-eps=6.0-min_samples=3", "dns", "3", "0.9", "0.8"])
 
-        nemetyl_script = join(project_root, "scripts", "transform_combine-nemetyl-results.py")
-        res_nemetyl = subprocess.run([sys.executable, nemetyl_script, self.base_dir], env=env, capture_output=True, text=True)
+        res_nemetyl = subprocess.run([sys.executable, combine_script, "nemetyl", self.base_dir], env=env, capture_output=True, text=True)
         self.assertEqual(res_nemetyl.returncode, 0, f"STDOUT: {res_nemetyl.stdout}\nSTDERR: {res_nemetyl.stderr}")
         self.assertTrue(exists(join(self.base_dir, DEFAULT_NEMETYL_XLS_OUTPUT)))
 
-        # 3. Test transform_combine-stats.py CLI
+        # 3. Test combine-reports.py pca-stats CLI
         with open(join(sub, "subcluster-parameters.csv"), "w", newline="") as f:
             writer = csv.writer(f)
             writer.writerow(["trace", "cluster", "k", "eps"])
             writer.writerow(["dns", "0", "4", "0.5"])
 
-        stats_script = join(project_root, "scripts", "transform_combine-stats.py")
-        res_stats = subprocess.run([sys.executable, stats_script, self.base_dir], env=env, capture_output=True, text=True)
+        res_stats = subprocess.run([sys.executable, combine_script, "pca-stats", self.base_dir], env=env, capture_output=True, text=True)
         self.assertEqual(res_stats.returncode, 0, f"STDOUT: {res_stats.stdout}\nSTDERR: {res_stats.stderr}")
         self.assertTrue(exists(join(self.base_dir, "subcluster-parameters-combined.csv")))
 

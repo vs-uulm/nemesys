@@ -50,7 +50,7 @@ batch/eval-nemesys-refined.sh -j 8 batch/configs/woot2018-maxdiff100.env
 
 ## Combining Reports (`batch/combine-reports.py`)
 
-Evaluation outputs across traces and parameter sweeps can be aggregated with [`combine-reports.py`](combine-reports.py) (backed by `nemere.core.reportCombiner`, also exposed as individual `scripts/transform_combine-*.py` scripts):
+Evaluation outputs across traces and parameter sweeps can be aggregated with [`combine-reports.py`](combine-reports.py) (backed by `nemere.core.reportCombiner`):
 
 ```bash
 # Combine both PCA condition stats and ScoreStatistics.csv (NEMESYS runs)

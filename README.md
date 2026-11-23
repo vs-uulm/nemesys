@@ -41,7 +41,6 @@ uv run scripts/nemesys.py -f original -s 0.6 <trace.pcap>
 - `-i`, `--interactive`: Open an IPython session with inferred `symbols`, `refinedSymbols`, `segmentsPerMsg`, and `refinedPerMsg`.
 
 Additional standalone production entry points are also available in `scripts/`:
-- `scripts/nemepca.py`: Standalone NEMEPCA production runner.
 - `scripts/nemetyl.py`: Message type inference via sequence alignment (NEMETYL).
 - `scripts/nemeftr-prod_cluster-segments.py`: Field type clustering (NEMEFTR).
 
@@ -64,9 +63,9 @@ uv run scripts/nemesys_eval.py fms --analyzer value-variance [options] <trace.pc
 uv run scripts/nemesys_eval.py deviation-plot [options] <trace.pcap>
 ```
 
-**Individual Research Scripts & Unified Equivalents:**
+**Replaced Scripts & Unified CLI Commands:**
 
-| Research Script | Unified CLI Equivalent |
+| Former Script | Unified CLI Command |
 | --- | --- |
 | `scripts/nemepca.py` | `uv run scripts/nemesys.py <trace.pcap>` |
 | `scripts/research_nemesys_pca-refinement.py` | `uv run scripts/nemesys_eval.py pca <trace.pcap>` |
@@ -74,8 +73,11 @@ uv run scripts/nemesys_eval.py deviation-plot [options] <trace.pcap>
 | `scripts/research_nemesys_fms.py` | `uv run scripts/nemesys_eval.py fms <trace.pcap>` |
 | `scripts/research_nemesys_vd.py` | `uv run scripts/nemesys_eval.py fms --analyzer value-variance <trace.pcap>` |
 | `scripts/research_nemesys_field-deviation-plot.py` | `uv run scripts/nemesys_eval.py deviation-plot <trace.pcap>` |
+| `scripts/transform_combine-nemesys-fms.py` | `uv run batch/combine-reports.py nemesys-fms <report-dir>` |
+| `scripts/transform_combine-stats.py` | `uv run batch/combine-reports.py pca-stats <report-dir>` |
+| `scripts/transform_combine-nemetyl-results.py` | `uv run batch/combine-reports.py nemetyl <report-dir>` |
 
-Individual `scripts/research_*.py` and `scripts/exploratory_*.py` scripts (including NEMETYL and NEMEFTR benchmarks) remain available for targeted experiments.
+Remaining `scripts/research_*.py` and `scripts/exploratory_*.py` scripts (such as NEMETYL and NEMEFTR benchmarks) remain available for targeted experiments.
 
 ### 3. Trace Preparation & Filtering (`scripts/prep_filter-maxdiff-trace.py`)
 
@@ -100,7 +102,7 @@ When working with unknown, proprietary, or custom protocols where Wireshark / `t
    ```bash
    uv run scripts/nemesys.py data/unknown_proto.pcap
    ```
-   Or pass `-r` / `--no-groundtruth` to `scripts/nemesys_eval.py pca` (or `scripts/research_nemesys_pca-refinement.py`):
+   Or pass `-r` / `--no-groundtruth` to `scripts/nemesys_eval.py pca`:
    ```bash
    uv run scripts/nemesys_eval.py pca -r data/unknown_proto.pcap
    ```

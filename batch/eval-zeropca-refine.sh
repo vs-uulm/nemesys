@@ -38,7 +38,7 @@ if [ "${DRY_RUN}" -eq 1 ]; then
 
         printf "[%3d/%-3d] ref=%-18s sig=%-4s layer=%-4s endian=%-2s trace=%s\n" \
           "${idx}" "${total_runs}" "${ref}" "${sig}" "${layer:----}" "${endian:----}" "${fn}"
-        printf "         cmd: uv run scripts/research_nemezero_pca-refinement.py -s %s %s %s -f %s %s >> %s 2>&1\n" \
+        printf "         cmd: uv run scripts/nemesys_eval.py pca --tokenizer zeros -s %s %s %s -f %s %s >> %s 2>&1\n" \
           "${sig}" "${layer}" "${endian}" "${ref}" "${fn}" "${log_file}"
         ((idx++))
       done
@@ -57,7 +57,7 @@ for ref in "${refines[@]}"; do
       layer=$(get_trace_layer "${fn}")
       endian=""
 
-      cmd=( uv run scripts/research_nemezero_pca-refinement.py -s "${sig}" )
+      cmd=( uv run scripts/nemesys_eval.py pca --tokenizer zeros -s "${sig}" )
       [ -n "${layer}" ] && cmd+=( ${layer} )
       [ -n "${endian}" ] && cmd+=( ${endian} )
       cmd+=( -f "${ref}" "${fn}" )
@@ -90,14 +90,9 @@ for fn in "${input[@]}"; do
   mv reports/"${strippedname}" "${report}/" 2>/dev/null || true
 done
 
-# Combine PCA refinement condition statistics into a single "...-combined.csv"
-if [ -f "scripts/transform_combine-stats.py" ]; then
-  uv run scripts/transform_combine-stats.py "${report}"
-fi
-
-# Combine all ScoreStatistics into one file with a sheet for each trace in an xls file
-if [ -f "scripts/transform_combine-nemesys-fms.py" ]; then
-  uv run scripts/transform_combine-nemesys-fms.py "${report}/"
+# Combine PCA refinement condition statistics and ScoreStatistics into summary files
+if [ -f "batch/combine-reports.py" ]; then
+  uv run batch/combine-reports.py nemesys "${report}/"
 fi
 
 finish_report

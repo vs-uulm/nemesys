@@ -35,7 +35,7 @@ if [ "${DRY_RUN}" -eq 1 ]; then
 
       printf "[%3d/%-3d] sig=%-4s layer=%-4s endian=%-2s trace=%s\n" \
         "${idx}" "${total_runs}" "${sig}" "${layer:---}" "${endian:---}" "${fn}"
-      printf "         cmd: uv run scripts/research_nemesys_fms.py -s %s %s %s %s >> %s 2>&1\n" \
+      printf "         cmd: uv run scripts/nemesys_eval.py fms -s %s %s %s %s >> %s 2>&1\n" \
         "${sig}" "${layer}" "${endian}" "${fn}" "${log_file}"
       ((idx++))
     done
@@ -52,7 +52,7 @@ for sig in "${sigmas[@]}"; do
     layer=$(get_trace_layer "${fn}")
     endian=$(get_trace_endian "${fn}")
 
-    cmd=( uv run scripts/research_nemesys_fms.py -s "${sig}" )
+    cmd=( uv run scripts/nemesys_eval.py fms -s "${sig}" )
     [ -n "${layer}" ] && cmd+=( ${layer} )
     [ -n "${endian}" ] && cmd+=( ${endian} )
     cmd+=( "${fn}" )
@@ -84,8 +84,8 @@ for fn in "${input[@]}"; do
 done
 
 # Combine all ScoreStatistics into one file with a sheet for each trace in an xls file if script exists
-if [ -f "scripts/transform_combine-nemesys-fms.py" ]; then
-  uv run scripts/transform_combine-nemesys-fms.py "${report}/"
+if [ -f "batch/combine-reports.py" ]; then
+  uv run batch/combine-reports.py nemesys-fms "${report}/"
 fi
 
 finish_report

@@ -93,9 +93,6 @@ done
 # Combine PCA refinement condition statistics and ScoreStatistics into summary files
 if [ -f "batch/combine-reports.py" ]; then
   uv run batch/combine-reports.py nemesys "${report}/"
-else
-  [ -f "scripts/transform_combine-stats.py" ] && uv run scripts/transform_combine-stats.py "${report}"
-  [ -f "scripts/transform_combine-nemesys-fms.py" ] && uv run scripts/transform_combine-nemesys-fms.py "${report}/"
 fi
 
 finish_report
