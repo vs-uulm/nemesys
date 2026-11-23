@@ -47,6 +47,12 @@ class TestParsers:
         assert other["sequenceNumber"] is None
         assert other["gitCommit"] is None
 
+    def test_parse_trace_name_smb_aliases(self):
+        renamed = overview.parse_trace_name("smb_smbtorture_filtered_maxdiff-valcom-100")
+        assert renamed == {"protocol": "smb", "traceSize": 100}
+        legacy = overview.parse_trace_name("smbtorture_filtered_maxdiff-valcom-1000")
+        assert legacy == {"protocol": "smb", "traceSize": 1000}
+
     def test_parse_inference_name(self):
         raw = overview.parse_inference_name("nemesys-s0.4")
         assert raw["tokenizer"] == "nemesys"

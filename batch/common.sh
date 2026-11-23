@@ -138,7 +138,7 @@ get_trace_layer() {
 get_trace_endian() {
   local fn="$1"
   case "${fn}" in
-    */awdl-*|*/au-*|*/smb*|*/wlan-beacons-*|*/smbtorture_*)
+    */awdl-*|*/au-*|*/smb*|*/wlan-beacons-*)
       echo "-e"
       ;;
     *)

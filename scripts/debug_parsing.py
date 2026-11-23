@@ -21,7 +21,7 @@ if os.path.basename(os.path.abspath(os.curdir)) == "scripts":
     os.chdir('..')
 
 # pcapfilename = "data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap"
-# pcapfilename = "data/set-2025/smbtorture_filtered_maxdiff-valcom-1000.pcap"
+# pcapfilename = "data/set-2025/smb_smbtorture_filtered_maxdiff-valcom-1000.pcap"
 # pcapfilename = "data/set-2025/smb_maccdc2012_filtered.pcap"
 
 pcapsets = {
@@ -61,8 +61,8 @@ pcapsets = {
         "ntp_maccdc2012_filtered_1_maxdiff-valcom-1000.pcapng",
         "smb_maccdc2012_filtered_maxdiff-valcom-100.pcap",
         "smb_maccdc2012_filtered_maxdiff-valcom-1000.pcap",
-        "smbtorture_filtered_maxdiff-valcom-100.pcap",
-        "smbtorture_filtered_maxdiff-valcom-1000.pcap",
+        "smb_smbtorture_filtered_maxdiff-valcom-100.pcap",
+        "smb_smbtorture_filtered_maxdiff-valcom-1000.pcap",
     ]
 }
 

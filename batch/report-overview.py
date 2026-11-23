@@ -148,6 +148,8 @@ def parse_batch_dir_name(name: str) -> Dict[str, Any]:
 def parse_trace_name(trace: str) -> Dict[str, Any]:
     """Infer protocol family and sample-size hint from a trace folder name."""
     protocol = trace.split("_", 1)[0].lower() if "_" in trace else trace.split("-", 1)[0].lower()
+    if protocol == "smbtorture":
+        protocol = "smb"
     size_match = _TRACE_SIZE_RE.search(trace)
     size_hint = int(size_match.group("size")) if size_match else None
     return {
