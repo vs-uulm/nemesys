@@ -64,3 +64,18 @@ uv run batch/combine-reports.py nemetyl reports/<nemetyl-report-dir>
 # Overwrite an existing combined .xls file
 uv run batch/combine-reports.py nemesys-fms --force reports/<report-dir>
 ```
+
+## Interactive HTML Report Overview (`batch/report-overview.py`)
+
+Generate a self-contained HTML/JavaScript dashboard covering all batches, traces, runs, execution logs, metadata (`experiment.env`, `run-metadata.md`), and principal FMS / PCA / overlay results with clickable links to the raw data folders and files:
+
+```bash
+# Generate reports/index.html (invoked automatically at the end of eval-nemesys-refined.sh)
+uv run batch/report-overview.py
+
+# Generate and serve locally in the browser (recommended if browser restricts file:// directory views)
+uv run batch/report-overview.py --serve 8080 --open
+
+# Custom reports directory, output HTML path, and optional JSON export
+uv run batch/report-overview.py --reports-dir reports --output reports/index.html --json-out reports/overview.json
+```
