@@ -233,6 +233,7 @@ def combine_nemetyl_results(
     output_path: Optional[str] = None,
     csv_filename: str = DEFAULT_NEMETYL_CSV_INPUT,
     overwrite: bool = True,
+    strict_headers: bool = False,
 ) -> Tuple[List[str], List[List[Any]], Optional[str]]:
     """
     Collect messagetype-combined-cluster-statistics.csv files from multiple independent NEMETYL runs
@@ -242,6 +243,7 @@ def combine_nemetyl_results(
     :param output_path: Destination .xls file path. If None, defaults to base_folder/messagetype-overall-cluster-statistics.xls.
     :param csv_filename: Target CSV filename to look for.
     :param overwrite: If False and output file exists, raise FileExistsError.
+    :param strict_headers: If True, raise ValueError when CSV headers differ across input files.
     :return: (header, combined_rows, output_file_path)
     """
     if not isdir(base_folder):
@@ -281,6 +283,10 @@ def combine_nemetyl_results(
                 if header is None:
                     header = file_header
                 elif header != file_header:
+                    if strict_headers:
+                        raise ValueError(
+                            f"Headers not compatible:\n{header!r}\n{file_header!r}"
+                        )
                     warnings.warn(f"CSV header in '{csv_path}' differs from previously seen header.", UserWarning)
 
                 data_rows = rows[start_idx:]
