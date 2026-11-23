@@ -56,7 +56,7 @@ class BaseNemesysTest(unittest.TestCase):
         output = out.getvalue().strip()
 
         # remove this variable line from the test output
-        pattern = re.compile(r"Calculated distances for \d+ segment pairs in 0.\d+ seconds.")
+        pattern = re.compile(r"Calculated distances for \d+ segment pairs in \d+\.\d+ seconds\.")
         output_static = pattern.sub("", output)
         # obtain the desired output
         # with open(self.output_filename, "w") as outfile:
@@ -74,7 +74,7 @@ class NemesysPcapTest(BaseNemesysTest):
         #print("Load messages...")
         self.specimens = SpecimenLoader(self.pcapfilename, layer=self.layer)
 
-    def d_test_nemesys_zerocharPCAmocoSF(self):
+    def test_nemesys_zerocharPCAmocoSF(self):
         self.output_filename = "tests/resources/nemesys_refined_pcap_test_output.txt"
         with open(self.output_filename, "r") as outfile:
             self.nemesys_output = outfile.read()
@@ -104,7 +104,7 @@ class NemesysShortMessageTest(BaseNemesysTest):
 
         self.specimens = BaseLoader([RawMessage(payload) for payload in self.messages])
 
-    def d_test_nemesys_zerocharPCAmocoSF(self):
+    def test_nemesys_zerocharPCAmocoSF(self):
         self.output_filename = "tests/resources/nemesys_refined_shortmessage_test_output.txt"
         with open(self.output_filename, "r") as outfile:
             self.nemesys_output = outfile.read()

@@ -3,7 +3,7 @@ Segmentation by inflections of sigma-0.6-gauss-filtered bit-variance.
 Refine segmentation (NullBytes, CropChars)...
 Refine segmentation (PCA, CropDistinct, SplitFixedv2 refinements)...
 Use provided matrix: memmap (11, 11) float16
-Calculated distances for 55 segment pairs in 0.03 seconds.
+
 OPTICS min samples: 3 max eps: 0.4
 Initial clustering: OPTICS ms 3 maxeps 0.4 - cluster sizes: [8] - noise: 2
 Analyzing cluster tf00

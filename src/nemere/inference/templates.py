@@ -2253,7 +2253,7 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         >>> dc = DistanceCalculator(segments)
         Calculated distances for 448879 segment pairs in ... seconds.
         >>> clusterer = DBSCANsegmentClusterer(dc, segments, S=24)
-        DBSCANsegmentClusterer: eps 0.204 autoconfigured (Kneedle on ECDF with S 24) from k 2
+        DBSCANsegmentClusterer: eps 0.200 autoconfigured (Kneedle on ECDF with S 24) from k 2
         >>> print(clusterer.k)
         2
         >>> kneels = list()
@@ -2268,17 +2268,17 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         >>>     plt.plot(knncdf[0], Ds_y, label=f"k = {k} (smoothed)")  # doctest: +SKIP
         >>> kneelist = [(k, locator.all_knees) for k, locator in enumerate(kneels,1)]
         >>> print(tabulate(kneelist))
-        -  --------------------
-        1  {np.float16(0.1826)}
-        2  {np.float16(0.2041)}
-        3  {np.float16(0.2244)}
-        4  {np.float16(0.2472)}
-        5  {np.float16(0.2444)}
-        6  {np.float16(0.2632)}
-        7  {np.float16(0.2783)}
-        8  {np.float16(0.2915)}
-        9  {np.float16(0.2856)}
-        -  --------------------
+        -  ---------------------------------
+        1  {np.float64(0.18154389003537735)}
+        2  {np.float64(0.19987050867290748)}
+        3  {np.float64(0.22025666655513917)}
+        4  {np.float64(0.237042781964657)}
+        5  {np.float64(0.24426345351319875)}
+        6  {np.float64(0.25393409495926683)}
+        7  {np.float64(0.2658486707566462)}
+        8  {np.float64(0.2708774829200405)}
+        9  {np.float64(0.2730539203406814)}
+        -  ---------------------------------
         >>> plt.legend()  # doctest: +SKIP
         >>> plt.show()  # doctest: +SKIP
 
@@ -3172,4 +3172,3 @@ def __testing_generateTestDCandDDC(segments: List[MessageSegment]):
 
     sys.stdout = stdout
     return dc, ddc
-

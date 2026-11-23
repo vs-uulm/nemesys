@@ -208,7 +208,8 @@ def ecdf(data: List, evenlySpaced: bool = True):
     cdfx = numpy.sort(list(set(data)))
     if evenlySpaced:
         # x-data for the ECDF: evenly spaced sequence of the uniques
-        x_values = numpy.linspace(start=min(cdfx), stop=max(cdfx), num=len(cdfx))
+        # Convert endpoints to float64 to preserve precision when data has lower-precision dtypes (e.g. float16 in NumPy 2+)
+        x_values = numpy.linspace(start=float(min(cdfx)), stop=float(max(cdfx)), num=len(cdfx), dtype=float)
     else:
         x_values = cdfx
     # size of the x_values
