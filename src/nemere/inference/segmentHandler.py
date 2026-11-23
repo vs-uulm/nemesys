@@ -517,16 +517,19 @@ def zeroBaseRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kw
     return baseRefinements(combinedRefinedSegments)
 
 
-def zeroPCARefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[List[MessageSegment]]:
+def zeroPCARefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
     """
     Refine segmentation by slicing messages at null-bytes using zeroBaseRefinements
     (i. a., nemere.inference.formatRefinement.BlendZeroSlices)
     and subsequently apply pcaRefinements.
 
     :param segmentsPerMsg: a list of one list of segments per message.
+    :param kwargs: Additional keyword arguments forwarded to pcaRefinements
+        (and littleEndian forwarded to zeroBaseRefinements).
     :return: refined segments in list per message
     """
-    return pcaRefinements(zeroBaseRefinements(segmentsPerMsg))
+    zero_kwargs = {"littleEndian": kwargs["littleEndian"]} if "littleEndian" in kwargs else {}
+    return pcaRefinements(zeroBaseRefinements(segmentsPerMsg, **zero_kwargs), **kwargs)
 
 
 def nemetylRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[List[MessageSegment]]:

@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""
+Unified evaluation and paper-figure CLI for NEMESYS / NEMEPCA dissertation reproducibility.
+
+Consolidates the former standalone evaluation and visualization scripts in ``scripts/``:
+  - ``nemesys_pca-refinement.py``     -> subcommand ``pca`` (default ``--tokenizer nemesys``)
+  - ``nemezero_pca-refinement.py``    -> subcommand ``pca --tokenizer zeros``
+  - ``nemesys_fms.py``                -> subcommand ``fms`` (default ``--analyzer bcdg``)
+  - ``nemesys_vd.py``                 -> subcommand ``fms --analyzer value-variance``
+  - ``nemesys_field-deviation-plot.py`` -> subcommand ``deviation-plot``
+
+For clean production inference on unknown protocols (without ground truth), see
+``scripts/nemesys.py``.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from os.path import isfile
+from typing import List, Optional, Sequence
+
+import numpy
+
+from nemere.core import reportFolder as defaultReportFolder
+from nemere.core import reportWriter
+from nemere.core.evaluationHelpers import (
+    StartupFilecheck,
+    TrueDataTypeOverlays,
+    TrueFieldNameOverlays,
+    analyses,
+    annotateFieldTypes,
+)
+from nemere.core.loader import SpecimenLoader
+from nemere.core.pcap_importer import TOP_LAYER
+from nemere.inference.formatRefinement import RelocatePCA
+from nemere.inference.pipeline import (
+    REFINEMENT_METHODS,
+    TOKENIZER_METHODS,
+    add_common_cli_args,
+    resolve_sigma,
+    run_cached_pipeline,
+    run_direct_segmentation,
+)
+from nemere.inference.segmentHandler import symbolsFromSegments
+from nemere.inference.templates import ClusterAutoconfException
+from nemere.validation.dissectorMatcher import DissectorMatcher, MessageComparator
+from nemere.visualization.evalPlotter import (
+    plotComponentAnalysis,
+    plotFieldDeviationHeatmap,
+    plotMinMeanMaxSignals,
+)
+from nemere.visualization.simplePrint import ComparingPrinter
+
+
+def _run_pca_eval(args: argparse.Namespace) -> int:
+    """Execute the ``pca`` subcommand (replaces nemesys_pca-refinement.py and nemezero_pca-refinement.py)."""
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
+
+    if args.output_dir is not None:
+        os.makedirs(args.output_dir, exist_ok=True)
+
+    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
+    analysis_title = "value"
+    analyzer_type = analyses[analysis_title]
+    analysis_args = None
+    is_zeros_tokenizer = args.tokenizer == "zeros"
+
+    try:
+        result = run_cached_pipeline(
+            args.pcapfilename,
+            filechecker,
+            tokenizer=args.tokenizer,
+            sigma=args.sigma,
+            layer=args.layer,
+            refinement=args.refinement,
+            little_endian=args.littleendian,
+            dissect_groundtruth=not args.no_groundtruth,
+            analysis_title=analysis_title,
+            analysis_args=analysis_args,
+            disable_cache=args.no_cache,
+            debug=args.debug,
+            collect_clusterers=is_zeros_tokenizer,
+        )
+    except ClusterAutoconfException as exc:
+        print(
+            "Initial clustering of the segments in the trace failed. "
+            "The protocol in this trace cannot be inferred. "
+            "The original exception message was:\n",
+            exc,
+            file=sys.stderr,
+        )
+        return 10
+
+    refinedSM = result.refined_messages
+    inferredSegmentedMessages = result.raw_messages
+    specimens = result.specimens
+    comparator = result.comparator
+    dc = result.dc
+    collectedSubclusters = result.collected_subclusters
+    pcaClusterer = result.pca_clusterers
+    inferenceTitle = result.inference_title
+    refinementTitle = result.refinement_title
+    runtimeRefinement = result.refinement_time
+
+    if result.from_cache.dissectGroundtruth:
+        trueSegmentedMessages = {
+            msgseg[0].message: msgseg
+            for msgseg in annotateFieldTypes(analyzer_type, analysis_args, comparator)
+        }
+    else:
+        trueSegmentedMessages = None
+
+    cprinter = ComparingPrinter(comparator, refinedSM)
+    cprinter.toConsole()
+
+    pca_relocators = [a for a in collectedSubclusters if isinstance(a, RelocatePCA)]
+    relevantSubclusters: List[int] = []
+    eigenVnV = {}
+    if pca_relocators:
+        relevantSubclusters, eigenVnV, _screeKnees = RelocatePCA.filterRelevantClusters(
+            [a.similarSegments for a in pca_relocators]
+        )
+
+    report_ts_dir = filechecker.reportWithTimestamp(refinementTitle)
+
+    if args.with_plots and result.from_cache.dissectGroundtruth and isinstance(comparator, MessageComparator):
+        if is_zeros_tokenizer and not pcaClusterer:
+            print("No PCA clusterer runs recorded; skipping component analysis plots.")
+        elif pca_relocators:
+            print("Plot component analyses...")
+            for cid, sc in enumerate(pca_relocators):
+                if is_zeros_tokenizer or cid in relevantSubclusters:
+                    relocate = sc.relocateOffsets(report_ts_dir, filechecker.pcapstrippedname, comparator)
+                    eig = getattr(sc, "eigen", None) if is_zeros_tokenizer else eigenVnV.get(cid)
+                    if eig is None:
+                        eig = numpy.linalg.eigh(sc.similarSegments.cov)
+                    plotComponentAnalysis(sc, eig, relocate, comparator, filechecker.reportFullPath)
+
+    if collectedSubclusters:
+        reportWriter.writeSubclusterOverview(
+            collectedSubclusters,
+            dc,
+            report_ts_dir,
+            filechecker.pcapstrippedname,
+            relevant_subclusters=None if is_zeros_tokenizer else relevantSubclusters,
+            include_non_pca=is_zeros_tokenizer,
+        )
+        reportWriter.writeSegmentClustersCsv(
+            collectedSubclusters,
+            report_ts_dir,
+            filechecker.pcapstrippedname,
+        )
+
+    if result.from_cache.dissectGroundtruth and isinstance(comparator, MessageComparator):
+        print("Prepare writing of FMS statistics...")
+        if inferredSegmentedMessages is not None:
+            reportWriter.writeAndPrintFmsReport(
+                comparator,
+                inferredSegmentedMessages,
+                runtimeRefinement,
+                inferenceTitle,
+                filechecker.reportWithTimestamp(inferenceTitle),
+                label="Format Match Scores",
+            )
+
+        reportWriter.writeAndPrintFmsReport(
+            comparator,
+            refinedSM,
+            -1.0,
+            refinementTitle,
+            report_ts_dir,
+            label="Format Match Scores (refined)",
+        )
+        filechecker.writeReportMetadata(result.from_cache.dccachefn if result.from_cache.isLoaded else None)
+
+        if trueSegmentedMessages is not None:
+            trueFieldNames = TrueFieldNameOverlays(trueSegmentedMessages, refinedSM, comparator, 2)
+            trueDataTypes = TrueDataTypeOverlays(trueSegmentedMessages, refinedSM, comparator, 2)
+
+            print("\n" * 2)
+            print(trueFieldNames)
+            trueFieldNames.toCSV(report_ts_dir)
+            print("\n" * 2)
+            print(trueDataTypes)
+            trueDataTypes.toCSV(report_ts_dir)
+
+            if args.print_overlay_contexts:
+                print("\n# FieldNames underspecific")
+                trueFieldNames.printSegmentContexts(trueFieldNames.filterUnderspecific())
+                print("\n# FieldNames overspecific")
+                trueFieldNames.printSegmentContexts(trueFieldNames.filterOverspecific(2))
+                print("\n\n# DataTypes underspecific")
+                trueDataTypes.printSegmentContexts(trueDataTypes.filterUnderspecific())
+                print("\n# DataTypes overspecific")
+                trueDataTypes.printSegmentContexts(trueDataTypes.filterOverspecific(2))
+    else:
+        print("\nGround truth checks, FMS statistics, and True overlays skipped (--no-groundtruth active).")
+        filechecker.writeReportMetadata(result.from_cache.dccachefn if result.from_cache.isLoaded else None)
+
+    if args.interactive:
+        import IPython
+        from tabulate import tabulate  # noqa: F401 - exposed in interactive session
+
+        print("\nAvailable variables: specimens, comparator, dc, refinedSM, inferredSegmentedMessages, trueSegmentedMessages")
+        IPython.embed()
+
+    return 0
+
+
+def _run_fms_eval(args: argparse.Namespace) -> int:
+    """Execute the ``fms`` subcommand (replaces nemesys_fms.py and nemesys_vd.py)."""
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
+
+    report_dir = args.output_dir or defaultReportFolder
+    os.makedirs(report_dir, exist_ok=True)
+
+    sigma = resolve_sigma(args.pcapfilename, args.sigma, default=0.6)
+    refinement = args.refinement
+    if refinement is None:
+        refinement = "original" if args.analyzer == "bcdg" else "char"
+
+    print("Load messages...")
+    specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
+    comparator = MessageComparator(
+        specimens,
+        layer=args.layer,
+        failOnUndissectable=False,
+        debug=args.debug,
+    )
+
+    print("Segment messages...")
+    direct = run_direct_segmentation(
+        specimens,
+        analyzer=args.analyzer,
+        sigma=sigma,
+        steepness=args.steepness,
+        little_endian=args.littleendian,
+        refinement=refinement,
+    )
+    print(f"Segmented and refined in {direct.refinement_time:.3f}s")
+
+    symbols = symbolsFromSegments(direct.raw_messages)
+    refinedSymbols = symbolsFromSegments(direct.refined_messages)
+
+    comparator.pprintInterleaved(refinedSymbols)
+
+    print("Calculate FMS...")
+    message2quality = DissectorMatcher.symbolListFMS(comparator, refinedSymbols)
+    quality2messages = reportWriter.mapQualities2Messages(message2quality)
+    msg2analyzer = {segs[0].message: segs[0].analyzer for segs in direct.refined_messages}
+    minmeanmax = reportWriter.getMinMeanMaxFMS([round(q.score, 3) for q in message2quality.values()])
+
+    if not args.no_plot and quality2messages:
+        available_scores = sorted(quality2messages.keys())
+
+        def _closest_score(target: float) -> float:
+            if target in quality2messages:
+                return target
+            return min(available_scores, key=lambda s: abs(s - target))
+
+        analyzers_mmm = [msg2analyzer[quality2messages[_closest_score(q)][0]] for q in minmeanmax]
+        plot_title = "bitCongruenceDeltaGauss" if args.analyzer == "bcdg" else "valueDelta"
+        plotMinMeanMaxSignals(
+            specimens,
+            comparator,
+            analyzers_mmm,
+            plot_title,
+            interactive=args.interactive,
+            mark_inflections=(args.analyzer == "bcdg"),
+            plot_folder=report_dir,
+        )
+
+    if args.interactive:
+        import IPython
+
+        print("Loaded PCAP in: specimens, comparator")
+        print("Inferred messages in: symbols, refinedSymbols")
+        print("FMS of messages in: message2quality, quality2messages, minmeanmax")
+        IPython.embed()
+    else:
+        reportWriter.writeReport(
+            message2quality,
+            direct.refinement_time,
+            comparator,
+            direct.inference_title,
+            folder=report_dir,
+        )
+        reportWriter.writeReport(
+            DissectorMatcher.symbolListFMS(comparator, symbols),
+            direct.segmentation_time,
+            comparator,
+            direct.inference_title + "_withoutRefinement",
+            folder=report_dir,
+        )
+
+    return 0
+
+
+def _run_deviation_plot(args: argparse.Namespace) -> int:
+    """Execute the ``deviation-plot`` subcommand (replaces nemesys_field-deviation-plot.py)."""
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
+
+    plot_dir = args.output_dir or defaultReportFolder
+    os.makedirs(plot_dir, exist_ok=True)
+
+    sigma = args.sigma if args.sigma is not None else 0.6
+
+    print("Load messages...")
+    specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
+    comparator = MessageComparator(
+        specimens,
+        layer=args.layer,
+        failOnUndissectable=False,
+        debug=args.debug,
+    )
+
+    print("Segment messages...")
+    direct = run_direct_segmentation(
+        specimens,
+        analyzer="bcdg",
+        sigma=sigma,
+        little_endian=args.littleendian,
+        refinement="original",
+    )
+    print(f"Segmented and refined in {direct.refinement_time:.3f}s")
+
+    refinedSymbols = symbolsFromSegments(direct.refined_messages)
+
+    plotFieldDeviationHeatmap(
+        specimens,
+        comparator,
+        refinedSymbols,
+        direct.inference_title,
+        columns=args.columns,
+        interactive=args.interactive,
+        plot_folder=plot_dir,
+    )
+
+    if args.interactive:
+        import IPython
+
+        print("Available variables: specimens, comparator, refinedSymbols")
+        IPython.embed()
+
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Dissertation evaluation and visualization CLI for NEMESYS / NEMEPCA. "
+            "Use a subcommand (pca, fms, deviation-plot) to run specific evaluations or paper figures."
+        )
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    # 1. pca subcommand (nemesys_pca-refinement.py + nemezero_pca-refinement.py)
+    pca_parser = subparsers.add_parser(
+        "pca",
+        help="Run NEMESYS / NEMEPCA / NEMEZERO refinement evaluation (FMS, overlays, PCA plots).",
+        description=(
+            "Segment and refine messages using CachedDistances, evaluate against tshark dissectors "
+            "(unless --no-groundtruth is set), and optionally plot PCA component analyses."
+        ),
+    )
+    add_common_cli_args(
+        pca_parser,
+        default_layer=TOP_LAYER,
+        default_sigma=None,
+        sigma_help="Sigma for Gaussian smoothing in NEMESYS (default: per-trace lookup or 0.9).",
+        interactive_help=(
+            "Show interactive output where applicable and open an IPython prompt after finishing."
+        ),
+    )
+    pca_parser.add_argument(
+        "-t", "--tokenizer",
+        choices=TOKENIZER_METHODS,
+        default="nemesys",
+        help="Segmentation tokenizer to use (default: nemesys; use 'zeros' for NEMEZERO).",
+    )
+    pca_parser.add_argument(
+        "-f", "--refinement",
+        choices=REFINEMENT_METHODS,
+        default=None,
+        help="Select segment refinement method.",
+    )
+    pca_parser.add_argument(
+        "-p", "--with-plots",
+        action="store_true",
+        help="Generate PCA eigenvector and covariance heatmap plots.",
+    )
+    pca_parser.add_argument(
+        "-r", "--no-groundtruth", "--no-ground-truth",
+        dest="no_groundtruth",
+        action="store_true",
+        help="Do not parse ground-truth dissection from tshark (skip verification/FMS/overlays).",
+    )
+    pca_parser.add_argument(
+        "--print-overlay-contexts",
+        action="store_true",
+        help="Also print underspecific and overspecific field/datatype segment contexts.",
+    )
+    pca_parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Disable DistanceCalculator filesystem caching.",
+    )
+    pca_parser.add_argument(
+        "-o", "--output-dir",
+        default=None,
+        help="Optional output directory for reports (default: reports/<trace>).",
+    )
+    pca_parser.add_argument("--debug", action="store_true", help="Enable verbose debug output.")
+    pca_parser.set_defaults(func=_run_pca_eval)
+
+    # 2. fms subcommand (nemesys_fms.py + nemesys_vd.py)
+    fms_parser = subparsers.add_parser(
+        "fms",
+        help="Run WOOT 2018 FMS evaluation (BCDG or ValueVariance) and min/mean/max signal plot.",
+        description=(
+            "Segment messages with BCDG or ValueVariance, evaluate FMS against tshark dissectors, "
+            "write FMS reports, and plot the min/mean/max FMS messages."
+        ),
+    )
+    add_common_cli_args(
+        fms_parser,
+        default_layer=TOP_LAYER,
+        default_sigma=None,
+        sigma_help="Sigma for Gaussian smoothing when --analyzer=bcdg (default: per-trace lookup or 0.6).",
+    )
+    fms_parser.add_argument(
+        "-a", "--analyzer",
+        choices=("bcdg", "value-variance"),
+        default="bcdg",
+        help="Segmentation analyzer to evaluate (default: bcdg).",
+    )
+    fms_parser.add_argument(
+        "--steepness",
+        type=int,
+        default=200,
+        help="Steepness threshold when --analyzer=value-variance (default: 200).",
+    )
+    fms_parser.add_argument(
+        "-f", "--refinement",
+        choices=("none", "original", "char", "base", "nemetyl"),
+        default=None,
+        help="Refinement step (default: 'original' for bcdg, 'char' for value-variance).",
+    )
+    fms_parser.add_argument(
+        "--no-plot",
+        action="store_true",
+        help="Skip generating the min/mean/max analyzer signal plot.",
+    )
+    fms_parser.add_argument(
+        "-o", "--output-dir",
+        default=None,
+        help="Optional output directory for FMS reports and plots (default: reports).",
+    )
+    fms_parser.add_argument("--debug", action="store_true", help="Enable verbose debug output.")
+    fms_parser.set_defaults(func=_run_fms_eval)
+
+    # 3. deviation-plot subcommand (nemesys_field-deviation-plot.py)
+    dev_parser = subparsers.add_parser(
+        "deviation-plot",
+        help="Plot WOOT 2018 field-boundary deviation histogram against tshark dissectors.",
+        description=(
+            "Segment messages using NEMESYS BCDG and plot the histogram of deviating inferred "
+            "boundaries aligned to true dissector field ends."
+        ),
+    )
+    add_common_cli_args(
+        dev_parser,
+        default_layer=TOP_LAYER,
+        default_sigma=0.6,
+        sigma_help="Sigma for Gaussian smoothing in NEMESYS BCDG segmentation (default: 0.6).",
+    )
+    dev_parser.add_argument(
+        "-c", "--columns",
+        type=int,
+        choices=(1, 2),
+        default=2,
+        help=(
+            "Adjust figure width/aspect ratio for a 1-column USENIX plot (1) or "
+            "a sideways full-width plot leaving space for caption (2, default)."
+        ),
+    )
+    dev_parser.add_argument(
+        "-o", "--output-dir",
+        default=None,
+        help="Optional output directory for the generated plot PDF (default: reports).",
+    )
+    dev_parser.add_argument("--debug", action="store_true", help="Enable verbose debug output.")
+    dev_parser.set_defaults(func=_run_deviation_plot)
+
+    return parser
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1453,7 +1453,7 @@ class ValueVariance(MessageAnalyzer):
         zb = self.zeroBorders()
 
         cutat = numpy.add(sorted(set(sc + zb)), self._startskip).tolist()
-        if cutat[0] != 0:
+        if not cutat or cutat[0] != 0:
             cutat = [0] + cutat
         if cutat[-1] != len(self._message.data):
             cutat = cutat + [len(self._message.data)]
@@ -1664,4 +1664,3 @@ class Entropy(SegmentAnalyzer):
             return [MessageAnalyzer.calcEntropy(MessageAnalyzer.nibblesFromBytes(self.message.data[start:end]))]
         else:
             return [MessageAnalyzer.calcEntropy(self.message.data[start:end])]
-

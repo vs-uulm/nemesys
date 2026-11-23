@@ -1,0 +1,439 @@
+"""
+Shared segmentation, refinement dispatch, and pipeline orchestration helpers
+for NEMESYS / NEMEPCA CLI entry points.
+"""
+from __future__ import annotations
+
+import argparse
+import time
+from dataclasses import dataclass, field
+from os.path import basename
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
+
+from nemere.core.evaluationHelpers import (
+    CachedDistances,
+    StartupFilecheck,
+    sigmapertrace,
+)
+from nemere.core.loader import SpecimenLoader
+from nemere.core.pcap_importer import TOP_LAYER
+from nemere.inference.analyzers import BitCongruenceDeltaGauss, BitCongruenceDeltaGaussLE, ValueVariance
+from nemere.inference.formatRefinement import RelocatePCA
+from nemere.inference.segmentHandler import (
+    baseRefinements,
+    bcDeltaGaussMessageSegmentation,
+    bcDeltaGaussMessageSegmentationLE,
+    charRefinements,
+    entropymergeZeroCharPCAmocoSFrefinements,
+    nemetylRefinements,
+    originalRefinements,
+    pcaMocoRefinements,
+    pcaMocoSFrefinements,
+    pcaPcaRefinements,
+    pcaRefinements,
+    zeroBaseRefinements,
+    zeroPCARefinements,
+    zerocharPCAmocoRefinements,
+    zerocharPCAmocoSFrefinements,
+)
+from nemere.inference.segments import MessageSegment
+from nemere.inference.templates import (
+    DBSCANsegmentClusterer,
+    DistanceCalculator,
+    FieldTypeContext,
+)
+from nemere.validation.dissectorMatcher import BaseComparator
+
+
+@dataclass(frozen=True)
+class RefinementSpec:
+    """Declarative specification for a named segment refinement method."""
+
+    func: Callable[..., List[List[MessageSegment]]]
+    uses_pca: bool = False
+    accepts_little_endian: bool = False
+    accepts_trace: bool = False
+    description: str = ""
+
+
+REFINEMENT_REGISTRY: Dict[str, RefinementSpec] = {
+    "original": RefinementSpec(
+        func=originalRefinements,
+        description="WOOT 2018 paper: merge/resplit consecutive printable chars",
+    ),
+    "base": RefinementSpec(
+        func=baseRefinements,
+        description="Merge/resplit chars + CropDistinct (moco) + CumulativeCharMerger",
+    ),
+    "nemetyl": RefinementSpec(
+        func=nemetylRefinements,
+        description="INFOCOM 2020 paper: base + SplitFixed(0, 1)",
+    ),
+    "zero": RefinementSpec(
+        func=zeroBaseRefinements,
+        accepts_little_endian=True,
+        description="BlendZeroSlices + base",
+    ),
+    "zeroPCA": RefinementSpec(
+        func=zeroPCARefinements,
+        uses_pca=True,
+        accepts_little_endian=True,
+        description="BlendZeroSlices + base + 1-pass PCA",
+    ),
+    "PCA1": RefinementSpec(
+        func=pcaRefinements,
+        uses_pca=True,
+        accepts_little_endian=True,
+        description="1-pass PCA refinement",
+    ),
+    "PCA": RefinementSpec(
+        func=pcaPcaRefinements,
+        uses_pca=True,
+        accepts_little_endian=True,
+        description="2-pass PCA refinement",
+    ),
+    "PCAmoco": RefinementSpec(
+        func=pcaMocoRefinements,
+        uses_pca=True,
+        accepts_little_endian=True,
+        description="2-pass PCA + CropDistinct (moco)",
+    ),
+    "PCAmocoSF": RefinementSpec(
+        func=pcaMocoSFrefinements,
+        uses_pca=True,
+        accepts_little_endian=True,
+        description="1-pass PCA + CropDistinct + SplitFixed v2 (applicable to zeros tokenizer)",
+    ),
+    "zerocharPCAmoco": RefinementSpec(
+        func=zerocharPCAmocoRefinements,
+        uses_pca=True,
+        accepts_little_endian=True,
+        accepts_trace=True,
+        description="BlendZeroSlices + CropChars + 2-pass PCA + moco",
+    ),
+    "zerocharPCAmocoSF": RefinementSpec(
+        func=zerocharPCAmocoSFrefinements,
+        uses_pca=True,
+        accepts_little_endian=True,
+        accepts_trace=True,
+        description="BlendZeroSlices + CropChars + PCA + moco + SplitFixed v2",
+    ),
+    "emzcPCAmocoSF": RefinementSpec(
+        func=entropymergeZeroCharPCAmocoSFrefinements,
+        uses_pca=True,
+        accepts_little_endian=True,
+        accepts_trace=True,
+        description="NEMEPCA (CNS 2022): EntropyMerge + zerocharPCAmocoSF",
+    ),
+}
+
+REFINEMENT_METHODS: Tuple[str, ...] = ("none",) + tuple(REFINEMENT_REGISTRY.keys())
+TOKENIZER_METHODS: Tuple[str, ...] = ("nemesys", "zeros", "4bytesfixed", "tshark")
+DEFAULT_PRODUCTION_REFINEMENT = "emzcPCAmocoSF"
+
+
+def is_pca_refinement(refinement: Optional[str]) -> bool:
+    """Return True if the named refinement invokes PCA-based subcluster relocation."""
+    if not refinement or refinement == "none":
+        return False
+    spec = REFINEMENT_REGISTRY.get(refinement)
+    return bool(spec and spec.uses_pca)
+
+
+def resolve_sigma(
+    pcap_filename: str,
+    sigma: Optional[float],
+    *,
+    default: float = 0.6,
+    use_trace_lookup: bool = True,
+) -> float:
+    """Resolve Gaussian smoothing sigma from CLI override, per-trace lookup table, or default."""
+    if sigma is not None:
+        return sigma
+    if use_trace_lookup:
+        pcap_base = basename(pcap_filename)
+        if pcap_base in sigmapertrace:
+            return sigmapertrace[pcap_base]
+    return default
+
+
+def resolve_tokenizer(tokenizer: str, little_endian: bool) -> str:
+    """Map logical tokenizer name + endianness flag to the CachedDistances tokenizer identifier."""
+    if little_endian and tokenizer in ("nemesys", "zeros"):
+        return tokenizer + "le"
+    return tokenizer
+
+
+def build_titles(
+    tokenizer: str,
+    sigma: Optional[float],
+    refinement: Optional[str],
+    little_endian: bool = False,
+) -> Tuple[str, str]:
+    """
+    Build standardized ``(inference_title, refinement_title)`` labels for report directories
+    and CSV outputs.
+    """
+    if tokenizer.startswith("nemesys") and sigma is not None:
+        inference_title = f"{tokenizer}-s{sigma:.1f}"
+    else:
+        inference_title = tokenizer
+
+    ref_label = "un" if (refinement is None or refinement == "none") else refinement
+    if tokenizer.startswith("zeros") and little_endian and is_pca_refinement(refinement):
+        suffix = "le-refined"
+    else:
+        suffix = "-refined"
+    refinement_title = f"{inference_title}_{ref_label}{suffix}"
+    return inference_title, refinement_title
+
+
+def configure_refinement(
+    from_cache: CachedDistances,
+    refinement: Optional[str],
+    *,
+    little_endian: bool = False,
+    forward_comparator: bool = False,
+    report_folder: Optional[str] = None,
+    collected_subclusters: Optional[List[Union[RelocatePCA, FieldTypeContext]]] = None,
+    trace: Optional[str] = None,
+    ret_clusterer: Optional[List[DBSCANsegmentClusterer]] = None,
+) -> None:
+    """
+    Configure the named refinement method on a ``CachedDistances`` instance using
+    ``REFINEMENT_REGISTRY`` (eliminating per-script dispatch tables).
+    """
+    if refinement is None or refinement == "none":
+        print("No refinement selected. Performing raw segmentation.")
+        return
+
+    if refinement not in REFINEMENT_REGISTRY:
+        raise ValueError(
+            f"Unknown refinement method {refinement!r}. "
+            f"Choose from: {', '.join(REFINEMENT_METHODS)}"
+        )
+
+    spec = REFINEMENT_REGISTRY[refinement]
+    kwargs: Dict[str, Any] = {}
+    if spec.accepts_little_endian and (spec.uses_pca or little_endian):
+        kwargs["littleEndian"] = little_endian
+    if spec.uses_pca:
+        if report_folder is not None:
+            kwargs["reportFolder"] = report_folder
+        if collected_subclusters is not None:
+            kwargs["collectedSubclusters"] = collected_subclusters
+        if ret_clusterer is not None:
+            kwargs["retClusterer"] = ret_clusterer
+    if spec.accepts_trace and trace is not None:
+        kwargs["trace"] = trace
+
+    effective_forward = forward_comparator and spec.uses_pca
+    from_cache.configureRefinement(
+        spec.func,
+        forwardComparator=effective_forward,
+        **kwargs,
+    )
+
+
+@dataclass
+class PipelineResult:
+    """Structured result of running a cached NEMESYS/NEMEPCA segmentation + refinement pipeline."""
+
+    specimens: SpecimenLoader
+    comparator: BaseComparator
+    dc: DistanceCalculator
+    refined_messages: List[Sequence[MessageSegment]]
+    raw_messages: Optional[List[Sequence[MessageSegment]]]
+    inference_title: str
+    refinement_title: str
+    refinement_time: float
+    segmentation_time: Optional[float]
+    dist_calc_time: Optional[float]
+    from_cache: CachedDistances
+    collected_subclusters: List[Union[RelocatePCA, FieldTypeContext]] = field(default_factory=list)
+    pca_clusterers: List[DBSCANsegmentClusterer] = field(default_factory=list)
+
+
+def run_cached_pipeline(
+    pcap_filename: str,
+    filechecker: StartupFilecheck,
+    *,
+    tokenizer: str = "nemesys",
+    sigma: Optional[float] = None,
+    layer: int = TOP_LAYER,
+    refinement: Optional[str] = None,
+    little_endian: bool = False,
+    dissect_groundtruth: bool = True,
+    analysis_title: str = "value",
+    analysis_args: Optional[Tuple[Any, ...]] = None,
+    disable_cache: bool = False,
+    debug: bool = False,
+    collect_clusterers: bool = False,
+) -> PipelineResult:
+    """
+    Execute the CachedDistances-backed segmentation and refinement pipeline.
+    """
+    resolved_tokenizer = resolve_tokenizer(tokenizer, little_endian)
+    collected_subclusters: List[Union[RelocatePCA, FieldTypeContext]] = []
+    pca_clusterers: List[DBSCANsegmentClusterer] = []
+
+    from_cache = CachedDistances(pcap_filename, analysis_title, layer)
+    from_cache.dissectGroundtruth = dissect_groundtruth
+    from_cache.disableCache = disable_cache
+    from_cache.debug = debug
+    if analysis_args is not None:
+        from_cache.configureAnalysis(*analysis_args)
+    from_cache.configureTokenizer(resolved_tokenizer, sigma)
+
+    inference_title, refinement_title = build_titles(
+        resolved_tokenizer, from_cache.sigma, refinement, little_endian=little_endian
+    )
+
+    report_dir = (
+        filechecker.reportWithTimestamp(refinement_title)
+        if is_pca_refinement(refinement)
+        else None
+    )
+
+    configure_refinement(
+        from_cache,
+        refinement,
+        little_endian=little_endian,
+        forward_comparator=dissect_groundtruth,
+        report_folder=report_dir,
+        collected_subclusters=collected_subclusters,
+        trace=filechecker.pcapstrippedname,
+        ret_clusterer=pca_clusterers if collect_clusterers else None,
+    )
+
+    start_time = time.time()
+    from_cache.get()
+    refinement_time = time.time() - start_time
+
+    assert from_cache.specimens is not None
+    assert from_cache.comparator is not None
+    assert from_cache.dc is not None
+    assert from_cache.segmentedMessages is not None
+
+    return PipelineResult(
+        specimens=from_cache.specimens,
+        comparator=from_cache.comparator,
+        dc=from_cache.dc,
+        refined_messages=from_cache.segmentedMessages,
+        raw_messages=from_cache.rawSegmentedMessages,
+        inference_title=inference_title,
+        refinement_title=refinement_title,
+        refinement_time=refinement_time,
+        segmentation_time=from_cache.segmentationTime,
+        dist_calc_time=from_cache.dist_calc_segmentsTime,
+        from_cache=from_cache,
+        collected_subclusters=collected_subclusters,
+        pca_clusterers=pca_clusterers,
+    )
+
+
+@dataclass
+class DirectSegmentationResult:
+    """Result of lightweight direct segmentation (without DistanceCalculator / cache overhead)."""
+
+    raw_messages: List[List[MessageSegment]]
+    refined_messages: List[Sequence[MessageSegment]]
+    inference_title: str
+    segmentation_time: float
+    refinement_time: float
+
+
+def run_direct_segmentation(
+    specimens: SpecimenLoader,
+    *,
+    analyzer: str = "bcdg",
+    sigma: float = 0.6,
+    steepness: int = 200,
+    little_endian: bool = False,
+    refinement: Optional[str] = "original",
+) -> DirectSegmentationResult:
+    """
+    Run direct single-pass segmentation (BCDG or ValueVariance) and optional non-PCA refinement
+    without constructing a pairwise DistanceCalculator.
+    """
+    start = time.time()
+    if analyzer == "bcdg":
+        if little_endian:
+            raw_messages = bcDeltaGaussMessageSegmentationLE(specimens, sigma)
+            inference_title = f"bcDeltaGaussLE{sigma:.1f}"
+        else:
+            raw_messages = bcDeltaGaussMessageSegmentation(specimens, sigma)
+            inference_title = f"bcDeltaGauss{sigma:.1f}"
+    elif analyzer == "value-variance":
+        raw_messages = []
+        for l4msg in specimens.messagePool.keys():
+            ana = ValueVariance(l4msg)
+            ana.setAnalysisParams(steepness)
+            ana.analyze()
+            raw_messages.append(ana.messageSegmentation())
+        inference_title = f"ValueVariance{steepness}"
+    else:
+        raise ValueError(f"Unknown analyzer {analyzer!r}. Expected 'bcdg' or 'value-variance'.")
+    segmentation_time = time.time() - start
+
+    if refinement is None or refinement == "none":
+        refined_messages: List[Sequence[MessageSegment]] = raw_messages
+    elif refinement == "char":
+        refined_messages = charRefinements(raw_messages)
+    elif refinement in REFINEMENT_REGISTRY:
+        spec = REFINEMENT_REGISTRY[refinement]
+        if spec.uses_pca:
+            raise ValueError(
+                f"Refinement {refinement!r} requires PCA clustering; use run_cached_pipeline() instead."
+            )
+        kwargs: Dict[str, Any] = {"littleEndian": little_endian} if spec.accepts_little_endian else {}
+        refined_messages = spec.func(raw_messages, **kwargs)
+    else:
+        raise ValueError(f"Unknown refinement {refinement!r}.")
+
+    refinement_time = time.time() - start
+    return DirectSegmentationResult(
+        raw_messages=raw_messages,
+        refined_messages=refined_messages,
+        inference_title=inference_title,
+        segmentation_time=segmentation_time,
+        refinement_time=refinement_time,
+    )
+
+
+def add_common_cli_args(
+    parser: argparse.ArgumentParser,
+    *,
+    default_layer: int = TOP_LAYER,
+    include_sigma: bool = True,
+    default_sigma: Optional[float] = None,
+    sigma_help: Optional[str] = None,
+    include_endian: bool = True,
+    interactive_help: str = "Open an IPython prompt after finishing the analysis.",
+) -> None:
+    """Register common CLI arguments shared across NEMESYS entry points."""
+    parser.add_argument("pcapfilename", help="Filename of the PCAP/PCAPNG trace to analyze.")
+    parser.add_argument(
+        "-i", "--interactive",
+        action="store_true",
+        help=interactive_help,
+    )
+    if include_sigma:
+        parser.add_argument(
+            "-s", "--sigma",
+            type=float,
+            default=default_sigma,
+            help=sigma_help or "Sigma for Gaussian smoothing in NEMESYS BCDG segmentation.",
+        )
+    parser.add_argument(
+        "-l", "--layer",
+        type=int,
+        default=default_layer,
+        help="Protocol layer to extract (default: top layer -1).",
+    )
+    if include_endian:
+        parser.add_argument(
+            "-e", "--littleendian",
+            action="store_true",
+            help="Toggle presumed endianness to little-endian.",
+        )

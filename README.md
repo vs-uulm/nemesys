@@ -16,25 +16,68 @@ All Python commands should be run using `uv`:
 
 ```bash
 # In WSL / Linux environment:
-uv run scripts/research_nemesys_pca-refinement.py [options] <trace.pcap>
+uv run scripts/nemesys.py [options] <trace.pcap>
 ```
 
-### 1. Format Inference & PCA Refinement (`scripts/research_nemesys_pca-refinement.py`)
+### 1. Unknown-Protocol Inference (`scripts/nemesys.py`)
 
-Performs NEMESYS segmentation followed by refinement (such as PCA or consecutive chars) and clustering.
+Production entry point for inferring message formats on **unknown protocols without ground truth** (`tshark` dissectors are never invoked).
 
 ```bash
-uv run scripts/research_nemesys_pca-refinement.py [options] <trace.pcap>
+# NEMEPCA (default: emzcPCAmocoSF refinement, sigma=1.2)
+uv run scripts/nemesys.py <trace.pcap>
+
+# Classic WOOT 2018 NEMESYS (original refinement, sigma=0.6)
+uv run scripts/nemesys.py -f original -s 0.6 <trace.pcap>
 ```
 
 **Key Options:**
-- `-s`, `--sigma <float>`: Gaussian smoothing parameter sigma for bit-variance inflection detection (default: trace lookup or `0.9`).
-- `-f`, `--refinement {none,base,nemetyl,PCA,zero,zeroPCA,...}`: Message format refinement method to apply (default: `none`).
+- `-f`, `--refinement {none,original,base,nemetyl,zero,zeroPCA,PCA1,PCA,PCAmoco,PCAmocoSF,zerocharPCAmoco,zerocharPCAmocoSF,emzcPCAmocoSF}`: Segment refinement method (default: `emzcPCAmocoSF`).
+- `-s`, `--sigma <float>`: Gaussian smoothing sigma (default: `1.2` for PCA refinements, `0.6` for non-PCA refinements).
 - `-l`, `--layer <int>`: Protocol layer to extract (default: top layer `-1`).
-- `-r`, `--no-groundtruth`, `--no-ground-truth`: **Bypass ground truth checks**. Runs the pipeline on datasets where no Wireshark / `tshark` dissector or ground truth is available. Skips ground truth verification, FMS evaluation, and True overlay generation.
-- `--plot`: Generate visualizations and plots of segmentation/clustering results.
+- `-e`, `--littleendian`: Presume little-endian byte order.
+- `--no-tikz`: Skip writing `inferredMessages.tikz`.
+- `-o`, `--output-dir <dir>`: Custom output directory for TikZ, cluster CSVs, and run metadata.
+- `-i`, `--interactive`: Open an IPython session with inferred `symbols`, `refinedSymbols`, `segmentsPerMsg`, and `refinedPerMsg`.
 
-### 2. Trace Preparation & Filtering (`scripts/prep_filter-maxdiff-trace.py`)
+Additional standalone production entry points are also available in `scripts/`:
+- `scripts/nemepca.py`: Standalone NEMEPCA production runner.
+- `scripts/nemetyl.py`: Message type inference via sequence alignment (NEMETYL).
+- `scripts/nemeftr-prod_cluster-segments.py`: Field type clustering (NEMEFTR).
+
+### 2. Dissertation Evaluation & Paper Figures (`scripts/nemesys_eval.py`)
+
+Consolidated evaluation CLI exposing subcommands for ground-truth benchmarking against `tshark` dissectors and reproducing publication plots:
+
+```bash
+# Full NEMESYS / NEMEPCA refinement evaluation (FMS, overlays, optional PCA plots)
+uv run scripts/nemesys_eval.py pca [options] <trace.pcap>
+
+# NEMEZERO (zero-slice tokenizer) refinement evaluation
+uv run scripts/nemesys_eval.py pca --tokenizer zeros [options] <trace.pcap>
+
+# WOOT 2018 FMS evaluation + min/mean/max signal plot (BCDG or ValueVariance)
+uv run scripts/nemesys_eval.py fms [options] <trace.pcap>
+uv run scripts/nemesys_eval.py fms --analyzer value-variance [options] <trace.pcap>
+
+# WOOT 2018 field-boundary deviation histogram
+uv run scripts/nemesys_eval.py deviation-plot [options] <trace.pcap>
+```
+
+**Individual Research Scripts & Unified Equivalents:**
+
+| Research Script | Unified CLI Equivalent |
+| --- | --- |
+| `scripts/nemepca.py` | `uv run scripts/nemesys.py <trace.pcap>` |
+| `scripts/research_nemesys_pca-refinement.py` | `uv run scripts/nemesys_eval.py pca <trace.pcap>` |
+| `scripts/research_nemezero_pca-refinement.py` | `uv run scripts/nemesys_eval.py pca --tokenizer zeros <trace.pcap>` |
+| `scripts/research_nemesys_fms.py` | `uv run scripts/nemesys_eval.py fms <trace.pcap>` |
+| `scripts/research_nemesys_vd.py` | `uv run scripts/nemesys_eval.py fms --analyzer value-variance <trace.pcap>` |
+| `scripts/research_nemesys_field-deviation-plot.py` | `uv run scripts/nemesys_eval.py deviation-plot <trace.pcap>` |
+
+Individual `scripts/research_*.py` and `scripts/exploratory_*.py` scripts (including NEMETYL and NEMEFTR benchmarks) remain available for targeted experiments.
+
+### 3. Trace Preparation & Filtering (`scripts/prep_filter-maxdiff-trace.py`)
 
 Prepares and filters packet traces by value commonality.
 
@@ -53,9 +96,13 @@ uv run scripts/prep_filter-maxdiff-trace.py [options] <trace.pcap>
 
 When working with unknown, proprietary, or custom protocols where Wireshark / `tshark` lacks a dissector:
 
-1. Use the `-r` (or `--no-groundtruth` / `--no-ground-truth`) flag on CLI scripts:
+1. Use the production CLI (`scripts/nemesys.py`), which never invokes `tshark`:
    ```bash
-   uv run scripts/research_nemesys_pca-refinement.py -r data/unknown_proto.pcap
+   uv run scripts/nemesys.py data/unknown_proto.pcap
+   ```
+   Or pass `-r` / `--no-groundtruth` to `scripts/nemesys_eval.py pca` (or `scripts/research_nemesys_pca-refinement.py`):
+   ```bash
+   uv run scripts/nemesys_eval.py pca -r data/unknown_proto.pcap
    ```
 2. In Python code, use `CachedDistances`:
    ```python

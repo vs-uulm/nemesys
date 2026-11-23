@@ -1,72 +1,189 @@
+#!/usr/bin/env python3
 """
-Reference implementation for calling NEMESYS: NEtwork MEssage Syntax analysYS with an unknown protocol.
-Usenix WOOT 2018.
+Production CLI for running NEMESYS / NEMEPCA on unknown protocols without ground truth.
 
-Infer messages from PCAPs by the NEMESYS approach (BCDG-segmentation)
-and write inference result to the terminal. Finally drop to an IPython console
-and expose API to interact with the result.
+Consolidates the former unknown-protocol reference scripts:
+  - ``nemesys.py`` (WOOT 2018)  -> ``nemesys.py -f original -s 0.6 <pcap>``
+  - ``nemepca.py`` (CNS 2022)   -> ``nemesys.py <pcap>`` (default: ``-f emzcPCAmocoSF -s 1.2``)
+
+For dissertation evaluation runs against tshark dissectors and paper figures, see
+``scripts/nemesys_eval.py``.
 """
+from __future__ import annotations
 
-import time
+import argparse
+import os
+import sys
 from itertools import islice
-from typing import List
+from os.path import isfile
+from typing import List, Optional, Sequence
 
-import IPython
-
-from nemere.core.cli import build_argument_parser, bootstrap_runner
+from nemere.core import reportFolder as defaultReportFolder
+from nemere.core import reportWriter
+from nemere.core.evaluationHelpers import StartupFilecheck
+from nemere.core.loader import SpecimenLoader
+from nemere.core.pcap_importer import TOP_LAYER
 from nemere.core.symbol import Symbol
-from nemere.inference.segmentHandler import (
-    bcDeltaGaussMessageSegmentation,
-    bcDeltaGaussMessageSegmentationLE,
-    refinements,
-    symbolsFromSegments,
+from nemere.inference.formatRefinement import RelocatePCA
+from nemere.inference.pipeline import (
+    DEFAULT_PRODUCTION_REFINEMENT,
+    REFINEMENT_METHODS,
+    add_common_cli_args,
+    is_pca_refinement,
+    run_cached_pipeline,
+    run_direct_segmentation,
 )
-import nemere.visualization.simplePrint as sP
+from nemere.inference.segmentHandler import symbolsFromSegments
+from nemere.inference.templates import ClusterAutoconfException
+from nemere.visualization.simplePrint import SegmentPrinter
 
 
-if __name__ == '__main__':
-    parser = build_argument_parser(
-        description='Generate segments of messages using the NEMESYS method and print/visualize inferred segments.',
-        pcap=True,
-        interactive=True,
-        sigma=True,
-        layer=True,
-        endian=True,
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Infer network message formats from a PCAP trace of an unknown protocol "
+            "using NEMESYS / NEMEPCA (without ground-truth dissectors)."
+        )
     )
-    args = parser.parse_args()
+    add_common_cli_args(
+        parser,
+        default_layer=TOP_LAYER,
+        default_sigma=None,
+        sigma_help=(
+            "Sigma for Gaussian smoothing in NEMESYS BCDG segmentation "
+            "(default: 1.2 for PCA refinements, 0.6 for non-PCA refinements)."
+        ),
+    )
+    parser.add_argument(
+        "-f", "--refinement",
+        choices=REFINEMENT_METHODS,
+        default=DEFAULT_PRODUCTION_REFINEMENT,
+        help=f"Segment refinement method (default: {DEFAULT_PRODUCTION_REFINEMENT}).",
+    )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Disable DistanceCalculator filesystem caching (only applies to PCA refinements).",
+    )
+    parser.add_argument(
+        "--no-tikz",
+        action="store_true",
+        help="Skip writing inferredMessages.tikz visualization file.",
+    )
+    parser.add_argument(
+        "-o", "--output-dir",
+        default=None,
+        help="Optional directory for generated output files (TikZ, cluster CSVs, run metadata).",
+    )
+    return parser
 
-    ctx = bootstrap_runner(args, sigma_default=0.6, load_specimens=True)
-    filechecker = ctx.filechecker
-    sigma = ctx.sigma
-    specimens = ctx.specimens
 
-    print("Segment messages...")
-    inferenceTitle = f'bcDeltaGauss{sigma:.1f}'
-    if ctx.little_endian:
-        inferenceTitle += 'le'
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
 
-    startsegmentation = time.time()
-    if ctx.little_endian:
-        segmentsPerMsg = bcDeltaGaussMessageSegmentationLE(specimens, sigma)
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
+
+    use_pca = is_pca_refinement(args.refinement)
+    sigma = args.sigma if args.sigma is not None else (1.2 if use_pca else 0.6)
+
+    if args.output_dir is not None:
+        os.makedirs(args.output_dir, exist_ok=True)
+
+    collected_subclusters = []
+    relevant_subclusters = []
+    dc = None
+
+    if use_pca:
+        filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
+        try:
+            result = run_cached_pipeline(
+                args.pcapfilename,
+                filechecker,
+                tokenizer="nemesys",
+                sigma=sigma,
+                layer=args.layer,
+                refinement=args.refinement,
+                little_endian=args.littleendian,
+                dissect_groundtruth=False,
+                disable_cache=args.no_cache,
+            )
+        except ClusterAutoconfException as exc:
+            print(
+                "Initial clustering of the segments in the trace failed. "
+                "The protocol in this trace cannot be inferred. "
+                "The original exception message was:\n",
+                exc,
+                file=sys.stderr,
+            )
+            return 10
+
+        specimens = result.specimens
+        segmentsPerMsg = result.raw_messages
+        refinedPerMsg = result.refined_messages
+        dc = result.dc
+        collected_subclusters = result.collected_subclusters
+        print(f"Segmented and refined in {result.refinement_time:.3f}s")
+
+        pca_relocators = [a.similarSegments for a in collected_subclusters if isinstance(a, RelocatePCA)]
+        if pca_relocators:
+            relevant_subclusters, _eigen_vnv, _scree_knees = RelocatePCA.filterRelevantClusters(pca_relocators)
+
+        report_ts_dir = filechecker.reportWithTimestamp(result.refinement_title)
+        if collected_subclusters:
+            reportWriter.writeSubclusterOverview(
+                collected_subclusters,
+                dc,
+                report_ts_dir,
+                filechecker.pcapstrippedname,
+                relevant_subclusters=relevant_subclusters,
+            )
+            reportWriter.writeSegmentClustersCsv(
+                collected_subclusters,
+                report_ts_dir,
+                filechecker.pcapstrippedname,
+            )
+        filechecker.writeReportMetadata(result.from_cache.dccachefn if result.from_cache.isLoaded else None)
+        tikz_folder = args.output_dir or report_ts_dir
     else:
-        segmentsPerMsg = bcDeltaGaussMessageSegmentation(specimens, sigma)
-    runtimeSegmentation = time.time() - startsegmentation
-    refinedPerMsg = refinements(segmentsPerMsg)
-    runtimeRefinement = time.time() - startsegmentation
+        print("Load messages...")
+        specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
+        print("Segment messages...")
+        direct = run_direct_segmentation(
+            specimens,
+            analyzer="bcdg",
+            sigma=sigma,
+            little_endian=args.littleendian,
+            refinement=args.refinement,
+        )
+        segmentsPerMsg = direct.raw_messages
+        refinedPerMsg = direct.refined_messages
+        print(f"Segmented and refined in {direct.refinement_time:.3f}s")
+        tikz_folder = args.output_dir or defaultReportFolder
 
-    print('Segmented and refined in {:.3f}s'.format(runtimeRefinement))
+    symbols: Optional[List[Symbol]] = (
+        symbolsFromSegments(segmentsPerMsg) if segmentsPerMsg is not None else None
+    )
+    refinedSymbols: List[Symbol] = symbolsFromSegments(refinedPerMsg)
 
-    symbols = symbolsFromSegments(segmentsPerMsg)
-    refinedSymbols = symbolsFromSegments(refinedPerMsg)  # type: List[Symbol]
-
-    # output visualization of at most 100 messages on terminal and all into file
-    segprint = sP.SegmentPrinter(refinedPerMsg)
+    # Output visualization of at most 100 messages on terminal and short messages into TikZ file
+    segprint = SegmentPrinter(refinedPerMsg)
     segprint.toConsole(islice(specimens.messagePool.keys(), 100))
-    segprint.toTikzFile(islice((msg for msg in specimens.messagePool.keys() if len(msg.data) < 200), 100))
-
-    filechecker.writeReportMetadata()
+    if not args.no_tikz:
+        short_msgs = islice((msg for msg in specimens.messagePool.keys() if len(msg.data) < 200), 100)
+        segprint.toTikzFile(short_msgs, folder=tikz_folder)
 
     if args.interactive:
+        import IPython
+
         print("\nAccess inferred symbols via variables: symbols, refinedSymbols")
         print("Access inferred message segments via variables: segmentsPerMsg, refinedPerMsg\n")
         IPython.embed()
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -73,6 +73,147 @@ def countMatches(quality: Iterable[FormatMatchScore]):
     return exactcount, offbyonecount, offbymorecount, trueboundcount
 
 
+def mapQualities2Messages(
+    m2q: Dict[AbstractMessage, FormatMatchScore],
+) -> Dict[float, List[AbstractMessage]]:
+    """
+    Create a mapping from FMS values (rounded to 3 decimals) to messages with that score.
+
+    :param m2q: A mapping of Messages to their FormatMatchScore objects.
+    :return: A mapping of rounded FMS scores to lists of messages.
+    """
+    q2m: Dict[float, List[AbstractMessage]] = {}
+    for q in m2q.values():
+        qkey = round(q.score, 3)
+        q2m.setdefault(qkey, []).append(q.message)
+    return q2m
+
+
+def writeAndPrintFmsReport(
+    comparator: MessageComparator,
+    segmented_messages: Sequence[Sequence[MessageSegment]],
+    runtime: float,
+    inference_title: str,
+    folder: str,
+    label: str = "Format Match Scores",
+) -> Dict[AbstractMessage, FormatMatchScore]:
+    """
+    Compute FMS for segmented messages, write the FMS report files to ``folder``,
+    and print a concise console summary (min/mean/max and match counts).
+    """
+    from nemere.inference.segmentHandler import symbolsFromSegments
+
+    message2quality = DissectorMatcher.symbolListFMS(comparator, symbolsFromSegments(segmented_messages))
+    writeReport(message2quality, runtime, comparator, inference_title, folder)
+    exactcount, offbyonecount, offbymorecount, trueboundcount = countMatches(message2quality.values())
+    minmeanmax = getMinMeanMaxFMS([round(q.score, 3) for q in message2quality.values()])
+    print(label)
+    print("  (min, mean, max): ", *minmeanmax)
+    print("near matches")
+    print("  off-by-one:", offbyonecount)
+    print("  off-by-more:", offbymorecount)
+    print("exact matches:", exactcount)
+    print("true field bounds:", trueboundcount)
+    return message2quality
+
+
+def writeSubclusterOverview(
+    collected_subclusters: Sequence[Any],
+    dc: Any,
+    report_folder: str,
+    trace_name: str,
+    relevant_subclusters: Optional[Sequence[int]] = None,
+    include_non_pca: bool = False,
+) -> str:
+    """
+    Write ``subcluster-overview.csv`` summarizing PCA subclusters (and optionally
+    non-PCA FieldTypeContext subclusters).
+
+    :param collected_subclusters: Collected RelocatePCA / FieldTypeContext objects from refinement.
+    :param dc: DistanceCalculator used to compute internal cluster dissimilarities.
+    :param report_folder: Target directory for the CSV file.
+    :param trace_name: Stripped trace name recorded in the first column.
+    :param relevant_subclusters: Indices of relevant RelocatePCA subclusters. When omitted,
+        ``isinstance(sc, RelocatePCA)`` is used as the ``interesting`` flag.
+    :param include_non_pca: If True, also include non-RelocatePCA FieldTypeContext entries.
+    :return: Path to the written CSV file.
+    """
+    from nemere.inference.formatRefinement import RelocatePCA
+    from nemere.inference.segmentHandler import isExtendedCharSeq
+
+    sco_header = [
+        "trace", "cluster label", "cluster size", "max segment length",
+        "interesting", "length diff", "# unique", "is char",
+        "min dissimilarity", "max dissimilarity", "mean dissimilarity",
+    ]
+    fn = join(report_folder, "subcluster-overview.csv")
+
+    entries = (
+        list(collected_subclusters)
+        if include_non_pca
+        else [sc for sc in collected_subclusters if isinstance(sc, RelocatePCA)]
+    )
+
+    relevant_set = set(relevant_subclusters) if relevant_subclusters is not None else None
+    for cid, sc in enumerate(entries):
+        segment_context = sc.similarSegments if isinstance(sc, RelocatePCA) else sc
+        bslen = {bs.length for bs in segment_context.baseSegments}
+        lendiff = max(bslen) - min(bslen)
+        uniqvals = {bs.bytes for bs in segment_context.baseSegments}
+        intern_dis = [dis for dis, _idx in segment_context.distancesToMixedLength(dc)]
+        ischar = (
+            sum(isExtendedCharSeq(seg.bytes) for seg in segment_context.baseSegments)
+            > 0.5 * len(segment_context.baseSegments)
+        )
+        interesting = (cid in relevant_set) if relevant_set is not None else isinstance(sc, RelocatePCA)
+
+        writeheader = not exists(fn)
+        with open(fn, "a", newline="") as segfile:
+            segcsv = csv.writer(segfile)
+            if writeheader:
+                segcsv.writerow(sco_header)
+            segcsv.writerow([
+                trace_name,
+                segment_context.fieldtype,
+                len(segment_context.baseSegments),
+                segment_context.length,
+                repr(interesting),
+                lendiff,
+                len(uniqvals),
+                ischar,
+                min(intern_dis) if intern_dis else 0,
+                max(intern_dis) if intern_dis else 0,
+                numpy.mean(intern_dis) if intern_dis else 0,
+            ])
+    return fn
+
+
+def writeSegmentClustersCsv(
+    collected_subclusters: Sequence[Any],
+    report_folder: str,
+    trace_name: str,
+) -> str:
+    """
+    Write ``segmentclusters-<trace_name>.csv`` listing unique segment hex/bytes per collected subcluster.
+    """
+    from nemere.inference.formatRefinement import RelocatePCA
+
+    fn = join(report_folder, f"segmentclusters-{trace_name}.csv")
+    with open(fn, "a", newline="") as segfile:
+        segcsv = csv.writer(segfile)
+        for sc in collected_subclusters:
+            segment_context = sc.similarSegments if isinstance(sc, RelocatePCA) else sc
+            segcsv.writerows([
+                [],
+                ["# Cluster", segment_context.fieldtype, "Segments", len(segment_context.baseSegments)],
+                ["-" * 10] * 4,
+            ])
+            segcsv.writerows(
+                {(seg.bytes.hex(), seg.bytes) for seg in segment_context.baseSegments}
+            )
+    return fn
+
+
 def writeReport(formatmatchmetrics: Dict[AbstractMessage, FormatMatchScore],
                 runtime: float, comparator: MessageComparator,
                 inferenceTitle: str, folder="reports", withTitle=False):

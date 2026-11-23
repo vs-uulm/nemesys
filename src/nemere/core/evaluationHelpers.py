@@ -336,11 +336,13 @@ class CachedDistances(object):
         "original",  # WOOT2018 paper
         "base",  # ConsecutiveChars+moco
         "nemetyl",  # INFOCOM2020 paper: ConsecutiveChars+moco+splitfirstseg
-        "PCA1",  # PCA 1-pass | applicable to nemesys and zeros
-        "PCAmoco",  # PCA+moco
         "zero",  # zeroslices+base
-        "zeroPCA",  # zero+base + 2-pass PCA
+        "zeroPCA",  # zero+base + 1-pass PCA
+        "PCA1",  # PCA 1-pass | applicable to nemesys and zeros
+        "PCA",  # PCA 2-pass
+        "PCAmoco",  # PCA+moco
         "PCAmocoSF",  # PCA+moco+SF (v2) | applicable to zeros
+        "zerocharPCAmoco",  # PCA1 + moco + crop char
         "zerocharPCAmocoSF",  # with split fixed (v2)
         "emzcPCAmocoSF",  # zerocharPCAmocoSF + entropy based merging
     ]
