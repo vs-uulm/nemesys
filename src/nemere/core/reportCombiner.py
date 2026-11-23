@@ -327,30 +327,37 @@ def combine_condition_statistics(
     if not isdir(base_folder):
         raise NotADirectoryError(f"Base folder '{base_folder}' is not a directory.")
 
-    stems = csv_file_stems or DEFAULT_CONDITION_STATS_FILES
+    stems = list(csv_file_stems or DEFAULT_CONDITION_STATS_FILES)
+    target_map = {f"{stem}.csv": stem for stem in stems}
+    matching_files: Dict[str, List[str]] = {stem: [] for stem in stems}
+
+    for dirpath, dirnames, filenames in os.walk(base_folder):
+        dirnames.sort()
+        for fname in filenames:
+            stem = target_map.get(fname)
+            if stem is not None:
+                matching_files[stem].append(join(dirpath, fname))
+
     results: Dict[str, str] = {}
 
     for stem in stems:
-        in_filename = f"{stem}.csv"
         out_filename = f"{stem}-combined.csv"
         out_path = join(base_folder, out_filename)
 
         header: Optional[List[str]] = None
         data_rows: List[List[str]] = []
 
-        for dirpath, _, filenames in sorted(os.walk(base_folder)):
-            if in_filename in filenames:
-                file_path = join(dirpath, in_filename)
-                with open(file_path, "r", newline="", encoding="utf-8", errors="replace") as f:
-                    reader = csv.reader(f)
-                    for row in reader:
-                        if not row:
-                            continue
-                        if row[0] == "trace":
-                            if header is None:
-                                header = row
-                        else:
-                            data_rows.append(row)
+        for file_path in sorted(matching_files[stem]):
+            with open(file_path, "r", newline="", encoding="utf-8", errors="replace") as f:
+                reader = csv.reader(f)
+                for row in reader:
+                    if not row:
+                        continue
+                    if row[0] == "trace":
+                        if header is None:
+                            header = row
+                    else:
+                        data_rows.append(row)
 
         if data_rows:
             # Sort data rows deterministically

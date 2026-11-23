@@ -137,17 +137,37 @@ class TestPrepAndTransformScriptsE2E:
         res = run_script("transform_cluster-statistics.py", ["reports"])
         assert res.returncode == 0, f"transform_cluster-statistics.py failed: {res.stderr.decode()}"
 
-    def test_transform_combine_nemesys_fms(self):
-        res = run_script("transform_combine-nemesys-fms.py", ["-q", "-f", "reports"])
+    def test_transform_combine_nemesys_fms(self, tmp_path):
+        run_dir = tmp_path / "dns_trace" / "nemesys-s1.2"
+        run_dir.mkdir(parents=True)
+        (run_dir / "ScoreStatistics.csv").write_text(
+            "inference,min,mean,max,median,std,exactcount,offbyonecount,offbymorecount,trueboundcount,runtime\n"
+            "nemesys-s1.2,0.50,0.75,0.90,0.76,0.10,10,2,1,15,1.23\n"
+        )
+        res = run_script("transform_combine-nemesys-fms.py", ["-q", "-f", str(tmp_path)])
         assert res.returncode == 0, f"transform_combine-nemesys-fms.py failed: {res.stderr.decode()}"
+        assert (tmp_path / "ScoreStatistics-combined.xls").is_file()
 
-    def test_transform_combine_nemetyl_results(self):
-        res = run_script("transform_combine-nemetyl-results.py", ["-q", "-f", "reports"])
+    def test_transform_combine_nemetyl_results(self, tmp_path):
+        sub = tmp_path / "sig1.2-original"
+        sub.mkdir(parents=True)
+        (sub / "messagetype-combined-cluster-statistics.csv").write_text(
+            "run_title,trace,v_measure\n"
+            "nemesys-DBSCAN-eps=0.5-min_samples=3-merged,dns,0.85\n"
+        )
+        res = run_script("transform_combine-nemetyl-results.py", ["-q", "-f", str(tmp_path)])
         assert res.returncode == 0, f"transform_combine-nemetyl-results.py failed: {res.stderr.decode()}"
+        assert (tmp_path / "messagetype-overall-cluster-statistics.xls").is_file()
 
-    def test_transform_combine_stats(self):
-        res = run_script("transform_combine-stats.py", ["-q", "reports"])
+    def test_transform_combine_stats(self, tmp_path):
+        sub = tmp_path / "dns_trace" / "run1"
+        sub.mkdir(parents=True)
+        (sub / "subcluster-parameters.csv").write_text(
+            "trace,cluster,k,eps\ndns,0,4,0.5\n"
+        )
+        res = run_script("transform_combine-stats.py", ["-q", str(tmp_path)])
         assert res.returncode == 0, f"transform_combine-stats.py failed: {res.stderr.decode()}"
+        assert (tmp_path / "subcluster-parameters-combined.csv").is_file()
 
 
 class TestResearchScriptsE2E:
