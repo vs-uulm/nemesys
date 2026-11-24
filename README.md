@@ -1,8 +1,8 @@
 # NEMERE — NEMESYS, NEMETYL, NEMEFTR, and NEMEPCA
 
-An integrated proof-of-concept implementation of concepts, methods, and algorithms for automated binary network protocol reverse engineering developed during the dissertation of **Stephan Kleber** ([ORCID 0000-0001-9836-4897](https://orcid.org/0000-0001-9836-4897)), *Institute of Distributed Systems, Ulm University*.
+An integrated proof-of-concept implementation of concepts, methods, and algorithms for automated binary network protocol reverse engineering developed during the dissertation of **Stephan Kleber** ([ORCID 0000-0001-9836-4897](https://orcid.org/0000-0001-9836-4897)), formerly *Institute of Distributed Systems, Ulm University*.
 
-**Code author:** Stephan Kleber ([stephan.kleber@uni-ulm.de](mailto:stephan.kleber@uni-ulm.de)), *Institute of Distributed Systems, Ulm University*
+**Code author:** Stephan Kleber ([stephan.kleber@rwu.de](mailto:stephan.kleber@rwu.de)), formerly *Institute of Distributed Systems, Ulm University*
 
 ---
 
@@ -77,4 +77,4 @@ uv run pytest
 
 ## Disclaimer & Feedback
 
-This is highly experimental research software and by no means guaranteed to be fit for productive use. In particular, it has not been tested across all platforms, Python environments, and dependency combinations. If you run into any problems during deployment or usage, please feel encouraged to provide feedback or ask questions via email ([stephan.kleber@uni-ulm.de](mailto:stephan.kleber@uni-ulm.de)), via a GitHub issue, or via a pull request.
+This is highly experimental research software and by no means guaranteed to be fit for productive use. In particular, it has not been tested across all platforms, Python environments, and dependency combinations. If you run into any problems during deployment or usage, please feel encouraged to provide feedback or ask questions via email ([stephan.kleber@rwu.de](mailto:stephan.kleber@rwu.de)), via a GitHub issue, or via a pull request.

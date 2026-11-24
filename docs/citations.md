@@ -2,7 +2,7 @@
 
 This repository contains an integrated proof-of-concept implementation of concepts, methods, and algorithms developed during the dissertation of **Stephan Kleber** ([ORCID 0000-0001-9836-4897](https://orcid.org/0000-0001-9836-4897)), *Institute of Distributed Systems, Ulm University*.
 
-**Code author:** Stephan Kleber ([stephan.kleber@uni-ulm.de](mailto:stephan.kleber@uni-ulm.de)), *Institute of Distributed Systems, Ulm University*
+**Code author:** Stephan Kleber ([stephan.kleber@rwu.de](mailto:stephan.kleber@rwu.de)), formerly *Institute of Distributed Systems, Ulm University*
 
 ---
 
