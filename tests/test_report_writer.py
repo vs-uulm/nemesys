@@ -7,8 +7,15 @@ import csv
 import os
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 from nemere.core.evaluationHelpers import TitleBuilder, TitleBuilderSens
-from nemere.core.reportWriter import ClusteringReport, CombinatorialClustersReport, IndividualClusterReport, SegmentClusterReport
+from nemere.core.reportWriter import (
+    ClusteringReport,
+    CombinatorialClustersReport,
+    IndividualClusterReport,
+    SegmentClusterReport,
+    plotMultiSegmentLines,
+)
 
 
 class TestReportWriter(unittest.TestCase):
@@ -339,6 +346,31 @@ class TestReportWriter(unittest.TestCase):
             fn_str,
             os.path.join(self.report_path, "segmentclusters-myrun-dns_trace.csv"),
         )
+
+    def test_plot_multi_segment_lines_accepts_precomputed_report_without_writing_csv(self):
+        """Passing an explicit IndividualClusterReport annotates plots without implicitly writing a CSV."""
+        groundtruth = {"x0": "x", "x1": "x", "o0": "o"}
+        clusters = {"A": ["x0", "x1"], "B": ["o0"]}
+        report = IndividualClusterReport(groundtruth, pcap="dns_trace", reportPath=self.report_path)
+        report.calculate(clusters)
+
+        specimens = MagicMock()
+        specimens.pcapFileName = "dns_trace.pcap"
+
+        with patch("nemere.visualization.multiPlotter.MultiMessagePlotter") as mock_mmp_cls:
+            mock_mmp = mock_mmp_cls.return_value
+            plotMultiSegmentLines(
+                [("A", []), ("B", [])],
+                specimens,
+                pagetitle="test_plot",
+                report_folder=self.report_path,
+                report=report,
+            )
+            mock_mmp.textInEachAx.assert_called_once_with(
+                ["precision = 1.00\nrecall = 1.00", "precision = 1.00\nrecall = 1.00"]
+            )
+            mock_mmp.writeOrShowFigure.assert_called_once_with(plotfolder=self.report_path)
+        self.assertEqual(os.listdir(self.report_path), [])
 
 
 if __name__ == '__main__':

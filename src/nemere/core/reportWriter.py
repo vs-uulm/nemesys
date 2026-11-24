@@ -976,7 +976,8 @@ def plotMultiSegmentLines(segmentGroups: List[Tuple[str, List[Tuple[str, TypedSe
                           specimens: SpecimenLoader, pagetitle=None, colorPerLabel=False,
                           typeDict: Dict[str, List[MessageSegment]] = None,
                           isInteractive=False, report_folder: Optional[str] = None,
-                          runtitle: Optional[Union[str, Dict]] = None):
+                          runtitle: Optional[Union[str, Dict]] = None,
+                          report: Optional[IndividualClusterReport] = None):
     """
     This is a not awfully important helper function saving the writing of a few lines of code.
 
@@ -988,15 +989,15 @@ def plotMultiSegmentLines(segmentGroups: List[Tuple[str, List[Tuple[str, TypedSe
     :param isInteractive: Use a interactive windows or write to file.
     :param report_folder: Optional output directory for plots and cluster statistics CSVs.
     :param runtitle: Optional structured metadata dict (or string) for IndividualClusterReport; defaults to pagetitle.
+    :param report: Optional precomputed IndividualClusterReport whose ``precisionRecallList`` is used
+        to annotate each subplot without implicitly writing a report CSV.
     """
     from nemere.visualization.multiPlotter import MultiMessagePlotter
 
     mmp = MultiMessagePlotter(specimens, pagetitle, len(segmentGroups), isInteractive=isInteractive)
     mmp.plotMultiSegmentLines(segmentGroups, colorPerLabel)
 
-    # TODO Think about replacing this implicit writing of the report CSV to an explicit one by the caller, then, accept
-    #   the IndividualClusterReport instance as parameter to retrieve the precision and recall values for the plot.
-    if typeDict:
+    if report is None and typeDict:
         # mapping from each segment in typeDict to the corresponding cluster and true type,
         # considering representative templates
         groundtruth = {seg: ft for ft, segs in typeDict.items() for seg in segs}
@@ -1014,6 +1015,7 @@ def plotMultiSegmentLines(segmentGroups: List[Tuple[str, List[Tuple[str, TypedSe
         )
         report.write(clusters, runtitle if runtitle is not None else pagetitle)
 
+    if report is not None and report.precisionRecallList:
         mmp.textInEachAx(["precision = {:.2f}\n"  # correctness
                           "recall = {:.2f}".format(pr[2], pr[3]) if pr else None for pr in report.precisionRecallList])
 
