@@ -1,5 +1,5 @@
 from abc import ABC
-from typing import Type, Union, Any, Tuple, Iterable, List, Dict
+from typing import Type, Union, Any, Tuple, Iterable, List, Dict, Optional
 
 import numpy
 import scipy.spatial
@@ -50,9 +50,11 @@ class FieldTypeMemento(BaseTypeMemento):
     of a positive match.
     """
 
+    _confidenceWeight: Optional[float] = None
+
     def __init__(self, mean: numpy.ndarray, stdev: numpy.ndarray, cov: numpy.ndarray, fieldtype: str,
                  analyzerClass: Type[MessageAnalyzer] = Value, analysisParams: Union[Any, Tuple] = None,
-                 unit=MessageAnalyzer.U_BYTE):
+                 unit=MessageAnalyzer.U_BYTE, confidenceWeight: Optional[float] = None):
         super().__init__(fieldtype)
         self._mean = mean
         self._cov = cov
@@ -62,6 +64,7 @@ class FieldTypeMemento(BaseTypeMemento):
         self._analyzerClass = analyzerClass
         self._analysisParams = analysisParams
         self._unit = unit
+        self._confidenceWeight = None if confidenceWeight is None else float(confidenceWeight)
 
 
     'from inference.templates import FieldTypeTemplate'
@@ -70,7 +73,8 @@ class FieldTypeMemento(BaseTypeMemento):
     def fromTemplate(ftt: 'FieldTypeTemplate'):
         ftm = FieldTypeMemento(ftt.mean, ftt.stdev, ftt.cov, ftt.fieldtype,
                                type(ftt.baseSegments[0].analyzer), ftt.baseSegments[0].analyzer.analysisParams,
-                               ftt.baseSegments[0].analyzer.unit)
+                               ftt.baseSegments[0].analyzer.unit,
+                               confidenceWeight=ftt._confidenceWeight)
         return ftm
 
     @property
@@ -154,10 +158,12 @@ class FieldTypeMemento(BaseTypeMemento):
     @property
     def codePersist(self) -> str:
         """:return: Python code to persist this Memento"""
-        return "{}(numpy.array({}), numpy.array({}), numpy.array({}), '{}', {}, {}, {})".format(
+        weightArg = f", confidenceWeight={self._confidenceWeight}" if self._confidenceWeight is not None else ""
+        return "{}(numpy.array({}), numpy.array({}), numpy.array({}), '{}', {}, {}, {}{})".format(
             type(self).__name__, self.mean.tolist(), self.stdev.tolist(), self.cov.tolist(), self._fieldtype,
             self._analyzerClass.__name__, self._analysisParams,
-            "MessageAnalyzer.U_BYTE" if self._unit == MessageAnalyzer.U_BYTE else "MessageAnalyzer.U_NIBBLE")
+            "MessageAnalyzer.U_BYTE" if self._unit == MessageAnalyzer.U_BYTE else "MessageAnalyzer.U_NIBBLE",
+            weightArg)
 
     def mahalanobis(self, vector: Iterable[float]) -> numpy.ndarray:
         """
@@ -172,19 +178,30 @@ class FieldTypeMemento(BaseTypeMemento):
         """
         return scipy.spatial.distance.mahalanobis(self.mean, vector, self.picov)
 
+    @property
+    def confidenceWeight(self) -> float:
+        """
+        Multiplier applied to the Mahalanobis distance in :meth:`confidence`.
+        Defaults to 2.0 for ``fieldtype == "id"`` (reducing confidence because smaller values
+        indicate higher confidence) and 1.0 for all other field types unless explicitly set.
+        """
+        if self._confidenceWeight is not None:
+            return self._confidenceWeight
+        return 2.0 if self.fieldtype == "id" else 1.0
+
+    @confidenceWeight.setter
+    def confidenceWeight(self, value: Optional[float]):
+        self._confidenceWeight = None if value is None else float(value)
+
     def confidence(self, vector: Iterable[float]) -> numpy.ndarray:
         """
         :param vector: A feature vector (e. g. byte values)
         :return: The confidence that the given vector is of the field type represented by this memento.
-            Mostly this is equivalent to the mahalanobis distance between vector and FieldTypeMemento, but for
-            the fieldtype "id" the confidence is reduced by factor 2 (smaller value => higher confidence).
+            Computed as ``self.mahalanobis(vector) * self.confidenceWeight``
+            (smaller value => higher confidence).
         """
-        conf = self.mahalanobis(vector)
-        # TODO move to be a parameterizable property of the FieldTypeMemento class
-        # make ids twice as inconfident
-        if self.fieldtype == "id":
-            conf *= 2
-        return conf
+        return self.mahalanobis(vector) * self.confidenceWeight
+
 
 
 class RecognizedVariableLengthField(object):
@@ -406,7 +423,6 @@ class ValueFieldTypeRecognizer(ABC):
         mostConfident[BaseTypeMemento("chars")] = self.charsInMessage()
         mostConfident[BaseTypeMemento("flags")] = self.flagsInMessage()
         return mostConfident
-
 
 
 

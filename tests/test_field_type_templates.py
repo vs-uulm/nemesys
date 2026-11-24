@@ -9,6 +9,7 @@ import numpy as np
 from nemere.core.message import RawMessage
 from nemere.inference.analyzers import Value
 from nemere.inference.segments import MessageSegment
+from nemere.inference.fieldTypes import FieldTypeMemento
 from nemere.inference.templates import FieldTypeTemplate, FieldTypeContext
 
 
@@ -91,6 +92,28 @@ class TestFieldTypeTemplates(unittest.TestCase):
         self.assertEqual(len(ftc.mean), 3)
         self.assertFalse(np.isnan(ftc.mean).any())
         self.assertFalse(np.isnan(ftc.cov).any())
+
+    def test_field_type_memento_confidence_weight(self):
+        mean = np.array([10.0, 20.0])
+        stdev = np.array([1.0, 1.0])
+        cov = np.eye(2)
+        vec = np.array([11.0, 20.0])
+
+        default_ftm = FieldTypeMemento(mean, stdev, cov, "flags")
+        self.assertEqual(default_ftm.confidenceWeight, 1.0)
+        self.assertAlmostEqual(default_ftm.confidence(vec), default_ftm.mahalanobis(vec))
+
+        id_ftm = FieldTypeMemento(mean, stdev, cov, "id")
+        self.assertEqual(id_ftm.confidenceWeight, 2.0)
+        self.assertAlmostEqual(id_ftm.confidence(vec), 2.0 * id_ftm.mahalanobis(vec))
+
+        custom_ftm = FieldTypeMemento(mean, stdev, cov, "id", confidenceWeight=0.5)
+        self.assertEqual(custom_ftm.confidenceWeight, 0.5)
+        self.assertAlmostEqual(custom_ftm.confidence(vec), 0.5 * custom_ftm.mahalanobis(vec))
+        self.assertIn("confidenceWeight=0.5", custom_ftm.codePersist)
+
+        custom_ftm.confidenceWeight = 3.0
+        self.assertAlmostEqual(custom_ftm.confidence(vec), 3.0 * custom_ftm.mahalanobis(vec))
 
 
 if __name__ == '__main__':
