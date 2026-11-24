@@ -7,6 +7,13 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
+import numpy as np
+
+from nemere.core.message import RawMessage
+from nemere.inference.analyzers import Value
+from nemere.inference.segments import MessageSegment, TypedSegment
+from nemere.inference.templates import Template, TypedTemplate
+from nemere.visualization.distancesPlotter import DistancesPlotter
 from nemere.visualization.plotter import MessagePlotter
 
 
@@ -69,3 +76,47 @@ class TestMessagePlotter(unittest.TestCase):
 
         mock_show.assert_called_once()
         mock_savefig.assert_not_called()
+
+
+class TestDistancesPlotterMarkerCounts(unittest.TestCase):
+    def setUp(self):
+        self.mock_specimens = MagicMock()
+        self.mock_specimens.pcapFileName = "test_traffic.pcap"
+
+    def test_count_markers_uses_base_segments_for_templates(self):
+        msgs = [RawMessage(bytes([1, 2, 3, 4])) for _ in range(5)]
+        segs = [MessageSegment(Value(m), 0, 4) for m in msgs]
+        t1 = Template(segs[0], segs[:3])
+        t2 = Template(segs[3], segs[3:])
+        distances = np.zeros((2, 2))
+        labels = np.array(["cluster0", "cluster0"])
+
+        plotter = DistancesPlotter(self.mock_specimens, "test_tpl", isInteractive=False)
+        with patch.object(DistancesPlotter, "manifoldPositions", return_value=np.array([[0.0, 0.0], [0.0, 0.0]])):
+            with patch.object(plotter._axes[0], "text") as mock_text:
+                plotter.plotManifoldDistances([t1, t2], distances, labels, countMarkers=True)
+
+        mock_text.assert_called_once()
+        self.assertEqual(mock_text.call_args[0][2], "cluster0: 5")
+
+    def test_count_markers_uses_base_segments_for_typed_templates(self):
+        msgs = [RawMessage(bytes([1, 2, 3, 4])) for _ in range(4)]
+        t_segs = [TypedSegment(Value(m), 0, 4) for m in msgs]
+        for s in t_segs:
+            s.fieldtype = "flags"
+        tt1 = TypedTemplate(t_segs[0], t_segs[:3])
+        tt2 = TypedTemplate(t_segs[3], t_segs[3:])
+        distances = np.zeros((2, 2))
+        labels = np.array(["c0", "c1"])
+
+        plotter = DistancesPlotter(self.mock_specimens, "test_ttpl", isInteractive=False)
+        with patch.object(DistancesPlotter, "manifoldPositions", return_value=np.array([[1.0, 2.0], [1.0, 2.0]])):
+            with patch.object(plotter._axes[0], "text") as mock_text:
+                plotter.plotManifoldDistances([tt1, tt2], distances, labels, countMarkers=True)
+
+        mock_text.assert_called_once()
+        self.assertEqual(mock_text.call_args[0][2], "flags: 4")
+
+
+if __name__ == "__main__":
+    unittest.main()

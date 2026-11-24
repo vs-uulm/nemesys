@@ -322,18 +322,14 @@ class DistancesPlotter(MessagePlotter):
             # Count markers at identical positions and plot text with information about the markers at this position
             from collections import Counter
             import math
-            if isinstance(segments[0], (TypedSegment, TypedTemplate)):
-                # TODO for TypedTemplates we rather need to count the number of base segments, so for now this is not accurate
-                coordCounter = Counter(
-                    [(posX, posY, seg.fieldtype) for seg, lab, posX, posY in zip(
-                        segments, labels, pos[:, 0].tolist(), pos[:, 1].tolist())]
-                )
-            else:
-                # TODO for Templates we rather need to count the number of base segments, so for now this is not accurate
-                coordCounter = Counter(
-                    [(posX, posY, lab) for lab, posX, posY in zip(
-                        labels, pos[:, 0].tolist(), pos[:, 1].tolist())]
-                )
+            useFieldtype = isinstance(segments[0], (TypedSegment, TypedTemplate))
+            coordCounter = Counter()
+            for seg, lab, posX, posY in zip(
+                segments, labels, pos[:, 0].tolist(), pos[:, 1].tolist()
+            ):
+                keyLabel = seg.fieldtype if (useFieldtype and isinstance(seg, (TypedSegment, TypedTemplate))) else lab
+                weight = len(seg.baseSegments) if isinstance(seg, Template) else 1
+                coordCounter[(posX, posY, keyLabel)] += weight
             for (posX, posY, lab), cnt in coordCounter.items():
                 if cnt > 1:
                     theta = hash(str(lab)) % 360
