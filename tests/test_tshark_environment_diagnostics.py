@@ -102,7 +102,7 @@ class TestCheckTsharkCompatibility:
     @patch("nemere.validation.tsharkConnector._binary", return_value=None)
     def test_check_compatibility_missing_binary_raises(self, mock_bin):
         with pytest.raises(TsharkEnvironmentError, match="tshark executable not found"):
-            TsharkBase.checkTsharkCompatibility()
+            TsharkBase.check_tshark_compatibility()
 
     @patch("nemere.validation.tsharkConnector._binary", return_value="/usr/bin/tshark")
     @patch("subprocess.run")
@@ -114,14 +114,14 @@ class TestCheckTsharkCompatibility:
             output=b""
         )
         with pytest.raises(TsharkEnvironmentError, match="dumpcap lacks required execution/capture permissions"):
-            TsharkBase.checkTsharkCompatibility()
+            TsharkBase.check_tshark_compatibility()
 
     @patch("nemere.validation.tsharkConnector._binary", return_value="/usr/bin/tshark")
     @patch("subprocess.run")
     def test_check_compatibility_permission_error_raises(self, mock_run, mock_bin):
         mock_run.side_effect = PermissionError("Permission denied: '/usr/bin/tshark'")
         with pytest.raises(TsharkEnvironmentError, match="Permission denied when executing tshark"):
-            TsharkBase.checkTsharkCompatibility()
+            TsharkBase.check_tshark_compatibility()
 
     @patch("nemere.validation.tsharkConnector._binary", return_value="/usr/bin/tshark")
     @patch("subprocess.run")
@@ -131,7 +131,7 @@ class TestCheckTsharkCompatibility:
             returncode=0
         )
         with pytest.raises(TsharkEnvironmentError, match="does not support JSON output"):
-            TsharkBase.checkTsharkCompatibility()
+            TsharkBase.check_tshark_compatibility()
 
     @patch("nemere.validation.tsharkConnector._binary", return_value="/usr/bin/tshark")
     @patch("subprocess.run")
@@ -140,7 +140,7 @@ class TestCheckTsharkCompatibility:
             stdout=b"TShark (Wireshark) 3.6.2 (Git v3.6.2 packaged as 3.6.2-2)\n",
             returncode=0
         )
-        ver, supported = TsharkBase.checkTsharkCompatibility()
+        ver, supported = TsharkBase.check_tshark_compatibility()
         assert ver == Version("3.6.2")
         assert supported is True
 
@@ -174,7 +174,7 @@ class TestTsharkConnectorDiagnostics:
     """Test TsharkConnector streaming process startup and failure diagnostics."""
 
     @patch("nemere.validation.tsharkConnector._binary", return_value="/usr/bin/tshark")
-    @patch("nemere.validation.tsharkConnector.TsharkBase.checkTsharkCompatibility", return_value=(Version("3.6.2"), True))
+    @patch("nemere.validation.tsharkConnector.TsharkBase.check_tshark_compatibility", return_value=(Version("3.6.2"), True))
     @patch("subprocess.Popen")
     def test_tshark_startup_dumpcap_permission_denied_diagnosed(self, mock_popen, mock_compat, mock_bin):
         mock_proc = MagicMock()
@@ -184,10 +184,10 @@ class TestTsharkConnectorDiagnostics:
 
         connector = TsharkConnector(linktype=1)
         with pytest.raises(TsharkEnvironmentError, match="dumpcap lacks required execution/capture permissions"):
-            connector.writePacket(b"\x00\x01\x02\x03")
+            connector.write_packet(b"\x00\x01\x02\x03")
 
     @patch("nemere.validation.tsharkConnector._binary", return_value="/usr/bin/tshark")
-    @patch("nemere.validation.tsharkConnector.TsharkBase.checkTsharkCompatibility", return_value=(Version("3.6.2"), True))
+    @patch("nemere.validation.tsharkConnector.TsharkBase.check_tshark_compatibility", return_value=(Version("3.6.2"), True))
     @patch("subprocess.Popen")
     def test_tshark_write_broken_pipe_diagnosed(self, mock_popen, mock_compat, mock_bin):
         mock_proc = MagicMock()
@@ -198,4 +198,4 @@ class TestTsharkConnectorDiagnostics:
 
         connector = TsharkConnector(linktype=1)
         with pytest.raises(TsharkEnvironmentError, match="dumpcap lacks required execution/capture permissions"):
-            connector.writePacket(b"\x00\x01\x02\x03")
+            connector.write_packet(b"\x00\x01\x02\x03")

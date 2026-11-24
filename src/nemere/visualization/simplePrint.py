@@ -428,24 +428,24 @@ class ComparingPrinter(SegmentPrinter):
         if not isinstance(self._comparator, MessageComparator):
             return set()
         return {t[0] for msg in selectMessages for t in
-                self._comparator.parsedMessages[self._comparator.messages[msg]].getTypeSequence()}
+                self._comparator.parsed_messages[self._comparator.messages[msg]].get_type_sequence()}
 
     def _offset2colorlabel(self, message):
         """offset2type: style label for the field type"""
         if not isinstance(self._comparator, MessageComparator):
             return []
-        pm = self._comparator.parsedMessages[self._comparator.messages[message]]
-        typeSequence = pm.getTypeSequence()
+        pm = self._comparator.parsed_messages[self._comparator.messages[message]]
+        typeSequence = pm.get_type_sequence()
         return list(chain.from_iterable([lab] * lgt for lab, lgt in typeSequence))
 
     def _offset2textlabel(self, message):
         """offset2name: true field name as labels"""
         if not isinstance(self._comparator, MessageComparator):
             return {}
-        pm = self._comparator.parsedMessages[self._comparator.messages[message]]
+        pm = self._comparator.parsed_messages[self._comparator.messages[message]]
         trueFieldNameMap = dict()
         offset = 0
-        for name, lgt in pm.getFieldSequence():
+        for name, lgt in pm.get_field_sequence():
             trueFieldNameMap[offset] = name.replace("_", "\\_")
             offset += lgt
         return trueFieldNameMap
@@ -453,10 +453,10 @@ class ComparingPrinter(SegmentPrinter):
     def _trueFieldEnds(self, message: AbstractMessage):
         if not isinstance(self._comparator, MessageComparator):
             return ()
-        pm = self._comparator.parsedMessages[self._comparator.messages[message]]
-        typeSequence = pm.getTypeSequence()
+        pm = self._comparator.parsed_messages[self._comparator.messages[message]]
+        typeSequence = pm.get_type_sequence()
         # typeSequence = self.dissections[self._comparator.messages[message]]  # dissections uses RawMessage as keys
-        return MessageComparator.fieldEndsFromLength([l for t, l in typeSequence])
+        return MessageComparator.field_ends_from_length([l for t, l in typeSequence])
 
     _texfoot = """
     \\end{tikzpicture}
@@ -579,10 +579,10 @@ class FieldtypeComparingPrinter(ComparingPrinter):
         """
         true data types as labels
         """
-        pm = self._comparator.parsedMessages[self._comparator.messages[message]]
+        pm = self._comparator.parsed_messages[self._comparator.messages[message]]
         trueDatatypeMap = dict()
         offset = 0
-        for name, lgt in pm.getTypeSequence():
+        for name, lgt in pm.get_type_sequence():
             trueDatatypeMap[offset] = name.replace("_", "\\_")
             offset += lgt
         return trueDatatypeMap

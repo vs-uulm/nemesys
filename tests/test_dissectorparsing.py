@@ -11,7 +11,7 @@ class TestDissectionHandler(unittest.TestCase):
     def setUp(self):
         specimens = SpecimenLoader(TestDissectionHandler.PCAP, TRANSPORT_LAYER)
         dissectionHandler = DissectionHandler(specimens)
-        self.dissectedMessages = dissectionHandler.createDissectedMessages()
+        self.dissectedMessages = dissectionHandler.create_dissected_messages()
 
         # check that we loaded the right PCAP
         self.assertEqual(self.dissectedMessages[0].frame.metadata['frame.time_epoch'], '1579076045.870289000')
@@ -32,10 +32,10 @@ class TestDissectionHandler(unittest.TestCase):
         self.assertEqual(self.dissectedMessages[0].protocollayer.name, self.dissectedMessages[0].protocolname)
 
     def test_flattendLayers_firstMessage(self):
-        self.assertEqual(len(self.dissectedMessages[0].flattendLayers), 42)
+        self.assertEqual(len(self.dissectedMessages[0].flattened_layers), 42)
 
     def test_getFieldNames_firstMessage(self):
-        self.assertEqual(self.dissectedMessages[0].getFieldNames(), [
+        self.assertEqual(self.dissectedMessages[0].get_field_names(), [
             'dhcp.type',
             'dhcp.hw.type',
             'dhcp.hw.len',
@@ -81,7 +81,7 @@ class TestDissectionHandler(unittest.TestCase):
         ])
 
     def test_getFieldSequence_firstMessage(self):
-        self.assertEqual(self.dissectedMessages[0].getFieldSequence(), [
+        self.assertEqual(self.dissectedMessages[0].get_field_sequence(), [
             ('dhcp.type', 1),
             ('dhcp.hw.type', 1),
             ('dhcp.hw.len', 1),
@@ -128,13 +128,13 @@ class TestDissectionHandler(unittest.TestCase):
 
     def test_getFieldSequence_consistency_firstMessage(self):
         self.assertEqual(
-            sum(length for name, length in self.dissectedMessages[0].getFieldSequence()),
+            sum(length for name, length in self.dissectedMessages[0].get_field_sequence()),
             len(self.dissectedMessages[0].protocolbytes) / 2
         )
 
     def test_getTypeSequence_firstMessage(self):
         self.assertEqual(
-            self.dissectedMessages[0].getTypeSequence(),(
+            self.dissectedMessages[0].get_type_sequence(),(
                 ('flags', 1),
                 ('flags', 1),
                 ('int', 1),
@@ -182,10 +182,10 @@ class TestDissectionHandler(unittest.TestCase):
 
     def test_getValuesByName_firstMessage(self):
         self.assertEqual(
-            self.dissectedMessages[0].getValuesByName('dhcp.option.type'),
+            self.dissectedMessages[0].get_values_by_name('dhcp.option.type'),
             ['35', '32', '0c', '37']
         )
-        self.dissectedMessages[0].printUnknownTypes()
+        self.dissectedMessages[0].print_unknown_types()
 
 
 if __name__ == '__main__':

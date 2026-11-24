@@ -36,7 +36,7 @@ def printAllMismatches(mismatchesToPrint: Dict[RawMessage, MessagePair]):
         print(f"\nFrame of {mismatch.newparsed.protocolname}, number: {mismatch.newparsed.frame.number}")
         print(tabulate(
             [(oldfield, newfield) for oldfield, newfield
-             in zip_longest(mismatch.oldparsed.getFieldNames(), mismatch.newparsed.getFieldNames())
+             in zip_longest(mismatch.oldparsed.get_field_names(), mismatch.newparsed.get_field_names())
              if oldfield != newfield],
             headers=["Legacy parser", "Hierarchical parser"]) + "\n")
     print()
@@ -63,12 +63,12 @@ if __name__ == '__main__':
 
     # new parser
     dissectionHandler = DissectionHandler(specimens)
-    print(f"Dissection ran in {dissectionHandler.dissectionRuntime:3.2f} seconds.")
-    dissectedMessages = dissectionHandler.createDissectedMessages()
+    print(f"Dissection ran in {dissectionHandler.dissection_runtime:3.2f} seconds.")
+    dissectedMessages = dissectionHandler.create_dissected_messages()
 
     # old parser
     st = time.time()
-    pms = DirectParsedMessage.parseOneshot(specimens)
+    pms = DirectParsedMessage.parse_oneshot(specimens)
     pms = list(pms.values())
     print("Dissection ran in {:3.2f} seconds.".format(time.time() - st))
 
@@ -76,12 +76,12 @@ if __name__ == '__main__':
     for oldparsed, newparsed in zip(pms, dissectedMessages):
         oldparsed: DirectParsedMessage
         newparsed: DissectedMessage
-        if not oldparsed.getFieldNames() == newparsed.getFieldNames():
+        if not oldparsed.get_field_names() == newparsed.get_field_names():
             print(f"Field Names for frame {newparsed.frame.number} inconsistent")
             mismatches[newparsed.message] = MessagePair(oldparsed, newparsed)
-        if not oldparsed.getFieldSequence() == newparsed.getFieldSequence():
+        if not oldparsed.get_field_sequence() == newparsed.get_field_sequence():
             print(f"Field Sequence for frame {newparsed.frame.number} inconsistent")
-        if not oldparsed.getTypeSequence() == newparsed.getTypeSequence():
+        if not oldparsed.get_type_sequence() == newparsed.get_type_sequence():
             print(f"Type Sequence for frame {newparsed.frame.number} inconsistent")
         if not oldparsed.messagetype == newparsed.messagetype:
             print(f"Message type for frame {newparsed.frame.number} inconsistent")
@@ -93,7 +93,7 @@ if __name__ == '__main__':
         print("First Mismatch\n")
         firstMismatch = next(iter(mismatches.values()))
         print(tabulate(
-            list(zip_longest(firstMismatch.oldparsed.getFieldNames(), firstMismatch.newparsed.getFieldNames())),
+            list(zip_longest(firstMismatch.oldparsed.get_field_names(), firstMismatch.newparsed.get_field_names())),
             headers=["Legacy parser", "Hierarchical parser"]) + "\n")
 
     print(f'Print diff of all messages with: {OKGREEN}printAllMismatches(mismatches){ENDC}\n')

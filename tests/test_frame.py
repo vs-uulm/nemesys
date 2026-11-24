@@ -10,7 +10,7 @@ class TestFrame(unittest.TestCase):
         self.layer1.subfields.append(self.field)
         self.frame = Frame(
             raw="01020304",
-            protocolStack=["eth", "ip", "tcp"],
+            protocol_stack=["eth", "ip", "tcp"],
             metadata={"frame.len": "6", "frame.number": "1"},
             layers=[self.layer1, self.layer2],
             json=[]
@@ -27,33 +27,33 @@ class TestFrame(unittest.TestCase):
             _ = self.frame.length
 
     def test_protocols_filtering(self):
-        self.frame.protocolStack.append("ethertype")
+        self.frame.protocol_stack.append("ethertype")
         self.assertEqual(self.frame.protocols, ["eth", "ip", "tcp"])
 
     def test_walk_empty_layers(self):
         layer = Layer(name="layer1", interpretation=None, subfields=None, supplement=None)
         frame = Frame(
             raw="abcdef",
-            protocolStack=[],
+            protocol_stack=[],
             metadata={},
             layers=[layer],
             json=[]
         )
-        result = list(frame.walkLayers())
+        result = list(frame.walk_layers())
         self.assertEqual(result, [])
 
     def test_walk_layers(self):
-        walked_fields = list(self.frame.walkLayers())
+        walked_fields = list(self.frame.walk_layers())
         self.assertEqual(len(walked_fields), 1)
         self.assertEqual(walked_fields[0].name, "src")
 
     def test_get_fields_by_name(self):
-        fields = self.frame.getFieldsByName("src")
+        fields = self.frame.get_fields_by_name("src")
         self.assertEqual(len(fields), 1)
         self.assertEqual(fields[0].name, "src")
 
     def test_get_fields_by_offset(self):
-        fields = self.frame.getFieldsByOffset(0)
+        fields = self.frame.get_fields_by_offset(0)
         self.assertEqual(len(fields), 1)
         self.assertEqual(fields[0].name, "src")
 
@@ -79,17 +79,17 @@ class TestFrame(unittest.TestCase):
                             subfields=[], supplement=None, interpretation="Layer 3")
         frame = Frame(
             raw="aabbccddeeff0102030400",
-            protocolStack=["eth", "ip", "tcp"],
+            protocol_stack=["eth", "ip", "tcp"],
             metadata={"frame.len": str(frame_length), "frame.number": "1"},
             layers=[layer2, layer3],
             json=[]
         )
 
-        flattened = list(frame.flattenLayers())
+        flattened = list(frame.flatten_layers())
         self.assertEqual(flattened, [layer2, layer3])
         frame.layers.insert(0, layer1)
 
-        flattened = list(frame.flattenLayers())
+        flattened = list(frame.flatten_layers())
         self.assertEqual(flattened, [field1, field2, layer2, layer3])
 
 if __name__ == '__main__':

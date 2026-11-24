@@ -171,10 +171,10 @@ def _run_cluster(args: argparse.Namespace) -> int:
 
     cauldron = SegmentClusterCauldron(clusterer, ANALYSIS_METHOD)
     if separateChars:
-        cauldron.appendCharSegments(charSegments)
-    cauldron.clustersOfUniqueSegments()
+        cauldron.append_char_segments(charSegments)
+    cauldron.clusters_of_unique_segments()
 
-    fTypeTemplates = cauldron.exportAsTemplates()
+    fTypeTemplates = cauldron.export_as_templates()
     ftclusters = {ftc.fieldtype: ftc.base_segments for ftc in fTypeTemplates}
     ftclusters["Noise"] = cauldron.noise
 
@@ -379,10 +379,10 @@ def _run_true_fields(args: argparse.Namespace) -> int:
         plot_1nn_histogram(specimens, dc, clusterer, titleFormat, filechecker, run_dir, show_best_eps=True)
 
     cauldron = TypedSegmentClusterCauldron(clusterer, ANALYSIS_METHOD)
-    cauldron.clustersOfUniqueSegments()
+    cauldron.clusters_of_unique_segments()
 
     titleFormat = "{} ({}, {}-{})".format(
-        cauldron.analysisLabel(),
+        cauldron.analysis_label(),
         DISTANCE_METHOD,
         dc.threshold_function.__name__,
         "".join(f"{k}{v}" for k, v in dc.threshold_args.items()) if dc.threshold_args else "",
@@ -400,10 +400,10 @@ def _run_true_fields(args: argparse.Namespace) -> int:
 
     print("Prepare output...")
     if args.with_plots:
-        analysisLabel = cauldron.analysisLabel()
+        analysisLabel = cauldron.analysis_label()
         paginatedGroups = [
-            (analysisLabel + " (regular clusters)", cauldron.regularClusters.clusters),
-            (analysisLabel + " (singular clusters)", cauldron.singularClusters.clusters),
+            (analysisLabel + " (regular clusters)", cauldron.regular_clusters.clusters),
+            (analysisLabel + " (singular clusters)", cauldron.singular_clusters.clusters),
         ]
         typeDict = segments_to_types(dc.raw_segments)
         for pagetitle, segmentClusters in paginatedGroups:
@@ -419,8 +419,8 @@ def _run_true_fields(args: argparse.Namespace) -> int:
             )
 
     ftclusters = {
-        cauldron.unisegClusters.clusterLabel(i): cauldron.unisegClusters.clusterElements(i)
-        for i in range(len(cauldron.unisegClusters))
+        cauldron.uniseg_clusters.cluster_label(i): cauldron.uniseg_clusters.cluster_elements(i)
+        for i in range(len(cauldron.uniseg_clusters))
     }
     noisekeys = [ftk for ftk in ftclusters.keys() if ftk.find("Noise") >= 0]
     if noisekeys:
@@ -438,8 +438,8 @@ def _run_true_fields(args: argparse.Namespace) -> int:
     elementsReport.write(ftclusters)
 
     if args.with_plots:
-        for i in range(len(cauldron.regularClusters)):
-            cauldron.regularClusters.plotDistances(i, specimens, report_folder=run_dir)
+        for i in range(len(cauldron.regular_clusters)):
+            cauldron.regular_clusters.plot_distances(i, specimens, report_folder=run_dir)
     write_semantic_type_hypotheses(cauldron, filechecker, output_dir=run_dir)
     filechecker.write_report_metadata(seg_res.from_cache.dccachefn if seg_res.from_cache.is_loaded else None)
 

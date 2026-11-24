@@ -228,9 +228,9 @@ if __name__ == '__main__':
 
             print("\nMessage types found in trace vs. filter result:")
             originalMsgtypes = Counter(
-                (pm.protocolname, pm.messagetype) for pm in [pm for pm in comparator.parsedMessages.values()])
+                (pm.protocolname, pm.messagetype) for pm in [pm for pm in comparator.parsed_messages.values()])
             filteredMsgtypes = Counter(
-                (comparator.parsedMessages[fm].protocolname, comparator.parsedMessages[fm].messagetype)
+                (comparator.parsed_messages[fm].protocolname, comparator.parsed_messages[fm].messagetype)
                 for fm in filteredSpecimens.message_pool.values())
             stats = [(*pm,c,filteredMsgtypes[pm]) for pm,c in originalMsgtypes.most_common()]
             headers = ["Protocol", "Message Type", "Original Count", "Filtered Count"]

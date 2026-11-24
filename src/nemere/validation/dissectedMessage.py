@@ -46,7 +46,7 @@ from nemere.validation.tsharkConnector import TsharkOneshot
 from nemere.validation.tsharkParser import Frame
 from nemere.core.message import RawMessage
 
-parsingConstants = ParsingConstants.getCompatibleConstants(TsharkOneshot.checkTsharkCompatibility()[0])
+parsingConstants = ParsingConstants.get_compatible_constants(TsharkOneshot.check_tshark_compatibility()[0])
 
 @dataclass
 class DissectedMessage(ParsedMessage):
@@ -66,7 +66,7 @@ class DissectedMessage(ParsedMessage):
         nemere.validation.parsedMessage - Base abstract class defining interface
     """
     frame: Frame
-    flattendLayers: List[Field]
+    flattened_layers: List[Field]
 
     def __init__(self, frame: Frame, message: Union[RawMessage, None], layernumber: int = TOP_LAYER):
         if not (isinstance(frame.layers, list) and all(isinstance(l, (Layer, Field)) for l in frame.layers)) :
@@ -86,26 +86,26 @@ class DissectedMessage(ParsedMessage):
         self.frame = frame
         self.framebytes = self.frame.raw
         self.protocols = self.frame.protocols
-        self.protocollayer = self._extractProtocolLayer()
-        self.flattendLayers = sorted(
+        self.protocollayer = self._extract_protocol_layer()
+        self.flattened_layers = sorted(
             (
-                field for field in self.frame.flattenLayers()
+                field for field in self.frame.flatten_layers()
                 if field.offset >= self.protocollayer.offset  # omit fields out of scope (lower layers)
                         and (not isinstance(field.parent, Field) or field.parent.offset >= self.protocollayer.offset)  # prevent trailing field from embedded layers (e.g., eth.fcs)
             ),
             key=lambda f: f.offset
         )
-        self.protocolname = self._extractProtocolName()
-        self.protocolbytes = self._extractProtocolbytes()
+        self.protocolname = self._extract_protocol_name()
+        self.protocolbytes = self._extract_protocol_bytes()
 
         # Ensure that the dissected layers actually cover the message (bytes match the layer fields)
-        dissectedBytes = "".join(f.raw for f in self.flattendLayers if f.raw is not None)
+        dissectedBytes = "".join(f.raw for f in self.flattened_layers if f.raw is not None)
         if self.protocolbytes != dissectedBytes:
             from .tsharkParser import DissectionBroken
             warnings.warn(DissectionBroken(f"The byte values of the dissected frame {self.frame.number} do not match the raw message "
                                            f"(Dissected vs. raw: {dissectedBytes} vs {self.protocolbytes})."))
 
-    def _extractProtocolLayer(self) -> Field:
+    def _extract_protocol_layer(self) -> Field:
         try:
             active_layers = [
                 l for l in self.frame.layers
@@ -115,7 +115,7 @@ class DissectedMessage(ParsedMessage):
             if self.layernumber < 0:
                 layer = active_layers[-1] if len(active_layers) > 0 else self.frame.layers[-1]
             else:
-                layer = active_layers[self._absoluteLayerNumber] if len(active_layers) > self._absoluteLayerNumber else self.frame.layers[self._absoluteLayerNumber]
+                layer = active_layers[self._absolute_layer_number] if len(active_layers) > self._absolute_layer_number else self.frame.layers[self._absolute_layer_number]
             if not isinstance(layer, Field):
                 raise ValueError(f"Layer {layer} has no offset and raw value.")
             return layer
@@ -128,7 +128,7 @@ class DissectedMessage(ParsedMessage):
             )
 
 
-    def _extractProtocolName(self) -> str:
+    def _extract_protocol_name(self) -> str:
         """
         If this should fail, e.g., on wlan.mgt/awdl,
         see nemere.validation.messageParser.DirectParsedMessage._extractProtocolName
@@ -137,7 +137,7 @@ class DissectedMessage(ParsedMessage):
         try:
             if self.layernumber < 0:
                 return self.protocollayer.name
-            absLayNum = self._absoluteLayerNumber
+            absLayNum = self._absolute_layer_number
             if len(self.protocols) > absLayNum:
                 return self.frame.protocols[absLayNum]
             else:
@@ -150,13 +150,13 @@ class DissectedMessage(ParsedMessage):
                 offending_frame=self.frame,
             )
 
-    def _extractProtocolbytes(self) -> str:
+    def _extract_protocol_bytes(self) -> str:
         protocolHexOffset = self.protocollayer.offset * 2
         protocolHexEnd = None
         for lastLayer in self.frame.layers[-1::-1]:
             if isinstance(lastLayer, Field):
                 # handle broken frames, i.e., containing tcp.segment_data or cotp.segment_data
-                protocolHexEnd = DissectedMessage._handleBrokenFrame(lastLayer)
+                protocolHexEnd = DissectedMessage._handle_broken_frame(lastLayer)
                 if protocolHexEnd is not None:
                     break
             if lastLayer == self.protocollayer:
@@ -169,23 +169,23 @@ class DissectedMessage(ParsedMessage):
 
 
     @staticmethod
-    def _handleBrokenFrame(lastLayer: Field) -> Union[int, None]:
-        segment_data_fields = [f for f in Frame.walkFields(lastLayer) if f.name in ('tcp.segment_data', 'cotp.segment_data', 'tcp.payload')]
+    def _handle_broken_frame(lastLayer: Field) -> Union[int, None]:
+        segment_data_fields = [f for f in Frame.walk_fields(lastLayer) if f.name in ('tcp.segment_data', 'cotp.segment_data', 'tcp.payload')]
         if len(segment_data_fields) > 0:
             return (segment_data_fields[-1].offset + segment_data_fields[-1].length) * 2
         return None
 
-    def getFieldNames(self) -> List[str]:
-        return [field.name for field in self.flattendLayers]
+    def get_field_names(self) -> List[str]:
+        return [field.name for field in self.flattened_layers]
 
-    def getFieldSequence(self) -> List[Tuple[str, int]]:
-        return [(field.name, field.length) for field in self.flattendLayers]
+    def get_field_sequence(self) -> List[Tuple[str, int]]:
+        return [(field.name, field.length) for field in self.flattened_layers]
 
-    def getTypeSequence(self) -> Tuple[Tuple[str, int], ...]:
-        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.getCompatibleConstants()
+    def get_type_sequence(self) -> Tuple[Tuple[str, int], ...]:
+        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.get_compatible_constants()
         typelookup = CONSTANTS_CLASS.TYPELOOKUP
         retVal = []
-        for field in self.flattendLayers:
+        for field in self.flattened_layers:
             if field.name not in typelookup:
                 wiresharkFilter = ':'.join(
                     [b1 + b2 for b1, b2 in zip(field.raw[::2], field.raw[1::2])])
@@ -195,7 +195,7 @@ class DissectedMessage(ParsedMessage):
             retVal.append((typelookup[field.name], field.length))
         return tuple(retVal)
 
-    def getUnknownTypes(self) -> List[str]:
+    def get_unknown_types(self) -> List[str]:
         """
         Identify fields in this message that have unknown/unsupported types in the protocol specification.
 
@@ -214,17 +214,17 @@ class DissectedMessage(ParsedMessage):
             if unknown:
                 print(f"Need to define types for: {unknown}")
         """
-        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.getCompatibleConstants()
+        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.get_compatible_constants()
         typelookup = CONSTANTS_CLASS.TYPELOOKUP
-        return [field.name for field in self.flattendLayers if field.name not in typelookup or typelookup[field.name] == 'UNKNOWN']
+        return [field.name for field in self.flattened_layers if field.name not in typelookup or typelookup[field.name] == 'UNKNOWN']
 
-    def getValuesByName(self, fieldname: Optional[str] = None) -> Union[List[str], Dict[str, Any]]:
+    def get_values_by_name(self, fieldname: Optional[str] = None) -> Union[List[str], Dict[str, Any]]:
         """from flattened fields"""
         if fieldname is not None:
-            return [field.raw for field in self.flattendLayers if field.name == fieldname]
+            return [field.raw for field in self.flattened_layers if field.name == fieldname]
         # return {field.name: field.value for field in self.flattendLayers}
         fieldsByName = dict()
-        for field in self.flattendLayers:
+        for field in self.flattened_layers:
             if field.name in fieldsByName:
                 if not isinstance(fieldsByName[field.name], list):
                     fieldsByName[field.name] = [fieldsByName[field.name]]
@@ -233,14 +233,14 @@ class DissectedMessage(ParsedMessage):
                 fieldsByName[field.name] = field.value
         return fieldsByName
 
-    def printUnknownTypes(self) -> None:
-        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.getCompatibleConstants()
+    def print_unknown_types(self) -> None:
+        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.get_compatible_constants()
         typelookup = CONSTANTS_CLASS.TYPELOOKUP
-        unknown = set(field.name for field in self.flattendLayers if field.name not in typelookup)
+        unknown = set(field.name for field in self.flattened_layers if field.name not in typelookup)
         if len(unknown) > 0:
             print("Unknown types in {}: {}".format(self.protocolname, repr(unknown)))
 
-    def getUnknownTypeFields(self) -> List[Field]:
-        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.getCompatibleConstants()
+    def get_unknown_type_fields(self) -> List[Field]:
+        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.get_compatible_constants()
         typelookup = CONSTANTS_CLASS.TYPELOOKUP
-        return [field for field in self.flattendLayers if field.name not in typelookup]
+        return [field for field in self.flattened_layers if field.name not in typelookup]

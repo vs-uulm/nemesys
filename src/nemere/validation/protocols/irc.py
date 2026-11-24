@@ -8,17 +8,17 @@ from packaging.version import Version
 from ..parsingConstants import ParsingConstants
 
 
-def _hookAppendColon(value, siblings: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+def _hook_append_colon(value, siblings: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
     """Hook to return a colon as delimiter."""
     return [('delimiter', '3a')]
 
 
-def _hookAppendColonSpace(value, siblings) -> List[Tuple[str, str]]:
+def _hook_append_colon_space(value, siblings) -> List[Tuple[str, str]]:
     """Hook to return a colon and a space as 2-char delimiter."""
     return [('delimiter', '203a')]
 
 
-def _hookIRCemptyTrailer(value: str, siblings) -> Union[List[Tuple[str, str]], None]:
+def _hook_irc_empty_trailer(value: str, siblings) -> Union[List[Tuple[str, str]], None]:
     """
     The IRC dissector outputs no "_raw" value if a field is empty.
     Add the delimiter at least.
@@ -61,12 +61,12 @@ class IRC(ParsingConstants):
     }
 
     prehooks = {
-        'irc.response.prefix_raw': _hookAppendColon,
-        'irc.response.trailer_raw': _hookAppendColonSpace,
-        'irc.response.trailer': _hookIRCemptyTrailer,
-        'irc.request.prefix_raw': _hookAppendColon,
-        'irc.request.trailer_raw': _hookAppendColonSpace,
-        'irc.request.trailer': _hookIRCemptyTrailer,
+        'irc.response.prefix_raw': _hook_append_colon,
+        'irc.response.trailer_raw': _hook_append_colon_space,
+        'irc.response.trailer': _hook_irc_empty_trailer,
+        'irc.request.prefix_raw': _hook_append_colon,
+        'irc.request.trailer_raw': _hook_append_colon_space,
+        'irc.request.trailer': _hook_irc_empty_trailer,
     }
     posthooks = {}
     hooks = {}

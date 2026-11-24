@@ -790,7 +790,7 @@ class RelocateZeros(MessageModifier):
         :param comparator: Ground truth
         """
         super().__init__(segments)
-        self._parsedMessage = comparator.parsedMessages[comparator.messages[segments[0].message]]
+        self._parsedMessage = comparator.parsed_messages[comparator.messages[segments[0].message]]
         self.counts = None
         self.doprint = False
 
@@ -804,7 +804,7 @@ class RelocateZeros(MessageModifier):
 
         :return: The new segmentations of the messages.
         """
-        trueFieldEnds = MessageComparator.fieldEndsFromLength([l for t, l in self._parsedMessage.getFieldSequence()])
+        trueFieldEnds = MessageComparator.field_ends_from_length([l for t, l in self._parsedMessage.get_field_sequence()])
 
         newmsg = self.segments[0:1]
         for segr in self.segments[1:]:
@@ -1461,7 +1461,7 @@ class RelocatePCA(object):
             from collections import Counter
             trueOffsets = list()
             for bs in self.similar_segments.base_segments:
-                fe = comparator.fieldEndsPerMessage(bs.analyzer.message)
+                fe = comparator.field_ends_per_message(bs.analyzer.message)
                 offs, nxtOffs = self.similar_segments.padded_position(bs)
                 trueOffsets.extend(o - offs for o in fe if offs <= o <= nxtOffs)
             truOffCnt = Counter(trueOffsets)
@@ -1938,7 +1938,7 @@ class RelocatePCA(object):
                     for ub in unchangedBounds if ub - 1 in commonBounds.common_ends })
 
                 # True boundaries for the segments' relative positions
-                fe = [0] + comparator.fieldEndsPerMessage(seg.analyzer.message)
+                fe = [0] + comparator.field_ends_per_message(seg.analyzer.message)
                 offs, nxtOffs = paddOffs[seg]
                 trueOffsets = [o - offs for o in fe if offs <= o <= nxtOffs]
 

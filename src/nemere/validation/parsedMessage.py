@@ -94,14 +94,14 @@ class ParsedMessage(ABC):
         self.framebytes: Optional[str] = None
 
     @abstractmethod
-    def getFieldNames(self) -> List[str]:
+    def get_field_names(self) -> List[str]:
         """
         Return a list of field names of the parsed protocol in the order the fields are located in the message.
         """
         raise NotImplementedError
 
     @abstractmethod
-    def getFieldSequence(self) -> List[Tuple[str, int]]:
+    def get_field_sequence(self) -> List[Tuple[str, int]]:
         """
         Return the sequence of all fields by name and their length in bytes in the order they appear in the message.
 
@@ -110,7 +110,7 @@ class ParsedMessage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def getTypeSequence(self) -> Tuple[Tuple[str, int], ...]:
+    def get_type_sequence(self) -> Tuple[Tuple[str, int], ...]:
         """
         Return the sequence of all types in the order they appear in the message.
 
@@ -119,7 +119,7 @@ class ParsedMessage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def getValuesByName(self, fieldname: str) -> List[str]:
+    def get_values_by_name(self, fieldname: str) -> List[str]:
         """
         Get the list of values of the fields in this message that have the requested field name.
 
@@ -132,10 +132,10 @@ class ParsedMessage(ABC):
     @property
     def messagetype(self) -> str:
         """Retrieve the type of this message as defined by MessageTypeIdentifiers."""
-        return type(self).getCompatibleConstants().MESSAGE_TYPE_IDS.typeOfMessage(self)
+        return type(self).get_compatible_constants().MESSAGE_TYPE_IDS.type_of_message(self)
 
     @abstractmethod
-    def printUnknownTypes(self) -> None:
+    def print_unknown_types(self) -> None:
         """
         Utility method that prints unknown fields and their dissection from tshark to stdout.
         Can be used to obtain information about unsupported fields for amending this class to support them.
@@ -143,19 +143,19 @@ class ParsedMessage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def getUnknownTypeFields(self) -> List[Any]:
+    def get_unknown_type_fields(self) -> List[Any]:
         """
         Utility method to retrieve fields that have an unknown type in the constants TYPELOOKUP.
         """
         raise NotImplementedError
 
     @staticmethod
-    def printKnownTypes():
-        CONSTANTS_CLASS = ParsedMessage.getCompatibleConstants()
+    def print_known_types():
+        CONSTANTS_CLASS = ParsedMessage.get_compatible_constants()
         print("Known types: " + repr(set(CONSTANTS_CLASS.TYPELOOKUP.values())))
 
     @property
-    def _absoluteLayerNumber(self) -> int:
+    def _absolute_layer_number(self) -> int:
         """
         Since all attempts of a dynamic derivation of the desired layer failed, we enumerate known layers
         2, 3, and 4 protocols by name. The desired layer is the upmost one to dissect.
@@ -234,13 +234,13 @@ class ParsedMessage(ABC):
 
     # noinspection PyMethodParameters
     @restricted_classmethod
-    def getCompatibleConstants(cls) -> ParsingConstants:
+    def get_compatible_constants(cls) -> ParsingConstants:
         """
         Get the compatible constants for the message object.
         """
         if not isinstance(cls._constants, ParsingConstants):
-            tsharkVersion = TsharkConnector.checkTsharkCompatibility()[0] if not cls._tshark else cls._tshark.version
-            cls._constants = ParsingConstants.getCompatibleConstants(tsharkVersion)
+            tsharkVersion = TsharkConnector.check_tshark_compatibility()[0] if not cls._tshark else cls._tshark.version
+            cls._constants = ParsingConstants.get_compatible_constants(tsharkVersion)
         # logging.getLogger(__name__).debug(cls.__constants.__class__.__name__)
         # noinspection bad-return
         return cls._constants

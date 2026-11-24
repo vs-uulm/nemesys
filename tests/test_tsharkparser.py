@@ -37,7 +37,7 @@ class TestTsharkParser(unittest.TestCase):
         # Dummy Frame
         self.dummy_frame = Frame(
             raw=self.dummy_hex_bytes,
-            protocolStack=["eth", "ip", "tcp"],
+            protocol_stack=["eth", "ip", "tcp"],
             metadata={"frame.len": "12", "frame.number": "1", "frame.time_epoch": f"{backtothefuture}"},
             layers=[],
             json=[]
@@ -80,7 +80,7 @@ class TestTsharkParser(unittest.TestCase):
         parser = TsharkParser(self.mock_specimens)
 
         # Mock parseFrame method
-        with patch.object(TsharkParser, 'parseFrame', return_value=self.dummy_frame) as mock_parse_frame:
+        with patch.object(TsharkParser, 'parse_frame', return_value=self.dummy_frame) as mock_parse_frame:
             parser.parse()
 
             # Ensure parseFrame was called
@@ -92,7 +92,7 @@ class TestTsharkParser(unittest.TestCase):
     def test_parse_frame_invalid_json(self):
         invalid_json = [("_source", [('layers', []),], ), ]
         with self.assertRaises(DissectionInvalidError):
-            TsharkParser.parseFrame(invalid_json)
+            TsharkParser.parse_frame(invalid_json)
 
     def test_parse_frame_success(self):
         dummy_length = len(self.dummy_hex_bytes) / 2
@@ -110,33 +110,33 @@ class TestTsharkParser(unittest.TestCase):
                                         ('ip_raw', [self.dummy_hex_bytes, 0, dummy_length, 0, 0]),
                                         ('ip', "IP packet data"),
                                     ],),],),]
-        parsedFrame = TsharkParser.parseFrame(valid_json)
+        parsedFrame = TsharkParser.parse_frame(valid_json)
         self.assertIsInstance(parsedFrame, Frame)
 
     def test_get_element_by_name(self):
         json_data = [("key1", "value1"), ("key2", "value2"), ("key1", "value3")]
-        result = TsharkParser._getElementByName(json_data, "key1")
+        result = TsharkParser._get_element_by_name(json_data, "key1")
         self.assertEqual(result, ["value1", "value3"])
 
     def test_unwrap_list_of_single_list(self):
         nested_list = [[[[1], [2], [3]]]]
-        result = TsharkParser._unwrapListOfSingleList(nested_list)
+        result = TsharkParser._unwrap_list_of_single_list(nested_list)
         self.assertEqual(result, nested_list[0][0])
 
     def test_unwrap_list_of_single_list_notapplicable(self):
         nested_list = [[1, 2], [3]]
-        result = TsharkParser._unwrapListOfSingleList(nested_list)
+        result = TsharkParser._unwrap_list_of_single_list(nested_list)
         self.assertEqual(result, nested_list)
 
     def test_extract_frame_raw_valid(self):
         layers_value = [("frame_raw", ["raw_data"])]
-        result = TsharkParser._extractFrameRaw(layers_value)
+        result = TsharkParser._extract_frame_raw(layers_value)
         self.assertEqual(result, "raw_data")
 
     def test_extract_frame_raw_invalid(self):
         layers_value = [("frame_raw", [1])]
         with self.assertRaises(DissectionInvalidError):
-            TsharkParser._extractFrameRaw(layers_value)
+            TsharkParser._extract_frame_raw(layers_value)
 
     def test_extract_frame_meta_valid(self):
         layers_value = [("frame", [
@@ -144,27 +144,27 @@ class TestTsharkParser(unittest.TestCase):
             ('frame.len', '2'),
             ('frame.number', '1'),
         ])]
-        result = TsharkParser._extractFrameMeta(layers_value)
+        result = TsharkParser._extract_frame_meta(layers_value)
         self.assertEqual(result, {'frame.protocols': 'raw:ip:udp:nbns', 'frame.len': '2', 'frame.number': '1'})
 
     def test_extract_frame_meta_invalid(self):
         layers_value = [("noframe", ["frame meta data"])]
         with self.assertRaises(DissectionInvalidError):
-            TsharkParser._extractFrameMeta(layers_value)
+            TsharkParser._extract_frame_meta(layers_value)
 
     def test_extract_protocol_stack(self):
         layers_value = [("frame", ("frame.protocols", "eth:ip:tcp"))]
-        result = TsharkParser._extractProtocolStack(layers_value)
+        result = TsharkParser._extract_protocol_stack(layers_value)
         self.assertEqual(result, ["eth", "ip", "tcp"])
 
     def test_extract_protocol_stack_invalid(self):
         layers_value = [("frame", ("frame.protocols", []))]
         with self.assertRaises(DissectionInvalidError):
-            TsharkParser._extractProtocolStack(layers_value)
+            TsharkParser._extract_protocol_stack(layers_value)
 
     def test_extract_layers(self):
         layers_value = [("frame_raw", ["raw_data"]), ("ip_raw", ["raw_data"])]
-        result = TsharkParser._extractLayers(layers_value)
+        result = TsharkParser._extract_layers(layers_value)
         self.assertEqual(result, [layers_value[1]])
 
     def test_isRawFieldWithGreaterOffset(self):
@@ -173,15 +173,15 @@ class TestTsharkParser(unittest.TestCase):
         mock_field_sameOffset = ['offset', 20]
 
         # case for True
-        result = TsharkParser._isRawFieldWithGreaterOffset('dummy_raw', mock_field_greaterOffset, mock_field_base)
+        result = TsharkParser._is_raw_field_with_greater_offset('dummy_raw', mock_field_greaterOffset, mock_field_base)
         self.assertTrue(result)
 
         # case for False
-        result = TsharkParser._isRawFieldWithGreaterOffset('dummy_raw', mock_field_sameOffset, mock_field_base)
+        result = TsharkParser._is_raw_field_with_greater_offset('dummy_raw', mock_field_sameOffset, mock_field_base)
         self.assertFalse(result)
 
     def test_groupLayerStructure(self):
-        self.assertIsNone(TsharkParser._groupLayerStructure(None))
+        self.assertIsNone(TsharkParser._group_layer_structure(None))
 
         test_udp_layer = [
             ('udp.srcport_raw', ['0089', 20, 2, 0, 5]),
@@ -217,10 +217,10 @@ class TestTsharkParser(unittest.TestCase):
                  ('nbns.flags.opcode_raw', ['0', 30, 2, 30720, 5]),
                  ('nbns.flags.opcode', '0')])]]
 
-        grouped_udp_layer = TsharkParser._groupLayerStructure(test_udp_layer)
+        grouped_udp_layer = TsharkParser._group_layer_structure(test_udp_layer)
         self.assertEqual(grouped_udp_layer, reference_udp_output)
 
-        grouped_nbns_layer = TsharkParser._groupLayerStructure(self.test_nbns_layer)
+        grouped_nbns_layer = TsharkParser._group_layer_structure(self.test_nbns_layer)
         self.assertEqual(grouped_nbns_layer, reference_nbns_output)
 
     def test_first_offset_valid_group(self):
@@ -228,72 +228,72 @@ class TestTsharkParser(unittest.TestCase):
             ("field1", ["data", 10, "val", "other", "info"]),
             ("field2_raw", ["data", 5, "val", "other", "info"]),
         ]
-        result = TsharkParser._firstOffsetInGroup(group)
+        result = TsharkParser._first_offset_in_group(group)
         self.assertEqual(result, 5)  # Lowest valid offset is 5
 
     def test_first_offset_valid_string_offset(self):
         group = [
             ("field1_raw", ["data", "15", "val", "other", "info"]),
         ]
-        result = TsharkParser._firstOffsetInGroup(group)
+        result = TsharkParser._first_offset_in_group(group)
         self.assertEqual(result, 15)  # Valid offset converted from string
 
     def test_first_offset_no_group(self):
         group = [
             ("field1", ["data", "not-a-number", "val", "other", "info"]),
         ]
-        self.assertIsNone(TsharkParser._firstOffsetInGroup(group))
+        self.assertIsNone(TsharkParser._first_offset_in_group(group))
 
     def test_first_offset_invalid_group(self):
         group = [
             ("field1_raw", ["data", "not-a-number", "val", "other", "info"]),
         ]
         with self.assertRaises(ValueError):
-            TsharkParser._firstOffsetInGroup(group)
+            TsharkParser._first_offset_in_group(group)
 
     def test_first_offset_empty_group(self):
         group = []
-        self.assertIsNone(TsharkParser._firstOffsetInGroup(group))
+        self.assertIsNone(TsharkParser._first_offset_in_group(group))
 
     def test_field_basename(self):
         name = "dns.qry.name_raw"
-        self.assertEqual(TsharkParser._fieldBasename(name), "dns.qry.name")
+        self.assertEqual(TsharkParser._field_basename(name), "dns.qry.name")
 
         name = "dns.qry.name_tree"
-        self.assertEqual(TsharkParser._fieldBasename(name), "dns.qry.name")
+        self.assertEqual(TsharkParser._field_basename(name), "dns.qry.name")
 
         name = "dns.qry.name"
-        self.assertEqual(TsharkParser._fieldBasename(name), "dns.qry.name")
+        self.assertEqual(TsharkParser._field_basename(name), "dns.qry.name")
 
     def test_parseLayerStructure(self):
-        result = TsharkParser._parseLayerStructure(self.test_nbns_layer)
+        result = TsharkParser._parse_layer_structure(self.test_nbns_layer)
         self.assertEqual(result, self.dummy_field_list)
 
     def test_isTopLevelProtocolStructure(self):
         layer = [("layer1",), ("layer2",)]
-        result = TsharkParser._isTopLevelProtocolStructure(layer)
+        result = TsharkParser._is_top_level_protocol_structure(layer)
         self.assertTrue(result)
 
         layer = [("layer1",), (3,)]
-        result = TsharkParser._isTopLevelProtocolStructure(layer)
+        result = TsharkParser._is_top_level_protocol_structure(layer)
         self.assertFalse(result)
 
     def test_isRecordFieldStructure(self):
         layer = [("layer1", [("sublayer11",)]), ("layer2", [("sublayer21",)])]
-        result = TsharkParser._isRecordFieldStructure(layer)
+        result = TsharkParser._is_record_field_structure(layer)
         self.assertTrue(result)
 
         layer = [("layer1", [("sublayer11",)]), (3, [])]
-        result = TsharkParser._isRecordFieldStructure(layer)
+        result = TsharkParser._is_record_field_structure(layer)
         self.assertFalse(result)
 
     def test_isIgnoreField(self):
-        self.assertTrue(TsharkParser._isIgnoreField('_ws.expert.'))
-        self.assertFalse(TsharkParser._isIgnoreField('ip'))
+        self.assertTrue(TsharkParser._is_ignore_field('_ws.expert.'))
+        self.assertFalse(TsharkParser._is_ignore_field('ip'))
 
     def test_constructAndAppendLayer(self):
         fields = []
-        TsharkParser._constructAndAppendLayer(
+        TsharkParser._construct_and_append_layer(
             fields, 'dummy.field', ['abcd', 0, 2, 0, 0],
             'dummy interpretation', self.test_nbns_layer, "")
 
@@ -306,12 +306,12 @@ class TestTsharkParser(unittest.TestCase):
     def test_fix_broken_raw_values(self):
         frame = Frame(
             raw="abcdef",
-            protocolStack=[],
+            protocol_stack=[],
             metadata={"frame.len": "6"},
             layers=[],
             json=[]
         )
-        TsharkParser.fixBrokenRawValues(frame)
+        TsharkParser.fix_broken_raw_values(frame)
         # No exception should be raised for empty layers
 
 
@@ -320,7 +320,7 @@ class TestSuperRaw(unittest.TestCase):
         # Example data setup
         self.frame_with_raw = Frame(
             raw="frame_raw_data",
-            protocolStack=["eth", "ip", "tcp"],
+            protocol_stack=["eth", "ip", "tcp"],
             metadata={"frame.len": "100", "frame.number": "1"},
             layers=[],
             json=[]
@@ -328,7 +328,7 @@ class TestSuperRaw(unittest.TestCase):
 
         self.frame_without_raw = Frame(
             raw=None,
-            protocolStack=["eth", "ip", "udp"],
+            protocol_stack=["eth", "ip", "udp"],
             metadata={"frame.len": "150", "frame.number": "2"},
             layers=[],
             json=[]
@@ -387,42 +387,42 @@ class TestSuperRaw(unittest.TestCase):
 
     def test_super_raw_with_frame_with_raw(self):
         # Positive test for a valid Frame with raw data
-        result = TsharkParser._superRaw(self.frame_with_raw)
+        result = TsharkParser._super_raw(self.frame_with_raw)
         self.assertEqual(result, self.frame_with_raw)
 
     def test_super_raw_with_frame_without_raw(self):
         # Negative test for a Frame without raw data
         with self.assertRaises(ValueError) as context:
-            TsharkParser._superRaw(self.frame_without_raw)
+            TsharkParser._super_raw(self.frame_without_raw)
         self.assertIn("No raw value present in frame", str(context.exception))
 
     def test_super_raw_with_valid_field_layer(self):
         # Positive test for a valid Field Layer with raw data
-        result = TsharkParser._superRaw(self.valid_field_layer)
+        result = TsharkParser._super_raw(self.valid_field_layer)
         self.assertEqual(result, self.valid_field_layer)
 
     def test_super_raw_with_invalid_field_layer(self):
         # Negative test for an invalid Field Layer without raw data
         with self.assertRaises(ValueError) as context:
-            TsharkParser._superRaw(self.invalid_field_layer)
+            TsharkParser._super_raw(self.invalid_field_layer)
         self.assertIn("No raw value found for layer", str(context.exception))
 
     def test_super_raw_with_valid_layer(self):
         # Positive test for a Layer that recursively contains a valid Field Layer
-        result = TsharkParser._superRaw(self.valid_subfield)
+        result = TsharkParser._super_raw(self.valid_subfield)
         self.assertEqual(result, self.valid_field_layer)
 
     def test_super_raw_with_invalid_layer(self):
         # Negative test for a Layer that does not contain valid raw data
         with self.assertRaises(ValueError) as context:
-            TsharkParser._superRaw(self.invalid_layer)
+            TsharkParser._super_raw(self.invalid_layer)
         self.assertIn("No raw value found for layer", str(context.exception))
 
     def test_assignParents(self):
         self.valid_subfield.parent = None
         self.frame_with_raw.layers = [self.valid_layer, self.valid_subfield]
 
-        TsharkParser._assignParents(self.frame_with_raw)
+        TsharkParser._assign_parents(self.frame_with_raw)
         self.assertEqual(self.valid_layer.parent, self.frame_with_raw)
         self.assertEqual(self.valid_subfield.parent, self.frame_with_raw)
         self.assertEqual(self.valid_field_layer.parent, self.valid_subfield)
@@ -450,11 +450,11 @@ class TestOffsetMap(unittest.TestCase):
         self.offsetmap = OffsetMap(self.layer1, [self.field1, self.field2, self.field3, ])
 
     def test_findContinuousSequences(self):
-        sequence = self.offsetmap._findContinuousSequences()
+        sequence = self.offsetmap._find_continuous_sequences()
         self.assertEqual(sequence, [(3, 1), (6, 3)])
 
     def test_healUncoveredField(self):
-        result = self.offsetmap.healUncoveredFields()
+        result = self.offsetmap.heal_uncovered_fields()
 
         self.assertEqual(len(result), 2)
 
@@ -472,13 +472,13 @@ class TestOffsetMap(unittest.TestCase):
         self.assertEqual(len(self.offsetmap), len(self.offsetmap.offsetmap))
 
     def test_hasGaps(self):
-        self.assertTrue(self.offsetmap.hasGaps())
+        self.assertTrue(self.offsetmap.has_gaps())
 
-        dummyfields = self.offsetmap.healUncoveredFields()
+        dummyfields = self.offsetmap.heal_uncovered_fields()
         for dummy in dummyfields:
-            self.offsetmap.removeOffset(dummy)
+            self.offsetmap.remove_offset(dummy)
         # Note: self.offsetmap changed!
-        self.assertFalse(self.offsetmap.hasGaps())
+        self.assertFalse(self.offsetmap.has_gaps())
 
 
 class TestDissectionWarnings(unittest.TestCase):

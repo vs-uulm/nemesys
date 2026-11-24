@@ -249,10 +249,10 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
     symbols = symbols_from_segments(direct.raw_messages)
     refinedSymbols = symbols_from_segments(direct.refined_messages)
 
-    comparator.pprintInterleaved(refinedSymbols)
+    comparator.pprint_interleaved(refinedSymbols)
 
     print("Calculate FMS...")
-    message2quality = DissectorMatcher.symbolListFMS(comparator, refinedSymbols)
+    message2quality = DissectorMatcher.symbol_list_fms(comparator, refinedSymbols)
     quality2messages = reportWriter.map_qualities_to_messages(message2quality)
     msg2analyzer = {segs[0].message: segs[0].analyzer for segs in direct.refined_messages}
     minmeanmax = reportWriter.get_min_mean_max_fms([round(q.score, 3) for q in message2quality.values()])
@@ -304,7 +304,7 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
         if has_refinement:
             raw_title = direct.inference_title + "_withoutRefinement"
             reportWriter.write_report(
-                DissectorMatcher.symbolListFMS(comparator, symbols),
+                DissectorMatcher.symbol_list_fms(comparator, symbols),
                 direct.segmentation_time,
                 comparator,
                 raw_title,

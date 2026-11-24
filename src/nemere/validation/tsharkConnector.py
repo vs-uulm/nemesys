@@ -190,7 +190,7 @@ class TsharkBase(object):
         return self._version
 
     @staticmethod
-    def checkTsharkCompatibility() -> Tuple[Version, bool]:
+    def check_tshark_compatibility() -> Tuple[Version, bool]:
         bin_path = _binary()
         if bin_path is None:
             raise _diagnose_tshark_failure([None, "-v"], None, "", "")
@@ -309,7 +309,7 @@ class TsharkConnector(TsharkBase):
                 "-o", "tcp.analyze_sequence_numbers:FALSE",
                 "-o", "tcp.desegment_tcp_streams:FALSE"]
 
-    def writePacket(self, paketdata: bytes):
+    def write_packet(self, paketdata: bytes):
         """
         Write a byte sequence as input message to the tshark process for dissection.
 
@@ -319,7 +319,7 @@ class TsharkConnector(TsharkBase):
         packet = struct.pack("IIII", int(time.time()), 0, len(paketdata), len(paketdata))
 
         # run tshark to generate json of dissection
-        cmd_proc = self._retrieveProcess()
+        cmd_proc = self._retrieve_process()
 
         try:
             cmd_proc.stdin.write(packet)  # stdin type: io.BufferedWriter
@@ -376,7 +376,7 @@ class TsharkConnector(TsharkBase):
                     time.sleep(.01)
                 break
 
-    def readPacket(self):
+    def read_packet(self):
         """
         Read a dissected packet definition from the queue.
 
@@ -445,7 +445,7 @@ class TsharkConnector(TsharkBase):
 
         return tjsonS
 
-    def _retrieveProcess(self) -> subprocess.Popen:
+    def _retrieve_process(self) -> subprocess.Popen:
         """
         Retrieve the running tshark process or start a new one if none is open.
 
@@ -459,7 +459,7 @@ class TsharkConnector(TsharkBase):
                 self.terminate(2)
 
         if self._tshark is None or self._tshark.poll() is not None:
-            self._version = TsharkConnector.checkTsharkCompatibility()[0]
+            self._version = TsharkConnector.check_tshark_compatibility()[0]
 
             header = struct.pack("IHHIIII", 0xa1b2c3d4, 2, 4, 0, 0, 0x7fff, self._linktype)
 
@@ -539,7 +539,7 @@ class TsharkConnector(TsharkBase):
 
         assert self._tshark is None or self._tshark.poll() is not None
 
-    def isRunning(self):
+    def is_running(self):
         """
         :return: whether a tshark process is running.
         """
@@ -553,7 +553,7 @@ class TsharkOneshot(TsharkBase):
 
     def __init__(self):
         super().__init__()
-        self._version = TsharkBase.checkTsharkCompatibility()[0]
+        self._version = TsharkBase.check_tshark_compatibility()[0]
 
     @classmethod
     def _get_cmd_line(cls) -> List[str]:

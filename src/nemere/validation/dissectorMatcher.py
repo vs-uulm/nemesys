@@ -43,19 +43,19 @@ class FormatMatchScore(object):
     def __init__(self, message = None, symbol = None):
         self.message = message
         self.symbol = symbol
-        self.trueFormat = None
+        self.true_format = None
         self.score = None
-        self.specificyPenalty = None
-        self.matchGain = None
+        self.specificy_penalty = None
+        self.match_gain = None
         self.specificy = None
-        self.nearWeights = None
-        self.meanDistance = None  # mean of "near" distances
-        self.trueCount = None
-        self.inferredCount = None
-        self.exactCount = None
-        self.nearCount = None
-        self.exactMatches = None
-        self.nearMatches = None
+        self.near_weights = None
+        self.mean_distance = None  # mean of "near" distances
+        self.true_count = None
+        self.inferred_count = None
+        self.exact_count = None
+        self.near_count = None
+        self.exact_matches = None
+        self.near_matches = None
 
 
 class BaseComparator(object):
@@ -70,7 +70,7 @@ class BaseComparator(object):
         self.debug = debug
         self._targetlayer = layer
 
-    def fieldEndsPerMessage(self, message: AbstractMessage):
+    def field_ends_per_message(self, message: AbstractMessage):
         raise NotImplementedError()
 
 class MessageComparator(BaseComparator):
@@ -97,12 +97,12 @@ class MessageComparator(BaseComparator):
         if dissectOneshot:
             dissectionHandler = DissectionHandler(specimens)
             self._dissections = {dissection.message: dissection
-                                 for dissection in dissectionHandler.createDissectedMessages()}
+                                 for dissection in dissectionHandler.create_dissected_messages()}
         else:
-            self._dissections = self._dissectAndLabel(self.messages.values())
+            self._dissections = self._dissect_and_label(self.messages.values())
 
 
-    def _dissectAndLabel(self, messages: Iterable[RawMessage]) -> Dict[RawMessage, DirectParsedMessage]:
+    def _dissect_and_label(self, messages: Iterable[RawMessage]) -> Dict[RawMessage, DirectParsedMessage]:
         """
         :param messages: List of messages to be dissected - needs to be hashable
         :return: dict of {message: format}, where format is a list of
@@ -122,7 +122,7 @@ class MessageComparator(BaseComparator):
         labeledMessages = dict()
         toparse = [msg for msg in messages if msg not in self._messageCache]
         # for msg in toparse: print("MessageCache miss for {}".format(msg.data))
-        mparsed = DirectParsedMessage.parseMultiple(toparse, self._targetlayer,
+        mparsed = DirectParsedMessage.parse_multiple(toparse, self._targetlayer,
                                               failOnUndissectable=self._failOnUndissectable, linktype=self.baselayer)
         for m, p in mparsed.items():
             try:
@@ -153,14 +153,14 @@ class MessageComparator(BaseComparator):
 
     @property
     def dissections(self) -> Dict[RawMessage, Tuple[Tuple[str, int],...]]:
-        return {message: dissected.getTypeSequence() for message, dissected in self._dissections.items()}
+        return {message: dissected.get_type_sequence() for message, dissected in self._dissections.items()}
 
     @property
-    def parsedMessages(self) -> Dict[RawMessage, ParsedMessage]:
+    def parsed_messages(self) -> Dict[RawMessage, ParsedMessage]:
         return self._dissections
 
     @staticmethod
-    def fieldEndsPerSymbol(nsymbol: Symbol, message: AbstractMessage):
+    def field_ends_per_symbol(nsymbol: Symbol, message: AbstractMessage):
         """
         we need to use concrete message values for each field to determine length
         otherwise gaps of alignment get wrongly cumulated
@@ -183,21 +183,21 @@ class MessageComparator(BaseComparator):
 
         #####
         # determine the indices of the field ends in the message byte sequence
-        nfieldends = MessageComparator.fieldEndsFromLength(nfieldlengths)
+        nfieldends = MessageComparator.field_ends_from_length(nfieldlengths)
         return nfieldends
 
 
-    def fieldEndsPerMessage(self, message: AbstractMessage):
+    def field_ends_per_message(self, message: AbstractMessage):
         if type(message) == RawMessage:
             rawMessage = message
         else:
             rawMessage = self.specimens.message_pool[message]
-        return MessageComparator.fieldEndsFromLength(
+        return MessageComparator.field_ends_from_length(
             [flen for t, flen in self.dissections[rawMessage]] )
 
 
     @staticmethod
-    def fieldEndsFromLength(fieldlengths: List[int]) -> List[int]:
+    def field_ends_from_length(fieldlengths: List[int]) -> List[int]:
         """
         Converts a sequence of field lengths into the resulting byte positions.
 
@@ -213,7 +213,7 @@ class MessageComparator(BaseComparator):
 
 
     @staticmethod
-    def uniqueFormats(onlyformats: Iterable) -> List[List[Tuple[str, int]]]:
+    def unique_formats(onlyformats: Iterable) -> List[List[Tuple[str, int]]]:
         """
         Filter input format list for only unique formats.
 
@@ -228,7 +228,7 @@ class MessageComparator(BaseComparator):
         return distinctFormats
 
 
-    def __prepareMessagesForPPrint(self, symbols: Iterable[Symbol]) \
+    def __prepare_messages_for_pprint(self, symbols: Iterable[Symbol]) \
             -> List[List[Tuple[AbstractMessage, List[int], Union[List[int], WatchdogTimeout]]]]:
         """
         Iterate symbols and their messages, determine boundary lists of true and inferred formats.
@@ -245,15 +245,15 @@ class MessageComparator(BaseComparator):
                 l2msg = self.messages[msg]
                 tformat = self.dissections[l2msg]
                 msglen = len(msg.data)
-                tfe = MessageComparator.fieldEndsFromLength([l for t, l in tformat])
-                ife = [0] + MessageComparator.fieldEndsPerSymbol(sym, msg)
+                tfe = MessageComparator.field_ends_from_length([l for t, l in tformat])
+                ife = [0] + MessageComparator.field_ends_per_symbol(sym, msg)
                 ife += [msglen] if ife[-1] < msglen else []
                 msgfes.append((msg, tfe, ife))
             symfes.append(msgfes)
         return symfes
 
 
-    def pprintInterleaved(self, symbols: List[Symbol]):
+    def pprint_interleaved(self, symbols: List[Symbol]):
         """
         Print terminal output visualizing the interleaved true and inferred format upon the byte values
         of each message in the symbols.
@@ -264,7 +264,7 @@ class MessageComparator(BaseComparator):
         """
         import nemere.visualization.bcolors as bc
 
-        for symfes in self.__prepareMessagesForPPrint(symbols):
+        for symfes in self.__prepare_messages_for_pprint(symbols):
             for msg, tfe, ife in symfes:
                 hexdata = list()  # type: List[str]
                 for po, by in enumerate(msg.data):
@@ -287,7 +287,7 @@ class MessageComparator(BaseComparator):
         print('true fields: SPACE | inferred fields: color change')
 
 
-    def lprintInterleaved(self, symbols: List[Symbol]):
+    def lprint_interleaved(self, symbols: List[Symbol]):
         """
         Generate LaTeX source code visualizing the interleaved true and inferred format upon the byte values
         of each message in the symbols.
@@ -302,7 +302,7 @@ class MessageComparator(BaseComparator):
         ifestartmarker = '\\fbox{'
 
         texcode = ""
-        for symfes in self.__prepareMessagesForPPrint(symbols):
+        for symfes in self.__prepare_messages_for_pprint(symbols):
             for msg, tfe, ife in symfes:
                 hexdata = list()  # type: List[str]
                 for po, by in enumerate(msg.data):
@@ -326,7 +326,7 @@ class MessageComparator(BaseComparator):
         return texcode
 
 
-    def tprintInterleaved(self, symbols: Sequence[Symbol]):
+    def tprint_interleaved(self, symbols: Sequence[Symbol]):
         """
         Generate tikz source code visualizing the interleaved true and inferred format upon the byte values
         of each message in the symbols.
@@ -346,8 +346,8 @@ class MessageComparator(BaseComparator):
         ftlabels = set()
         for sym in symbols:
             for msg in sym.messages:
-                pm = self.parsedMessages[self.messages[msg]]
-                ftlabels.update(t[0] for t in pm.getTypeSequence())
+                pm = self.parsed_messages[self.messages[msg]]
+                ftlabels.update(t[0] for t in pm.get_type_sequence())
         ftstyles = {lab: "fts" + lab.replace("_", "").replace(" ", "") for lab in ftlabels}  # field-type label to style name
         ftcolornames = {tag: "col" + tag[3:] for lab, tag in ftstyles.items() }  # style name to color name
         ftcolors = list()  # color definition
@@ -366,13 +366,13 @@ class MessageComparator(BaseComparator):
 
         texcode += "\n\\begin{tikzpicture}[node distance=0pt, yscale=2,\n"
         texcode += ",\n".join(styles) + "]"
-        for symid, symfes in enumerate(self.__prepareMessagesForPPrint(symbols)):
+        for symid, symfes in enumerate(self.__prepare_messages_for_pprint(symbols)):
             for msgid, (msg, tfe, ife) in enumerate(symfes):
-                pm = self.parsedMessages[self.messages[msg]]
-                offset2type = list(chain.from_iterable( [lab]*lgt for lab, lgt in pm.getTypeSequence() ))
+                pm = self.parsed_messages[self.messages[msg]]
+                offset2type = list(chain.from_iterable( [lab]*lgt for lab, lgt in pm.get_type_sequence() ))
                 offset2name = dict()
                 offset = 0
-                for name, lgt in pm.getFieldSequence():
+                for name, lgt in pm.get_field_sequence():
                     offset2name[offset] = name.replace("_", "\\_")
                     offset += lgt
 
@@ -417,15 +417,15 @@ True field type colors:\\\\
         return texcode + "\n"
 
 
-    def segment2typed(self, segment: MessageSegment) -> Tuple[float, Union[TypedSegment, MessageSegment]]:
-        overlapRatio, overlapIndex, overlapStart, overlapEnd = self.fieldOverlap(segment)
-        messagetype, fieldname, fieldtype = self.lookupField(segment)
+    def segment_to_typed(self, segment: MessageSegment) -> Tuple[float, Union[TypedSegment, MessageSegment]]:
+        overlapRatio, overlapIndex, overlapStart, overlapEnd = self.field_overlap(segment)
+        messagetype, fieldname, fieldtype = self.lookup_field(segment)
 
         # return a typed version of the segment and the ratio of overlapping bytes to the segment length
         return overlapRatio, TypedSegment(segment.analyzer, segment.offset, segment.length, fieldtype)
 
 
-    def fieldOverlap(self, segment: MessageSegment):
+    def field_overlap(self, segment: MessageSegment):
         """
         Overlap info between segment and its closest true field.
 
@@ -434,10 +434,10 @@ True field type colors:\\\\
             the index of the field in the field sequence (see parsedMessage#getFieldSequence()),
             start and end offsets of the overlap.
         """
-        parsedMessage = self.parsedMessages[self.messages[segment.message]]
+        parsedMessage = self.parsed_messages[self.messages[segment.message]]
         fieldSequence = list()
         off = 0
-        for _, l in parsedMessage.getFieldSequence():
+        for _, l in parsedMessage.get_field_sequence():
             off += l
             fieldSequence.append(off)
         # fieldSequence = self.fieldEndsPerMessage(segment.message)
@@ -477,7 +477,7 @@ True field type colors:\\\\
         return overlapRatio, overlapIndex, overlapStart, overlapEnd
 
 
-    def lookupField(self, segment: MessageSegment):
+    def lookup_field(self, segment: MessageSegment):
         """
         Look up the field name for a segment.
         For determining this fields overlap (ratio, field index, overlap start and end) use #fieldOverlap().
@@ -492,20 +492,20 @@ True field type colors:\\\\
             field name (from tshark dissector's nomenclature),
             field type (from ParsingConstants in module ..messageParser)
         """
-        parsedMessage = self.parsedMessages[self.messages[segment.message]]
-        overlapRatio, overlapIndex, overlapStart, overlapEnd = self.fieldOverlap(segment)
+        parsedMessage = self.parsed_messages[self.messages[segment.message]]
+        overlapRatio, overlapIndex, overlapStart, overlapEnd = self.field_overlap(segment)
 
         return parsedMessage.messagetype, \
-               parsedMessage.getFieldSequence()[overlapIndex][0], parsedMessage.getTypeSequence()[overlapIndex][0]
+               parsedMessage.get_field_sequence()[overlapIndex][0], parsedMessage.get_type_sequence()[overlapIndex][0]
 
 
-    def segmentInfo(self, segment: MessageSegment):
+    def segment_info(self, segment: MessageSegment):
         """
         Print the infos about the given segment
 
         :param segment: The segment to look up
         """
-        pmLookup = self.lookupField(segment)
+        pmLookup = self.lookup_field(segment)
         print("Message type:", pmLookup[0])
         print("Field name:  ", pmLookup[1])
         print("Field type:  ", pmLookup[2])
@@ -513,7 +513,7 @@ True field type colors:\\\\
         print("Hex values:  ", segment.bytes.hex())
 
 
-    def lookupValues4FieldName(self, fieldName: str, messages: Optional[Iterable[AbstractMessage]] = None):
+    def lookup_values_for_field_name(self, fieldName: str, messages: Optional[Iterable[AbstractMessage]] = None):
         """
         Lookup the values for a given field name in all messages, or in a specific subset of messages.
 
@@ -522,7 +522,7 @@ True field type colors:\\\\
         >>> from collections import Counter
         >>> specimens = SpecimenLoader("data/deduped-orig/ntp_SMIA-20111010_deduped-100.pcap", 4)
         >>> comparator = MessageComparator(specimens,2,debug=False)
-        >>> lv = comparator.lookupValues4FieldName("ntp.ppoll")
+        >>> lv = comparator.lookup_values_for_field_name("ntp.ppoll")
         >>> Counter(lv).most_common()
         [('0a', 43), ('06', 41), ('09', 6), ('0e', 4), ('08', 2), ('0f', 2), ('0d', 2)]
 
@@ -531,17 +531,17 @@ True field type colors:\\\\
         :return: List of values of all fields carrying the given field name
         """
         if messages is None:
-            parsed_msgs = self.parsedMessages.values()
+            parsed_msgs = self.parsed_messages.values()
         else:
             parsed_msgs = []
             for msg in messages:
                 raw_msg = self.messages[msg] if msg in self.messages else msg
-                if raw_msg in self.parsedMessages:
-                    parsed_msgs.append(self.parsedMessages[raw_msg])
+                if raw_msg in self.parsed_messages:
+                    parsed_msgs.append(self.parsed_messages[raw_msg])
 
         values = list()
         for pm in parsed_msgs:
-            values.extend(pm.getValuesByName(fieldName))
+            values.extend(pm.get_values_by_name(fieldName))
         return values
 
 
@@ -565,38 +565,38 @@ class AbstractDissectorMatcher(ABC):
         self._comparator = mc
         """set of specimens message is contained in"""
 
-        tformat = self._comparator.parsedMessages[self._comparator.messages[self._message]].getTypeSequence()
+        tformat = self._comparator.parsed_messages[self._comparator.messages[self._message]].get_type_sequence()
         tfieldlengths = [fieldlength for sfieldtype, fieldlength in tformat]
-        self._dissectionFields = MessageComparator.fieldEndsFromLength(tfieldlengths)
+        self._dissectionFields = MessageComparator.field_ends_from_length(tfieldlengths)
         """Lists of field ends including message end"""
         self._inferredFields = None  # must be filled by subclass!
 
     @property
-    def inferredFields(self) -> List[int]:
+    def inferred_fields(self) -> List[int]:
         """
         :return: List of inferred field ends.
         """
         return self._inferredFields
 
     @property
-    def dissectionFields(self):
+    def dissection_fields(self):
         """
         :return: List of true field ends according to the dissection.
         """
         return self._dissectionFields
 
-    def exactMatches(self) -> List[int]:
+    def exact_matches(self) -> List[int]:
         """
         :return: exact matches of field ends in dissection and inference (excluding beginning and end of message)
         """
         return [dife for dife in self._dissectionFields[:-1] if dife in self._inferredFields[:-1]]
 
-    def nearMatches(self) -> Dict[int, int]:
+    def near_matches(self) -> Dict[int, int]:
         """
         :return: near matches of field ends in dissection and inference (excluding beginning and end of message).
             Depends on the scopes returned by self.dissectorFieldEndScopes()
         """
-        difescopes = self.dissectorFieldEndScopes()
+        difescopes = self.dissector_field_end_scopes()
         nearmatches = dict()  # dife : nearest infe if in scope
         for dife, piv in difescopes.items():
             ininscope = [infe for infe in self._inferredFields if piv[0] <= infe <= piv[1]]
@@ -607,12 +607,12 @@ class AbstractDissectorMatcher(ABC):
             nearmatches[dife] = ininscope[closest]
         return nearmatches
 
-    def dissectorFieldEndScopes(self) -> Dict[int, Tuple[int, int]]:
+    def dissector_field_end_scopes(self) -> Dict[int, Tuple[int, int]]:
         """
         :return: Byte position ranges (scopes) of field ends that are no exact matches and are longer than zero.
         Implementation is independent from allDissectorFieldEndScopes!
         """
-        exactMatches = self.exactMatches()
+        exactMatches = self.exact_matches()
 
         difescopes = dict()
         for idxl in range(len(self._dissectionFields) - 1):
@@ -635,7 +635,7 @@ class AbstractDissectorMatcher(ABC):
             difescopes[center] = (pivl, pivr)
         return difescopes
 
-    def allDissectorFieldEndScopes(self) -> Dict[int, Tuple[int, int]]:
+    def all_dissector_field_end_scopes(self) -> Dict[int, Tuple[int, int]]:
         """
         :return: All byte position ranges (scopes) of field ends regardless whether they are exact matches.
         """
@@ -654,12 +654,12 @@ class AbstractDissectorMatcher(ABC):
 
         return difescopes
 
-    def inferredInDissectorScopes(self) -> Dict[int, List[int]]:
+    def inferred_in_dissector_scopes(self) -> Dict[int, List[int]]:
         """
         :return: any matches of field ends in dissection and inference (excluding beginning and end of message).
             Depends on the scopes returned by self.allDissectorFieldEndScopes()
         """
-        difescopes = self.allDissectorFieldEndScopes()
+        difescopes = self.all_dissector_field_end_scopes()
         nearmatches = dict()  # dife : nearest infe if in scope
         for dife, piv in difescopes.items():
             ininscope = [infe for infe in self._inferredFields if piv[0] <= infe <= piv[1]]
@@ -668,21 +668,21 @@ class AbstractDissectorMatcher(ABC):
             nearmatches[dife] = ininscope
         return nearmatches
 
-    def distancesFromDissectorFieldEnds(self) -> Dict[int, List[int]]:
+    def distances_from_dissector_field_ends(self) -> Dict[int, List[int]]:
         """
         get distances for all inferred fields per true field.
 
         :return: dict(true field ends: List[signed inferred distances])
             negative distances are inferred fields ends left to the true field end
         """
-        inferredForTrue = self.inferredInDissectorScopes()
+        inferredForTrue = self.inferred_in_dissector_scopes()
         return {tfe: [ife - tfe for ife in ifes] for tfe, ifes in inferredForTrue.items()}
 
-    def calcFMS(self):
-        exactmatches = self.exactMatches()
-        nearmatches = self.nearMatches()  # TODO check the associated inferred field index (sometimes wrong?)
+    def calc_fms(self):
+        exactmatches = self.exact_matches()
+        nearmatches = self.near_matches()  # TODO check the associated inferred field index (sometimes wrong?)
         nearestdistances = {tfe: min(dists) for tfe, dists
-                            in self.distancesFromDissectorFieldEnds().items()
+                            in self.distances_from_dissector_field_ends().items()
                             if tfe in nearmatches}
         # fieldendscopes = dm.dissectorFieldEndScopes()
 
@@ -691,16 +691,16 @@ class AbstractDissectorMatcher(ABC):
 
         msglen = len(self._message.data)
 
-        fieldcount = len(self.dissectionFields)
-        if 0 in self.dissectionFields:
+        fieldcount = len(self.dissection_fields)
+        if 0 in self.dissection_fields:
             fieldcount -= 1
-        if msglen in self.dissectionFields:
+        if msglen in self.dissection_fields:
             fieldcount -= 1
 
-        inferredcount = len(self.inferredFields)
-        if 0 in self.inferredFields:
+        inferredcount = len(self.inferred_fields)
+        if 0 in self.inferred_fields:
             inferredcount -= 1
-        if msglen in self.inferredFields:
+        if msglen in self.inferred_fields:
             inferredcount -= 1
 
         # nearmatches weighted by distance, /2 to increase spread -> less intense penalty for deviation from 0
@@ -720,20 +720,20 @@ class AbstractDissectorMatcher(ABC):
             matchGain)
 
         fms = FormatMatchScore(self._message)
-        fms.trueFormat = self._comparator.parsedMessages[self._comparator.messages[self._message]].getTypeSequence()
+        fms.true_format = self._comparator.parsed_messages[self._comparator.messages[self._message]].get_type_sequence()
         fms.score = score
-        fms.symbol = self.inferredFields   # sets the list of field ends instead of a Netzob Symbol
-        fms.specificyPenalty = specificyPenalty
-        fms.matchGain = matchGain
-        fms.nearWeights = nearweights
-        fms.meanDistance = numpy.mean(list(nearestdistances.values())) if len(nearestdistances) > 0 else numpy.nan
-        fms.trueCount = fieldcount
-        fms.inferredCount = inferredcount
-        fms.exactCount = exactcount
-        fms.nearCount = nearcount
+        fms.symbol = self.inferred_fields   # sets the list of field ends instead of a Netzob Symbol
+        fms.specificy_penalty = specificyPenalty
+        fms.match_gain = matchGain
+        fms.near_weights = nearweights
+        fms.mean_distance = numpy.mean(list(nearestdistances.values())) if len(nearestdistances) > 0 else numpy.nan
+        fms.true_count = fieldcount
+        fms.inferred_count = inferredcount
+        fms.exact_count = exactcount
+        fms.near_count = nearcount
         fms.specificy = fieldcount - inferredcount
-        fms.exactMatches = exactmatches
-        fms.nearMatches = nearmatches
+        fms.exact_matches = exactmatches
+        fms.near_matches = nearmatches
 
         return fms
 
@@ -764,8 +764,8 @@ class BaseDissectorMatcher(AbstractDissectorMatcher):
         if self._inferredFields[-1] < len(self._message.data):
             self._inferredFields += [len(self._message.data)]
 
-    def calcFMS(self) -> FormatMatchScore:
-        fms = super().calcFMS()
+    def calc_fms(self) -> FormatMatchScore:
+        fms = super().calc_fms()
         fms.symbol = self.__messageSegments   # sets the list of segments instead of a Netzob Symbol
         return fms
 
@@ -799,9 +799,9 @@ class DissectorMatcher(AbstractDissectorMatcher):
 
         self._inferredSymbol = inferredSymbol
         """Symbol from inference"""
-        self._inferredFields, self._dissectionFields = self._inferredandtrueFieldEnds(inferredSymbol)
+        self._inferredFields, self._dissectionFields = self._inferred_and_true_field_ends(inferredSymbol)
 
-    def _inferredandtrueFieldEnds(self, nsymbol: Symbol, tformat: List[Tuple]=None) \
+    def _inferred_and_true_field_ends(self, nsymbol: Symbol, tformat: List[Tuple]=None) \
             -> Tuple[List[int],List[int]]:
         """
         Determines the field ends of an inferred Symbol
@@ -878,8 +878,8 @@ class DissectorMatcher(AbstractDissectorMatcher):
         # Lists of inferred and dissector field end indices in byte within message:
         # determine the indices of the field ends in the message byte sequence
         # ... Here the WatchdogTimeout is raised
-        nfieldends = MessageComparator.fieldEndsPerSymbol(nsymbol, samplemessage)
-        tfieldends = MessageComparator.fieldEndsFromLength(tfieldlengths)
+        nfieldends = MessageComparator.field_ends_per_symbol(nsymbol, samplemessage)
+        tfieldends = MessageComparator.field_ends_from_length(tfieldlengths)
 
         if self.debug:
             print("\n" + bcolors.HEADER + "Compare inference and dissector..." + bcolors.ENDC)
@@ -888,20 +888,20 @@ class DissectorMatcher(AbstractDissectorMatcher):
 
         return nfieldends, tfieldends
 
-    def calcFMS(self):
+    def calc_fms(self):
         fmslist = list()
         for msg in self._inferredSymbol.messages:
             if msg == self._message:
-                fms = super().calcFMS()
+                fms = super().calc_fms()
             else:
                 dm = DissectorMatcher(self._comparator, self._inferredSymbol, msg)
-                fms = AbstractDissectorMatcher.calcFMS(dm)
+                fms = AbstractDissectorMatcher.calc_fms(dm)
             fms.symbol = self._inferredSymbol
             fmslist.append(fms)
         return fmslist
 
     @staticmethod
-    def symbolListFMS(mc: MessageComparator, symbols: List[Symbol]) -> Dict[AbstractMessage, FormatMatchScore]:
+    def symbol_list_fms(mc: MessageComparator, symbols: List[Symbol]) -> Dict[AbstractMessage, FormatMatchScore]:
         """
         Calculate Format Matching Score for a list of symbols and name the symbols by adding a sequence number.
 
@@ -913,14 +913,14 @@ class DissectorMatcher(AbstractDissectorMatcher):
         for counter, symbol in enumerate(symbols):
             symbol.name = "{:s}{:2d}".format(symbol.name, counter)
             dm = DissectorMatcher(mc, symbol)
-            fmslist = dm.calcFMS()
+            fmslist = dm.calc_fms()
             for fms in fmslist:
                 matchprecisions[fms.message] = fms
 
         return matchprecisions
 
     @staticmethod
-    def thresymbolListsFMS(mc: MessageComparator,
+    def threshold_symbol_lists_fms(mc: MessageComparator,
                            threshSymbTfmt: Dict[int, Dict[Symbol, List[List[Tuple[str, int]]]]]) \
             ->  Dict[Tuple[int, AbstractMessage], FormatMatchScore]:
         """
@@ -932,7 +932,7 @@ class DissectorMatcher(AbstractDissectorMatcher):
         """
         formatmatchmetrics = dict()
         for thresh, symbTfmt in threshSymbTfmt.items():
-            msgfms = DissectorMatcher.symbolListFMS(mc, list(symbTfmt.keys()))
+            msgfms = DissectorMatcher.symbol_list_fms(mc, list(symbTfmt.keys()))
             for msg, fms in msgfms.items():
                 formatmatchmetrics[(thresh, msg)] = fms
         return formatmatchmetrics
@@ -999,7 +999,7 @@ class MatrixList(list):
         return "\n".join(result)
 
 
-def printResultMatrix(matchprecision: List[Tuple]):
+def print_result_matrix(matchprecision: List[Tuple]):
     """
     Prettyprint the content of a dict of symbols and their quality parameters.
 
@@ -1027,7 +1027,7 @@ def printResultMatrix(matchprecision: List[Tuple]):
     print(ml)
 
 
-def printFMS(
+def print_fms(
     formatmatchmetrics: Dict[Tuple[int, Symbol, List[tuple]], Tuple[int, int, int, int, int]],
     withsymbols: bool = True,
 ):
@@ -1076,7 +1076,7 @@ def printFMS(
         # sort input symbols by quality
         matchprecisionlist.sort(key=lambda t: t[2])
 
-        printResultMatrix(matchprecisionlist)
+        print_result_matrix(matchprecisionlist)
         print("\n")
 
 
@@ -1089,7 +1089,7 @@ class MessageScoreStatistics(object):
             l4msg: self.__formats[rmsg] for l4msg, rmsg in comparator.messages.items()
         }
 
-    def messageCountPerFormat(self, symbol: Symbol, fmt: Union[Sequence[Tuple], Tuple, List]):
+    def message_count_per_format(self, symbol: Symbol, fmt: Union[Sequence[Tuple], Tuple, List]):
         fmt_tuple = tuple(tuple(item) for item in fmt) if fmt is not None else None
         return len([
             True for m in symbol.messages
@@ -1097,7 +1097,7 @@ class MessageScoreStatistics(object):
         ])
 
     @staticmethod
-    def minMaxMean(
+    def min_max_mean(
         formatmatchmetrics: Dict[Tuple[int, AbstractMessage], FormatMatchScore]
     ) -> Dict[int, Tuple[float, float, float]]:
         """
@@ -1124,7 +1124,7 @@ class MessageScoreStatistics(object):
         }
 
     @classmethod
-    def printMinMax(
+    def print_min_max(
         cls, formatmatchmetrics: Dict[Tuple[int, AbstractMessage], FormatMatchScore]
     ):
         """
@@ -1132,7 +1132,7 @@ class MessageScoreStatistics(object):
 
         :param formatmatchmetrics: Dict[Threshold, Message], FormatMatchScore]
         """
-        mmm = cls.minMaxMean(formatmatchmetrics)
+        mmm = cls.min_max_mean(formatmatchmetrics)
 
         qualmatrix = [["Thresh"], ["min"], ["max"], ["mean"]]
         for th, (minft, maxft, meanft) in mmm.items():
@@ -1148,7 +1148,7 @@ class MessageScoreStatistics(object):
         print(ml)
 
 
-def getSimilarityquality(
+def get_similarity_quality(
     formatmatchmetrics: Dict[Tuple[int, Symbol], FormatMatchScore]
 ) -> List[Tuple[int, str, Tuple, float, int, int, int, int]]:
     """
@@ -1160,32 +1160,32 @@ def getSimilarityquality(
         (
             similaritythreshold,
             symbol.name,
-            fms.trueFormat,
+            fms.true_format,
             fms.score,
-            fms.inferredCount,
-            fms.exactCount,
-            fms.nearCount,
+            fms.inferred_count,
+            fms.exact_count,
+            fms.near_count,
             fms.specificy,
         )
         for (similaritythreshold, symbol), fms in formatmatchmetrics.items()
     ]
 
 
-def getSpecificity(similarityquality):
+def get_specificity(similarityquality):
     return [
         uospecific
         for similaritythreshold, symbol, mformat, quality, fieldcount, exactf, nearf, uospecific in similarityquality
     ]
 
 
-def getFormatMatchScore(similarityquality):
+def get_format_match_score(similarityquality):
     return [
         quality
         for similaritythreshold, symbol, mformat, quality, fieldcount, exactf, nearf, uospecific in similarityquality
     ]
 
 
-def getSimilarity(similarityquality):
+def get_similarity(similarityquality):
     return [
         similaritythreshold
         for similaritythreshold, symbol, mformat, quality, fieldcount, exactf, nearf, uospecific in similarityquality

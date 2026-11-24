@@ -148,7 +148,7 @@ class AWDL(ParsingConstants):
 
     # noinspection PyUnusedLocal
     @staticmethod
-    def _hookAWDLtag(value: list, siblings: List[Tuple[str, str]]) -> Union[List[Tuple[str, str]], None]:
+    def _hook_awdl_tag(value: list, siblings: List[Tuple[str, str]]) -> Union[List[Tuple[str, str]], None]:
         """
         Hook to parse the Service Response (2) of an awdl.tag.
 
@@ -166,14 +166,14 @@ class AWDL(ParsingConstants):
         if not value[-1][1][0][0].startswith('awdl.dns'):
             # unexpected format
             raise RuntimeWarning("Unexpected format of 'Service Response' AWDL tag. Ignoring.")
-        fields = DirectParsedMessage.walkSubTree(value[-1][1])
+        fields = DirectParsedMessage.walk_sub_tree(value[-1][1])
         return fields
 
 
     prehooks = dict()
     posthooks = dict()
     # noinspection PyUnresolvedReferences
-    posthooks['awdl.tag'] = _hookAWDLtag.__func__
+    posthooks['awdl.tag'] = _hook_awdl_tag.__func__
 
 
 class AWDL422(AWDL):

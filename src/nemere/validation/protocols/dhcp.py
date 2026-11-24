@@ -38,17 +38,17 @@ class MTID_DHCP(MessageTypeIdentifiers):
     }
 
 
-def _hookFirstByteBootp(value, siblings: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+def _hook_first_byte_bootp(value, siblings: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
     """Hook to return the first byte of the given value for bootp option type."""
     return [('bootp.option.type', value[:2])]
 
 
-def _hookFirstByteDhcp(value, siblings: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+def _hook_first_byte_dhcp(value, siblings: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
     """Hook to return the first byte of the given value for dhcp option type."""
     return [('dhcp.option.type', value[:2])]
 
 
-def _hookDhcpOptionType(field: Field) -> List[Field]:
+def _hook_dhcp_option_type(field: Field) -> List[Field]:
     """Hook to adjust dhcp.option.type subfields and handle gaps."""
     if len(field.subfields) == 1 and field.subfields[0].name == 'dhcp.option.end' and field.raw == 'ff':
         return field.subfields
@@ -60,12 +60,12 @@ def _hookDhcpOptionType(field: Field) -> List[Field]:
     newfields = [replace(field), *filteredSubfields]
     newfields[0].subfields = None
     newfields[0].length = 1
-    newfields[0].originalRaw = newfields[0].raw
+    newfields[0].original_raw = newfields[0].raw
     newfields[0].raw = newfields[0].raw[:2]
 
     offsetmap = OffsetMap(field, newfields)
-    if offsetmap.hasGaps():
-        newfields.extend(offsetmap.healUncoveredFields())
+    if offsetmap.has_gaps():
+        newfields.extend(offsetmap.heal_uncovered_fields())
         newfields.sort(key=lambda newfield: newfield.offset)
 
     if not field.raw == "".join(newfield.raw for newfield in newfields):
@@ -153,7 +153,7 @@ class DHCP(ParsingConstants):
     }
 
     prehooks = {
-        'bootp.option.type_raw': _hookFirstByteBootp,
+        'bootp.option.type_raw': _hook_first_byte_bootp,
     }
     posthooks = {}
     hooks = {}
@@ -242,12 +242,12 @@ class DHCP325(DHCP):
     }
 
     prehooks = {
-        'bootp.option.type_raw': _hookFirstByteBootp,
-        'dhcp.option.type_raw': _hookFirstByteDhcp,
+        'bootp.option.type_raw': _hook_first_byte_bootp,
+        'dhcp.option.type_raw': _hook_first_byte_dhcp,
     }
     posthooks = {}
     hooks = {
-        'dhcp.option.type': _hookDhcpOptionType,
+        'dhcp.option.type': _hook_dhcp_option_type,
     }
 
 

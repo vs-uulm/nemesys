@@ -127,7 +127,7 @@ def selectField(comparator, specimens, field, clusters, selected):
             print("\n\nCluster", lab, "\n")
             valCounter[lab] = Counter(
                 chain.from_iterable(
-                    comparator.parsedMessages[specimens.message_pool[msg[0].message]].getValuesByName(field)
+                    comparator.parsed_messages[specimens.message_pool[msg[0].message]].get_values_by_name(field)
                     for msg in msgs
                 )
             )
@@ -139,9 +139,9 @@ def singularFields(clusters, cmp):
     fields = defaultdict(lambda: defaultdict(set))
     for lab, msgs in clusters.items():
         for msg in msgs:
-            pm = cmp.parsedMessages[cmp.specimens.message_pool[msg[0].message]]
-            for fn in pm.getFieldNames():
-                fields[lab][fn].update(pm.getValuesByName(fn))
+            pm = cmp.parsed_messages[cmp.specimens.message_pool[msg[0].message]]
+            for fn in pm.get_field_names():
+                fields[lab][fn].update(pm.get_values_by_name(fn))
     single = {
         lab: {fn: next(iter(val)) for fn, val in fnval.items() if len(val) == 1}
         for lab, fnval in fields.items()

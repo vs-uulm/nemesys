@@ -214,9 +214,9 @@ def load_nemetyl_segments(
 
 def extract_groundtruth(comparator: BaseComparator, *, enabled: bool = True) -> Optional[Dict[Any, str]]:
     """Build a mapping of RawMessage -> true message type string if dissector ground truth is available."""
-    if not enabled or not hasattr(comparator, "parsedMessages") or not comparator.parsedMessages:
+    if not enabled or not hasattr(comparator, "parsed_messages") or not comparator.parsed_messages:
         return None
-    groundtruth = {msg: pm.messagetype for msg, pm in comparator.parsedMessages.items()}
+    groundtruth = {msg: pm.messagetype for msg, pm in comparator.parsed_messages.items()}
     for msg, mtype in groundtruth.items():
         msg.messageType = mtype
     return groundtruth

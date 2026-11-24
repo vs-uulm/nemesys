@@ -75,7 +75,7 @@ class DissectionIncomplete(DissectionInvalidError):
                  invalidParsedMessage: Optional['DirectParsedMessage'] = None):
         super().__init__(message)
         self.rest = rest
-        self.invalidParsedMessage = invalidParsedMessage
+        self.invalid_parsed_message = invalidParsedMessage
 
 
 class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
@@ -133,7 +133,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
 
 
     @staticmethod
-    def _getElementByName(listoftuples: List[Tuple[Any, Any]], name: str) -> List[Union[str, List]]:
+    def _get_element_by_name(listoftuples: List[Tuple[Any, Any]], name: str) -> List[Union[str, List]]:
         """
         Search a list of tuples for name as the first element of one or multiple tuples.
 
@@ -143,14 +143,14 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>> from json_listoftuples_testcases import testjsons
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>> for tjson in testjsons:
-        ...     elements = DirectParsedMessage._getElementByName(tjson, "smb.cmd")
+        ...     elements = DirectParsedMessage._get_element_by_name(tjson, "smb.cmd")
         ...     if elements:
         ...         print(elements)
         ['71']
         ['74', 'ff']
         ['73', '75', 'ff']
         >>> for tjson in testjsons:
-        ...     elements = DirectParsedMessage._getElementByName(DirectParsedMessage._getElementByName(tjson, "_source"), "layers")
+        ...     elements = DirectParsedMessage._get_element_by_name(DirectParsedMessage._get_element_by_name(tjson, "_source"), "layers")
         ...     if elements:
         ...         print(elements)
         [('frame_raw', ['000000000000000000000000080045000039000040004011b4980a0d72010a0d000113a4003500259e126...
@@ -195,13 +195,13 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         """
         Dissect write self.message.data to the tshark process and parse the result.
         """
-        DirectParsedMessage._parseMultiple([self.message], target=self, layer=self.layernumber,
+        DirectParsedMessage._parse_multiple([self.message], target=self, layer=self.layernumber,
                                            linktype=linktype)
         return None
 
 
     @staticmethod
-    def parseMultiple(messages: List[RawMessage], layer=-1, failOnUndissectable=True,
+    def parse_multiple(messages: List[RawMessage], layer=-1, failOnUndissectable=True,
                       linktype=LINKTYPES['ETHERNET']) -> Dict[RawMessage, 'DirectParsedMessage']:
         """
         Bulk create ParsedMessages in one tshark run for better performance.
@@ -212,12 +212,12 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         :param linktype: base protocol layer of the PCAP file. One of ParsingConstants.LINKTYPES
         :return: A dict of the input ``messages`` mapped to their ``DirectParsedMessage`` s
         """
-        return DirectParsedMessage._parseMultiple(messages, layer=layer,
+        return DirectParsedMessage._parse_multiple(messages, layer=layer,
                                                   failOnUndissectable=failOnUndissectable, linktype=linktype)
 
 
     @staticmethod
-    def _parseMultiple(messages: List[RawMessage], target = None, layer=-1,
+    def _parse_multiple(messages: List[RawMessage], target = None, layer=-1,
                        failOnUndissectable=True, linktype = LINKTYPES['ETHERNET'],
                        maxRecursion: int=3) \
             -> Dict[RawMessage, 'DirectParsedMessage']:
@@ -229,7 +229,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>>
         >>> pkt = PCAPImporter.read_file("data/deduped-orig/dns_ictf2010_deduped-100.pcap", importLayer=1)
-        >>> pms = DirectParsedMessage.parseMultiple(pkt)
+        >>> pms = DirectParsedMessage.parse_multiple(pkt)
         Wait for tshark output (max 20s)...
 
         :param messages: List of raw messages to parse
@@ -272,16 +272,16 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                             "The messages need to be of type nemere.core.message.RawMessage. "
                             "Type of provided message was {} from {}".format(
                                 m.__class__.__name__, m.__class__.__module__))
-                    DirectParsedMessage._tshark.writePacket(m.data)
-                if not DirectParsedMessage._tshark.isRunning():
+                    DirectParsedMessage._tshark.write_packet(m.data)
+                if not DirectParsedMessage._tshark.is_running():
                     raise RuntimeError("tshark could not be called.")
                 tjson = None
                 try:
-                    tjson = DirectParsedMessage._tshark.readPacket()
+                    tjson = DirectParsedMessage._tshark.read_packet()
                 except (ValueError, TimeoutError) as e:
                     print("Need to respawn tshark ({})".format(e))
                     DirectParsedMessage._tshark.terminate(2)
-                    prsdmsgs.update(DirectParsedMessage._parseMultiple(msgChunk, target, layer,
+                    prsdmsgs.update(DirectParsedMessage._parse_multiple(msgChunk, target, layer,
                                                                        failOnUndissectable, linktype))
                     print("Stopped for raised exception:", e)
 
@@ -304,7 +304,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                             # ... and set the message afterwards
                             pm.message = m
                         try:
-                            pm._parseJSON(paketjson)
+                            pm._parse_json(paketjson)
                             prsdmsgs[m] = pm
                         except DissectionTemporaryFailure as e:
                             # Retry tshark, e.g., in case of the "No IP layer" exception
@@ -312,7 +312,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                             DirectParsedMessage._tshark.terminate(2)
                             # Prevent an infinite recursion of DirectParsedMessage._parseMultiple
                             if maxRecursion > 0:
-                                prsdmsgs.update(DirectParsedMessage._parseMultiple(
+                                prsdmsgs.update(DirectParsedMessage._parse_multiple(
                                     msgChunk[msgChunk.index(m):], target, target.layernumber,
                                     maxRecursion=maxRecursion-1))
                             else:
@@ -339,7 +339,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         return prsdmsgs  # type: Dict[AbstractMessage, DirectParsedMessage]
 
     @classmethod
-    def parseOneshot(cls, specimens, failOnUndissectable=True):
+    def parse_oneshot(cls, specimens, failOnUndissectable=True):
         cls._tshark = TsharkOneshot()
         jsontext = cls._tshark.readfile(specimens.pcap_file_name)
         # noinspection PyTypeChecker
@@ -353,7 +353,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                                      failOnUndissectable=failOnUndissectable)
             # ... and set the message afterward
             pm.message = msg
-            pm._parseJSON([paketjson])
+            pm._parse_json([paketjson])
 
             # # Different check options:
             # # pm.protocolbytes from the JSON
@@ -370,7 +370,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         return prsdmsgs  # type: Dict[AbstractMessage, DirectParsedMessage]
 
 
-    def _parseJSON(self, dissectjson: List[Tuple[str, Any]]):
+    def _parse_json(self, dissectjson: List[Tuple[str, Any]]):
         """
         Read the structure of dissectjson and from this populate:
 
@@ -391,8 +391,8 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>> for tjson in testjsons[6:11]:
         ...     pm = DirectParsedMessage(None, layernumber=-1)
         ...     try:
-        ...         pm._parseJSON(tjson)
-        ...         fields = pm.getFieldNames()
+        ...         pm._parse_json(tjson)
+        ...         fields = pm.get_field_names()
         ...         if fields:
         ...             print(fields)
         ...     except DissectionInvalidError as diserr:
@@ -405,27 +405,27 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
 
         :param dissectjson: The output of json.loads(), with ``object_pairs_hook = list``
         """
-        CONSTANTS_CLASS = DirectParsedMessage.getCompatibleConstants()
-        layersvalue = DirectParsedMessage._getElementByName(DirectParsedMessage._getElementByName(
+        CONSTANTS_CLASS = DirectParsedMessage.get_compatible_constants()
+        layersvalue = DirectParsedMessage._get_element_by_name(DirectParsedMessage._get_element_by_name(
             dissectjson, SOURCE_KEY), LAYERS_KEY)
         if layersvalue:
-            frameraw = DirectParsedMessage._getElementByName(layersvalue, FRAME_KEY + RAW_KEY)
+            frameraw = DirectParsedMessage._get_element_by_name(layersvalue, FRAME_KEY + RAW_KEY)
             if len(frameraw) >= 1 and isinstance(frameraw[0], str):
                 self.framebytes = frameraw[0]
 
-            protocolsvalue = DirectParsedMessage._getElementByName(DirectParsedMessage._getElementByName(
+            protocolsvalue = DirectParsedMessage._get_element_by_name(DirectParsedMessage._get_element_by_name(
                 layersvalue, FRAME_KEY), PROTOCOLS_KEY)
             if len(protocolsvalue) == 1 and isinstance(protocolsvalue[0], str):
                 self.protocols = protocolsvalue[0].split(':')
                 # we need to handle this differently than the new implementation
                 ignore_in_stack = CONSTANTS_CLASS.IGNORE_IN_PROTOCOL_STACK + ['vlan']
                 self.protocols = list(filter(lambda protocol: protocol not in ignore_in_stack, self.protocols))
-                absLayNum = self._absoluteLayerNumber
-                self._extractProtocolName(absLayNum, layersvalue)
+                absLayNum = self._absolute_layer_number
+                self._extract_protocol_name(absLayNum, layersvalue)
 
                 if [k for k, _ in layersvalue].count(self.protocolname) > 1:
                     raise DissectionInvalidError(f"Multiple layers of name {self.protocolname} in message.")
-                self._dissectfull = DirectParsedMessage._getElementByName(layersvalue, self.protocolname)
+                self._dissectfull = DirectParsedMessage._get_element_by_name(layersvalue, self.protocolname)
                 if isinstance(self._dissectfull, list) and len(self._dissectfull) > 0 and isinstance(self._dissectfull[0], list):
                     raise DissectionInvalidError(f"Multiple layers of name {self.protocolname} in message.")
 
@@ -443,7 +443,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                         break
 
                 # Only 'frame_raw' is guaranteed to contain all the bytes.
-                protocolbytes = DirectParsedMessage._getElementByName(layersvalue,
+                protocolbytes = DirectParsedMessage._get_element_by_name(layersvalue,
                                                                            self.protocolname + RAW_KEY)  # tshark 2.2.6
                 if protocolbytes:   # tshark 2.6.3
                     protocoloffset = protocolbytes[1]
@@ -454,7 +454,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                     for embedded in self.protocols[absLayNum+1 : ]:
                         if [k for k, _ in layersvalue].count(embedded) > 1:
                             raise DissectionInvalidError(f"Multiple layers of name {embedded} in message.")
-                        dissectsub = DirectParsedMessage._getElementByName(layersvalue, embedded)
+                        dissectsub = DirectParsedMessage._get_element_by_name(layersvalue, embedded)
                         if isinstance(dissectsub, list) and len(dissectsub) > 0 and isinstance(dissectsub[0], list):
                             raise DissectionInvalidError(f"Multiple layers of name {embedded} in message.")
                         if isinstance(dissectsub, list):
@@ -483,9 +483,9 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                             "Incomplete dissection. Probably wrong base encapsulation detected?")
 
                 # field keys, filter for those ending with '_raw' into fieldnames
-                self._fieldsflat = DirectParsedMessage.walkSubTree(self._dissectfull)
+                self._fieldsflat = DirectParsedMessage.walk_sub_tree(self._dissectfull)
                 try:
-                    DirectParsedMessage._reassemblePostProcessing(self)
+                    DirectParsedMessage._reassemble_post_processing(self)
                 except DissectionIncomplete as e:
                     print("Known message dissection is", ", ".join(ds[0] for ds in self._dissectfull))
                     print("Too long unknown message trail found. Rest is:", e.rest,
@@ -497,12 +497,12 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                     print(e)
 
                 # validate dissection
-                if not "".join(self.getFieldValues()) == self.protocolbytes:
+                if not "".join(self.get_field_values()) == self.protocolbytes:
                     from tabulate import tabulate
                     from nemere.visualization.coloreDiff import coloreDiff
                     print("\n Known message dissection is") #, ", ".join(ds[0] for ds in dissectsub))
-                    print(tabulate(zip(self.getFieldNames(), self.getFieldValues())))
-                    fieldvaluesColored, protobytesColored = coloreDiff("".join(self.getFieldValues()), self.protocolbytes)
+                    print(tabulate(zip(self.get_field_names(), self.get_field_values())))
+                    fieldvaluesColored, protobytesColored = coloreDiff("".join(self.get_field_values()), self.protocolbytes)
                     print(
                         '\nDissection is incomplete. (Compare self.getFieldValues() and self.protocolbytes):'
                         '\nDissector result: {}\nOriginal  packet: {}\n'.format(
@@ -514,7 +514,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                         IPython.embed()
 
                     raise DissectionIncomplete('Dissection is incomplete:\nDissector result: {}\n'
-                                               'Original  packet: {}'.format("".join(self.getFieldValues()),
+                                               'Original  packet: {}'.format("".join(self.get_field_values()),
                                                                              self.protocolbytes),
                                                invalidParsedMessage=self)
 
@@ -523,7 +523,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         # if any of the requirements to the structure is not met (see if-conditions above).
         raise DissectionInvalidError('JSON invalid.')
 
-    def _extractProtocolName(self, absLayNum: int, layersvalue):
+    def _extract_protocol_name(self, absLayNum: int, layersvalue):
         if self.layernumber == 1 and absLayNum == 0:
             self.protocolname = FRAME_KEY
         if len(self.protocols) > absLayNum:
@@ -544,7 +544,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
             else:
                 raise IndexError(f"{absLayNum} missing in {self.protocols}")
 
-    def _reassemblePostProcessing(self):
+    def _reassemble_post_processing(self):
         """
         Compare the protocol bytes to the original raw message and insert any bytes
         not accounted for in the fields list as delimiters.
@@ -563,7 +563,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         rest = str(self.protocolbytes)
         toInsert = list()
         # iterate all fields and search their value at the next position in the raw message
-        for index, raw in enumerate(self.getFieldValues()):
+        for index, raw in enumerate(self.get_field_values()):
             if not isinstance(raw, str):
                 # print("\n_fieldsflat")
                 # pprint(self._fieldsflat)
@@ -578,7 +578,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                 if offset > 4:  # a two byte delimiter is probably still reasonable
                     print("Packet:", self.protocolbytes)
                     print("Field sequence:")
-                    pprint(self.getFieldSequence())
+                    pprint(self.get_field_sequence())
                     print()
 
 
@@ -586,8 +586,8 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                     # pprint(self._dissectfull)
                     print()
                     raise ValueError("Unparsed field found between field {} ({:s}) and {} ({:s}). Value: {:s}".format(
-                        self.getFieldNames()[index - 1], self.getFieldValues()[index - 1],
-                        self.getFieldNames()[index], self.getFieldValues()[index],
+                        self.get_field_names()[index - 1], self.get_field_values()[index - 1],
+                        self.get_field_names()[index], self.get_field_values()[index],
                         rest[:offset]) + "\nfor Wireshark filter: {}".format(':'.join([b1 + b2 for b1, b2 in
                                                                                    zip(self.protocolbytes[::2],
                                                                                        self.protocolbytes[1::2])]))
@@ -628,7 +628,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         }
         for mergeFrom, mergeTo in needsMerging.items():
             # prevent needless list copying
-            if not mergeFrom in self.getFieldNames():
+            if not mergeFrom in self.get_field_names():
                 continue
             newFieldsflat = list()
             for field in self._fieldsflat:
@@ -639,7 +639,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
             self._fieldsflat = newFieldsflat
         for splitFrom, splitTo in needsSplitting.items():
             # prevent needless list copying
-            if not splitFrom in self.getFieldNames():
+            if not splitFrom in self.get_field_names():
                 continue
             newFieldsflat = list()
             for field in self._fieldsflat:
@@ -652,7 +652,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
             self._fieldsflat = newFieldsflat
 
     @staticmethod
-    def _nodeValue(node) -> Tuple[int, Union[str, List]]:
+    def _node_value(node) -> Tuple[int, Union[str, List]]:
         """
         Discern between old and new tshark leaf node format and return value as hex-string
         The return tuple indicates the type of the node:
@@ -677,7 +677,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
 
 
     @staticmethod
-    def walkSubTree(root: List[Tuple[str, Any]], allSubFields=False) -> List[Tuple[str, str]]:
+    def walk_sub_tree(root: List[Tuple[str, Any]], allSubFields=False) -> List[Tuple[str, str]]:
         # noinspection PyUnresolvedReferences
         """
         Walk the tree structure of the tshark-json, starting from ``root`` and generate a flat representation
@@ -687,8 +687,8 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>> sys.path.extend(['tests/resources', '../tests/resources'])
         >>> from json_listoftuples_testcases import testjsons
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
-        >>> DirectParsedMessage.walkSubTree(DirectParsedMessage._getElementByName(DirectParsedMessage._getElementByName(
-        ...     DirectParsedMessage._getElementByName(testjsons[8], '_source'), 'layers'), 'udp'), allSubFields=False)
+        >>> DirectParsedMessage.walk_sub_tree(DirectParsedMessage._get_element_by_name(DirectParsedMessage._get_element_by_name(
+        ...     DirectParsedMessage._get_element_by_name(testjsons[8], '_source'), 'layers'), 'udp'), allSubFields=False)
         [('udp.srcport', '007b'), ('udp.dstport', '007b'), ('udp.length', '0038'), ('udp.checksum', 'be14')]
 
         :param root: A tree structure in "list of (fieldkey, subnode)" tuples.
@@ -697,11 +697,11 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
             If False (default), ignore all branch nodes which are not listed in :func:`_includeSubFields`..
         :return: Flat list of subfields
         """
-        CONSTANTS_CLASS = DirectParsedMessage.getCompatibleConstants()
+        CONSTANTS_CLASS = DirectParsedMessage.get_compatible_constants()
 
         subfields = []
         for fieldkey, subnode in root:
-            nodetype, nodevalue = DirectParsedMessage._nodeValue(subnode)
+            nodetype, nodevalue = DirectParsedMessage._node_value(subnode)
 
             # apply pre-hook if any for this field name
             if fieldkey in CONSTANTS_CLASS.prehooks:
@@ -730,14 +730,14 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                 if allSubFields and fieldkey not in CONSTANTS_CLASS.IGNORE_FIELDS \
                         or fkMatchesRe or fieldkey in CONSTANTS_CLASS.INCLUDE_SUBFIELDS:
                     subfields.extend(
-                        DirectParsedMessage.walkSubTree(nodevalue, fieldkey in CONSTANTS_CLASS.RECORD_STRUCTURE))
+                        DirectParsedMessage.walk_sub_tree(nodevalue, fieldkey in CONSTANTS_CLASS.RECORD_STRUCTURE))
                 # to get a notice on errors, but not if
                 #   a space is contained in the key (indicates a human-readable pseudo-field) or
                 #   its in EXCLUDE_SUB_FIELDS
                 elif ' ' not in fieldkey and fieldkey not in CONSTANTS_CLASS.EXCLUDE_SUB_FIELDS:
                     print("Ignored sub field:", fieldkey)
                     if fieldkey == '_ws.expert':
-                        expertMessage = DirectParsedMessage._getElementByName(nodevalue, '_ws.expert.message')
+                        expertMessage = DirectParsedMessage._get_element_by_name(nodevalue, '_ws.expert.message')
                         if expertMessage:
                             print(expertMessage)
                         else:
@@ -786,7 +786,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
     ###  Output handling stuff
     ###  #############################################
 
-    def printUnknownTypes(self):
+    def print_unknown_types(self):
         """
         Utility method to find which new protocols field types need to be added.
         Prints to the console.
@@ -798,11 +798,11 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>>
         >>> dhcp = PCAPImporter.read_file("data/deduped-orig/dhcp_SMIA2011101X_deduped-100.pcap",
         ...                              importLayer=1)
-        >>> pms = DirectParsedMessage.parseMultiple(dhcp)
+        >>> pms = DirectParsedMessage.parse_multiple(dhcp)
         Wait for tshark output (max 20s)...
-        >>> for parsed in pms.values(): parsed.printUnknownTypes()
+        >>> for parsed in pms.values(): parsed.print_unknown_types()
         """
-        CONSTANTS_CLASS = DirectParsedMessage.getCompatibleConstants()
+        CONSTANTS_CLASS = DirectParsedMessage.get_compatible_constants()
         headerprinted = False
         for fieldname, fieldvalue in self._fieldsflat:
             if not fieldname in CONSTANTS_CLASS.TYPELOOKUP:
@@ -811,37 +811,37 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                     headerprinted = True
                 print("TYPELOOKUP['{:s}'] = '???'  # has value: {:s}".format(fieldname, fieldvalue))
 
-    def getUnknownTypeFields(self) -> List[Tuple[str, str]]:
+    def get_unknown_type_fields(self) -> List[Tuple[str, str]]:
         """
         Utility method to retrieve fields that have an unknown type in the constants TYPELOOKUP.
         """
-        CONSTANTS_CLASS = DirectParsedMessage.getCompatibleConstants()
+        CONSTANTS_CLASS = DirectParsedMessage.get_compatible_constants()
         typelookup = CONSTANTS_CLASS.TYPELOOKUP
         return [field for field in self._fieldsflat if field[0] not in typelookup]
 
-    def getFieldNames(self) -> List[str]:
+    def get_field_names(self) -> List[str]:
         """
         :return: The list of field names of this DirectParsedMessage.
         """
         return [fk for fk, fv in self._fieldsflat]
 
-    def getFieldValues(self) -> List[str]:
+    def get_field_values(self) -> List[str]:
         """
         :return: The list of field values (hexstrings) of this DirectParsedMessage.
         """
         return [fv for fk, fv in self._fieldsflat]
 
-    def getFieldSequence(self) -> List[Tuple[str, int]]:
+    def get_field_sequence(self) -> List[Tuple[str, int]]:
         """
         :return: The list of field names and their field lengths of this DirectParsedMessage.
         """
         return [(fk, len(fv)//2) for fk, fv in self._fieldsflat]
 
-    def getTypeSequence(self) -> Tuple[Tuple[str, int], ...]:
+    def get_type_sequence(self) -> Tuple[Tuple[str, int], ...]:
         """
         :return: The list of field types and their field lengths of this DirectParsedMessage.
         """
-        CONSTANTS_CLASS = DirectParsedMessage.getCompatibleConstants()
+        CONSTANTS_CLASS = DirectParsedMessage.get_compatible_constants()
         retVal = []
         for fk, fv in self._fieldsflat:
             if fk not in CONSTANTS_CLASS.TYPELOOKUP:
@@ -853,11 +853,11 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
             retVal.append((CONSTANTS_CLASS.TYPELOOKUP[fk], len(fv)//2))
         return tuple(retVal)
 
-    def getValuesOfTypes(self) -> Dict[str, Set[str]]:
+    def get_values_of_types(self) -> Dict[str, Set[str]]:
         """
         :return: A mapping of all field types and their unique values (hexstrings) in this DirectParsedMessage.
         """
-        CONSTANTS_CLASS = DirectParsedMessage.getCompatibleConstants()
+        CONSTANTS_CLASS = DirectParsedMessage.get_compatible_constants()
         retVal = {}
         for fk, fv in self._fieldsflat:
             if fk not in CONSTANTS_CLASS.TYPELOOKUP:
@@ -870,11 +870,11 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
 
         return retVal
 
-    def getValuesByName(self, fieldname):
+    def get_values_by_name(self, fieldname):
         """
         Retrieve values of a given field name in this message.
 
         :param fieldname: The field name to look for in the dissection.
         :return: list of values for all fields with the given fieldname, empty list if none found.
         """
-        return DirectParsedMessage._getElementByName(self._fieldsflat, fieldname)
+        return DirectParsedMessage._get_element_by_name(self._fieldsflat, fieldname)

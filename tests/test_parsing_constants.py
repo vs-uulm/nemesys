@@ -93,7 +93,7 @@ class TestParsingConstantsSubclassesAndCompatibility(unittest.TestCase):
 
     def test_get_all_subclasses(self):
         """Verify getAllSubclasses retrieves core versioned subclasses excluding protocol modules."""
-        subclasses = ParsingConstants.getAllSubclasses()
+        subclasses = ParsingConstants.get_all_subclasses()
         self.assertIn(ParsingConstants226, subclasses)
         self.assertIn(ParsingConstants263, subclasses)
         self.assertIn(ParsingConstants325, subclasses)
@@ -103,20 +103,20 @@ class TestParsingConstantsSubclassesAndCompatibility(unittest.TestCase):
 
     def test_get_compatible_constants(self):
         """Verify getCompatibleConstants returns the appropriate class for given versions."""
-        c226 = ParsingConstants.getCompatibleConstants(Version('2.2.6'))
+        c226 = ParsingConstants.get_compatible_constants(Version('2.2.6'))
         self.assertEqual(c226.__class__, ParsingConstants226)
 
-        c263 = ParsingConstants.getCompatibleConstants(Version('2.6.4'))
+        c263 = ParsingConstants.get_compatible_constants(Version('2.6.4'))
         self.assertEqual(c263.__class__, ParsingConstants263)
 
-        c325 = ParsingConstants.getCompatibleConstants(Version('3.2.5'))
+        c325 = ParsingConstants.get_compatible_constants(Version('3.2.5'))
         self.assertEqual(c325.__class__, ParsingConstants325)
 
-        c422 = ParsingConstants.getCompatibleConstants(Version('4.2.2'))
+        c422 = ParsingConstants.get_compatible_constants(Version('4.2.2'))
         self.assertEqual(c422.__class__, ParsingConstants422)
 
         # Fallback to latest version
-        c_future = ParsingConstants.getCompatibleConstants(Version('99.9.9'))
+        c_future = ParsingConstants.get_compatible_constants(Version('99.9.9'))
         self.assertEqual(c_future.__class__, ParsingConstants422)
 
 

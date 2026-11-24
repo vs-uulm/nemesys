@@ -26,21 +26,21 @@ class ClusterLabel(object):
     Helper to generate cluster labels from cluster properties.
     """
     def __init__(self, clusterNumber: Union[None, str, int] = None):
-        self.clusterNumber = None  # type: Union[None, str]
+        self.cluster_number = None  # type: Union[None, str]
         if clusterNumber is None:
-            self.isNoise = True  # type: bool
+            self.is_noise = True  # type: bool
         else:
-            self.isNoise = False
+            self.is_noise = False
             if isinstance(clusterNumber, int):
-                self.clusterNumber = f"{clusterNumber:02d}"
+                self.cluster_number = f"{clusterNumber:02d}"
             else:
-                self.clusterNumber = clusterNumber
+                self.cluster_number = clusterNumber
 
         self.analysis_title = None  # type: Union[None, str]
-        self.lengthsString = None  # type: Union[None, str]
-        self.mostFrequentTypes = None  # type: Union[None, Sequence[Tuple[str, int]]]
-        self.clusterSize = None  # type: Union[None, str]
-        self.maxDist = None  # type: Union[None, float]
+        self.lengths_string = None  # type: Union[None, str]
+        self.most_frequent_types = None  # type: Union[None, Sequence[Tuple[str, int]]]
+        self.cluster_size = None  # type: Union[None, str]
+        self.max_dist = None  # type: Union[None, float]
 
     def __repr__(self):
         """
@@ -52,73 +52,73 @@ class ClusterLabel(object):
                 * optionally with mostFrequentTypes
             * otherwise just "tf" followed by clusterNumber
         """
-        if self.isNoise:
-            if self.lengthsString is not None and self.clusterSize is not None:
-                return 'Noise: {} Seg.s ({} bytes)'.format(self.clusterSize, self.lengthsString)
+        if self.is_noise:
+            if self.lengths_string is not None and self.cluster_size is not None:
+                return 'Noise: {} Seg.s ({} bytes)'.format(self.cluster_size, self.lengths_string)
             else:
                 return "Noise"
-        if self.lengthsString is not None and self.clusterSize is not None \
-                and self.clusterNumber is not None and self.maxDist is not None:
+        if self.lengths_string is not None and self.cluster_size is not None \
+                and self.cluster_number is not None and self.max_dist is not None:
             if self.analysis_title in ("split", "merged", "singular"):
                 prepend = self.analysis_title + " "
             else:
                 prepend = ""
             # prevent overflowing plots
-            clusterNumber = self.clusterNumber
-            if len(self.clusterNumber) > 17:
-                clusterSplit = self.clusterNumber.split("+")
+            clusterNumber = self.cluster_number
+            if len(self.cluster_number) > 17:
+                clusterSplit = self.cluster_number.split("+")
                 if len(clusterSplit) > 4:
                     clusterNumber = "+".join(clusterSplit[:2] + ["..."] + clusterSplit[-2:])
-            if self.mostFrequentTypes is not None:
+            if self.most_frequent_types is not None:
                 return prepend + 'Cluster #{} ({:.2f} {}): {} Seg.s ($d_{{max}}$={:.3f}, {} bytes)'.format(
                     clusterNumber,
-                    self.mostFrequentRatio,
-                    self.mostFrequentTypes[0][0],
-                    self.clusterSize,
-                    self.maxDist,
-                    self.lengthsString)
+                    self.most_frequent_ratio,
+                    self.most_frequent_types[0][0],
+                    self.cluster_size,
+                    self.max_dist,
+                    self.lengths_string)
             return prepend + 'Cluster #{}: {} Seg.s ($d_{{max}}$={:.3f}, {} bytes)'.format(
                 clusterNumber,
-                self.clusterSize,
-                self.maxDist,
-                self.lengthsString)
+                self.cluster_size,
+                self.max_dist,
+                self.lengths_string)
         else:
-            return f"tf{self.clusterNumber}"
+            return f"tf{self.cluster_number}"
 
-    def toString(self):
+    def to_string(self):
         """More classical string representation than `__repr__()`"""
-        if self.isNoise:
-            if self.analysis_title and self.lengthsString and self.clusterSize:
-                return '{} ({} bytes), Noise: {} Seg.s'.format(self.analysis_title, self.lengthsString, self.clusterSize)
+        if self.is_noise:
+            if self.analysis_title and self.lengths_string and self.cluster_size:
+                return '{} ({} bytes), Noise: {} Seg.s'.format(self.analysis_title, self.lengths_string, self.cluster_size)
             else:
                 return "Noise"
-        if self.analysis_title and self.lengthsString and self.clusterSize and self.clusterNumber \
-                and self.clusterSize and self.maxDist:
-            if self.mostFrequentTypes:
+        if self.analysis_title and self.lengths_string and self.cluster_size and self.cluster_number \
+                and self.cluster_size and self.max_dist:
+            if self.most_frequent_types:
                 return '{} ({} bytes), Cluster #{} ({:.2f} {}): {} Seg.s ($d_{{max}}$={:.3f})'.format(
                     self.analysis_title,
-                    self.lengthsString,
-                    self.clusterNumber,
-                    self.mostFrequentRatio,
-                    self.mostFrequentTypes[0][0],
-                    self.clusterSize,
-                    self.maxDist)
+                    self.lengths_string,
+                    self.cluster_number,
+                    self.most_frequent_ratio,
+                    self.most_frequent_types[0][0],
+                    self.cluster_size,
+                    self.max_dist)
             return '{} ({} bytes), Cluster #{}: {} Seg.s ($d_{{max}}$={:.3f})'.format(
                 self.analysis_title,
-                self.lengthsString,
-                self.clusterNumber,
-                self.clusterSize,
-                self.maxDist)
+                self.lengths_string,
+                self.cluster_number,
+                self.cluster_size,
+                self.max_dist)
         else:
-            return f"tf{self.clusterNumber}"
+            return f"tf{self.cluster_number}"
 
     @property
-    def mostFrequentRatio(self) -> Union[None, float]:
+    def most_frequent_ratio(self) -> Union[None, float]:
         """
         :return: The most frequent field type in the cluster. Requires `self.mostFrequentTypes` to be set.
         """
-        if isinstance(self.mostFrequentTypes, Sequence):
-            return self.mostFrequentTypes[0][1] / sum(s for t, s in self.mostFrequentTypes)
+        if isinstance(self.most_frequent_types, Sequence):
+            return self.most_frequent_types[0][1] / sum(s for t, s in self.most_frequent_types)
         return None
 
 
@@ -154,12 +154,12 @@ class SegmentClusterCauldron(object):
             self.noise = list({ dc.segments[dc.segments_to_index([tSegment])[0]] for tSegment in self.noise })
             distinct = ""
         print("{} clusters generated from {} {}segments".format(len(self.clusters), len(clusterer.segments), distinct))
-        self.unisegClusters  = None  # type: Union[None, SegmentClusters]
-        self.regularClusters = None  # type: Union[None, SegmentClusters]
-        self.singularClusters    = None  # type: Union[None, SegmentClusters]
-        self.originalRegularClusters = None  # type: Union[None, SegmentClusters]
+        self.uniseg_clusters  = None  # type: Union[None, SegmentClusters]
+        self.regular_clusters = None  # type: Union[None, SegmentClusters]
+        self.singular_clusters    = None  # type: Union[None, SegmentClusters]
+        self.original_regular_clusters = None  # type: Union[None, SegmentClusters]
 
-    def extractSingularFromNoise(self):
+    def extract_singular_from_noise(self):
         """
         Extract "large" templates from noise that should rather be its own cluster.
         Works in place, i.e. changing the contained cluster containers.
@@ -172,13 +172,13 @@ class SegmentClusterCauldron(object):
                 if len(seg.base_segments) > freqThresh:
                     self.clusters.append([self.noise.pop(idx)])  # .baseSegments
 
-    def appendCharSegments(self, charSegments: List[AbstractSegment]):
+    def append_char_segments(self, charSegments: List[AbstractSegment]):
         """Append the given char segments to the cluster container."""
         if len(charSegments) > 0:
             self.clusters.append(charSegments)
 
     @staticmethod
-    def truncateList(values: Iterable, maxLen=5):
+    def truncate_list(values: Iterable, maxLen=5):
         """Truncate a list of values if its longer than maxLen by adding ellipsis dots."""
         output = [str(v) for v in values]
         if len(output) > maxLen:
@@ -187,7 +187,7 @@ class SegmentClusterCauldron(object):
 
     # # # # # # # # # # # # # # # # # # # # # # # # # # #
 
-    def clustersOfUniqueSegments(self):
+    def clusters_of_unique_segments(self):
         """
         Consolidate cluster contents so that the same value in different segments is only represented once per cluster.
         The clusters are also stored in the instance as property `self.unisegClusters`
@@ -195,11 +195,11 @@ class SegmentClusterCauldron(object):
         :return: structure of `segments2clusteredTypes`
         """
         segmentClusters = [   # identical to the second iteration of segments2clusteredTypes()
-            ( self._clusterLabel(segs), type(self)._segmentsLabels(segs) )
+            ( self._cluster_label(segs), type(self)._segments_labels(segs) )
             for segs in self.clusters
         ]
         dc = self.clusterer.distance_calculator
-        self.unisegClusters = SegmentClusters(dc)
+        self.uniseg_clusters = SegmentClusters(dc)
         for cLabel, elements in segmentClusters:
             # consolidates multiple (raw) segments in their respective templates,
             #     while using a set to distinguish multiple identical templates with different labels
@@ -207,20 +207,20 @@ class SegmentClusterCauldron(object):
             #  can appear multiple times across clusters. I don't remember, why I thought this is necessary.
             uniqueSegments = {(sLabel, dc.segments[dc.segments_to_index([tSegment])[0]])
                               for sLabel, tSegment in elements}
-            self.unisegClusters.append((cLabel, sorted(uniqueSegments, key=lambda x: x[1].values)))
+            self.uniseg_clusters.append((cLabel, sorted(uniqueSegments, key=lambda x: x[1].values)))
         self.__mixed()
-        self._regularAndSingularClusters()
-        return [(self.analysisLabel(), self.unisegClusters.clusters)]
+        self._regular_and_singular_clusters()
+        return [(self.analysis_label(), self.uniseg_clusters.clusters)]
 
     def __mixed(self):
         """Replace duplicate clusters of different types with one cluster of segments with a [mixed] label."""
         # TODO This becomes obsolete
         #  if the duplicate checks in SegmentClusters would be implemented as stated in the TODOs there.
         mixedSegments = [seg for seg, cnt in Counter(
-            tSegment for cLabel, elements in self.unisegClusters for sLabel, tSegment in elements).items()
+            tSegment for cLabel, elements in self.uniseg_clusters for sLabel, tSegment in elements).items()
                          if cnt > 1]
         for tSegment in mixedSegments:
-            mixedClusters = [elements for cLabel, elements in self.unisegClusters
+            mixedClusters = [elements for cLabel, elements in self.uniseg_clusters
                              if tSegment in (sElem for sLabel, sElem in elements)]
             # if len(mixedClusters) >= 2:
             #     print("len(mixedClusters) >= 2  # that would be strange and we needed to find some solution then")
@@ -231,27 +231,27 @@ class SegmentClusterCauldron(object):
                 del mixedClusters[0][rIdx]
             mixedClusters[0].append(("[mixed]", tSegment))
 
-    def _regularAndSingularClusters(self):
+    def _regular_and_singular_clusters(self):
         """
         Fill lists with clusters that contain at least three distinct values (regular) and less (singular).
         """
-        self.regularClusters = SegmentClusters(self.clusterer.distance_calculator)
-        self.singularClusters = SegmentClusters(self.clusterer.distance_calculator)
-        for uc in self.unisegClusters:
+        self.regular_clusters = SegmentClusters(self.clusterer.distance_calculator)
+        self.singular_clusters = SegmentClusters(self.clusterer.distance_calculator)
+        for uc in self.uniseg_clusters:
             if len({seg[1].bytes for seg in uc[1]}) > 3:
-                self.regularClusters.append(uc)
+                self.regular_clusters.append(uc)
             else:
-                self.singularClusters.append(uc)
+                self.singular_clusters.append(uc)
         # redundantly store regular clusters before any mering and splitting
-        self.originalRegularClusters = SegmentClusters(self.clusterer.distance_calculator)
-        self.originalRegularClusters.extend(self.regularClusters)
-        self.regularClusters.mergeOnDensity()
-        self.regularClusters.splitOnOccurrence()
-        self.unisegClusters = SegmentClusters(self.clusterer.distance_calculator)
-        self.unisegClusters.extend(self.regularClusters)
-        self.unisegClusters.extend(self.singularClusters)
+        self.original_regular_clusters = SegmentClusters(self.clusterer.distance_calculator)
+        self.original_regular_clusters.extend(self.regular_clusters)
+        self.regular_clusters.merge_on_density()
+        self.regular_clusters.split_on_occurrence()
+        self.uniseg_clusters = SegmentClusters(self.clusterer.distance_calculator)
+        self.uniseg_clusters.extend(self.regular_clusters)
+        self.uniseg_clusters.extend(self.singular_clusters)
 
-    def analysisLabel(self):
+    def analysis_label(self):
         """Generate a label for the analysis the clusters in self are the result of."""
         segLengths = set()
         if self.noise:
@@ -265,56 +265,56 @@ class SegmentClusterCauldron(object):
             self.clusterer if self.clusterer else 'n/a')
 
     @staticmethod
-    def _segmentsLabels(cluster: List[AbstractSegment]):
+    def _segments_labels(cluster: List[AbstractSegment]):
         """Generate an empty label for each segment in the given cluster. Used by subclasses.
         The order of segments is NOT retained!"""
         labeledSegments = [(None, seg) for seg in cluster]
         return labeledSegments
 
-    def _clusterLabel(self, cluster: List[AbstractSegment]):
+    def _cluster_label(self, cluster: List[AbstractSegment]):
         """
         Generate a label for the given cluster, containing its index number some statistics.
         The method recognizes any known cluster and the noise per identity of the list of Segments.
         """
-        segLenStr = " ".join(SegmentClusterCauldron.truncateList({seg.length for seg in cluster}))
+        segLenStr = " ".join(SegmentClusterCauldron.truncate_list({seg.length for seg in cluster}))
         # the label for noise is a bit different than for the others
         if cluster == self.noise:
             cLabel = ClusterLabel()
             cLabel.analysis_title = self._analysisTitle
-            cLabel.lengthsString = segLenStr
-            cLabel.clusterSize = len(self.noise)
+            cLabel.lengths_string = segLenStr
+            cLabel.cluster_size = len(self.noise)
             return cLabel
         else:
             # raises a ValueError if cluster is not known
             cLabel = ClusterLabel(self.clusters.index(cluster))
             cLabel.analysis_title = self._analysisTitle
-            cLabel.lengthsString = " ".join(SegmentClusterCauldron.truncateList({seg.length for seg in cluster}))
-            cLabel.clusterSize = len(cluster)
-            cLabel.maxDist = self.clusterer.distance_calculator.distances_subset(cluster).max()
+            cLabel.lengths_string = " ".join(SegmentClusterCauldron.truncate_list({seg.length for seg in cluster}))
+            cLabel.cluster_size = len(cluster)
+            cLabel.max_dist = self.clusterer.distance_calculator.distances_subset(cluster).max()
             return cLabel
 
-    def exportAsTemplates(self):
+    def export_as_templates(self):
         """
         :return: List of field type templates generated from the clusters in this cauldron.
         """
         fTypeTemplates = list()
-        for i in self.regularClusters.clusterIndices:
+        for i in self.regular_clusters.cluster_indices:
             # generate FieldTypeTemplates (padded nans) - Templates as is
-            ftype = FieldTypeTemplate(self.unisegClusters.clusterElements(i))
-            ftype.fieldtype = self.unisegClusters.clusterLabel(i)
+            ftype = FieldTypeTemplate(self.uniseg_clusters.cluster_elements(i))
+            ftype.fieldtype = self.uniseg_clusters.cluster_label(i)
             fTypeTemplates.append(ftype)
         # treat all singular clusters as one
-        singularElements = [element for i in self.singularClusters.clusterIndices
-                            for element in self.singularClusters.clusterElements(i)]
+        singularElements = [element for i in self.singular_clusters.cluster_indices
+                            for element in self.singular_clusters.cluster_elements(i)]
         if len(singularElements) > 0:
             singularLabel = ClusterLabel(
-                "+".join(self.singularClusters[i][0].clusterNumber for i in self.singularClusters.clusterIndices))
+                "+".join(self.singular_clusters[i][0].cluster_number for i in self.singular_clusters.cluster_indices))
             singularLabel.analysis_title = "singular"
-            singularLabel.clusterSize = sum(
+            singularLabel.cluster_size = sum(
                 len(e.base_segments) if isinstance(e, Template) else 1 for e in singularElements)
             # noinspection PyArgumentList
-            singularLabel.maxDist = self.clusterer.distance_calculator.distances_subset(singularElements).max()
-            singularLabel.lengthsString = " ".join(SegmentClusterCauldron.truncateList({
+            singularLabel.max_dist = self.clusterer.distance_calculator.distances_subset(singularElements).max()
+            singularLabel.lengths_string = " ".join(SegmentClusterCauldron.truncate_list({
                 seg.length for seg in singularElements}))
             ftype = FieldTypeTemplate(singularElements)
             ftype.fieldtype = str(singularLabel)
@@ -365,18 +365,18 @@ class TypedSegmentClusterCauldron(SegmentClusterCauldron):
         segmentClusters = list()
         if self.noise:
             segmentClusters.append((
-                self._clusterLabel(self.noise),
-                type(self)._segmentsLabels(self.noise)
+                self._cluster_label(self.noise),
+                type(self)._segments_labels(self.noise)
             ))
         for segs in self.clusters:
             segmentClusters.append((
-                self._clusterLabel(segs),
-                type(self)._segmentsLabels(segs)
+                self._cluster_label(segs),
+                type(self)._segments_labels(segs)
             ))
-        return [(self.analysisLabel(), segmentClusters)]
+        return [(self.analysis_label(), segmentClusters)]
 
     @staticmethod
-    def _segmentsLabels(cluster: List[TypedSegment]):
+    def _segments_labels(cluster: List[TypedSegment]):
         """Generate a label for each segment in the given cluster. The order of segments is NOT retained!"""
         typeGroups = segments_to_types(cluster)
         labeledSegments = list()
@@ -388,18 +388,18 @@ class TypedSegmentClusterCauldron(SegmentClusterCauldron):
             ) for tseg in tsegs])
         return labeledSegments
 
-    def _clusterLabel(self, cluster: List[TypedSegment]):
+    def _cluster_label(self, cluster: List[TypedSegment]):
         """
         Generate a label for the given cluster, containing its index number some statistics.
         The method recognizes any known cluster and the noise per identity of the list of Segments.
         """
-        cLabel = super()._clusterLabel(cluster)
+        cLabel = super()._cluster_label(cluster)
         if cluster != self.noise:
-            cLabel.mostFrequentTypes = TypedSegmentClusterCauldron.getMostFrequentTypes(cluster)
+            cLabel.most_frequent_types = TypedSegmentClusterCauldron.get_most_frequent_types(cluster)
         return cLabel
 
     @staticmethod
-    def getMostFrequentTypes(cluster: List[TypedSegment]):
+    def get_most_frequent_types(cluster: List[TypedSegment]):
         """
         Determine the most frequent field types from the given list of typed segments.
         :param cluster: List of typed segments
@@ -416,20 +416,20 @@ class TypedSegmentClusterCauldron(SegmentClusterCauldron):
         """
         # simple case: directly in one cluster
         if seg in self.noise:
-            return str(self._clusterLabel(self.noise))
-        for i in self.unisegClusters.clusterIndices:
-            if seg in self.unisegClusters.clusterElements(i):
-                return self.unisegClusters.clusterLabel(i)
+            return str(self._cluster_label(self.noise))
+        for i in self.uniseg_clusters.cluster_indices:
+            if seg in self.uniseg_clusters.cluster_elements(i):
+                return self.uniseg_clusters.cluster_label(i)
         # complex case: seg is a template (that was not in a cluster directly)
         #  and we need to check all groups/clusters for the basesegments of the template (seg).
         if isinstance(seg, Template):
             inGroup = None  # type: Union[None, str]
             for bs in seg.base_segments:
                 if bs in self.noise:
-                    inGroup = str(self._clusterLabel(self.noise))
-                for i in self.unisegClusters.clusterIndices:
-                    if bs in self.unisegClusters.clusterElements(i):
-                        name = self.unisegClusters.clusterLabel(i)
+                    inGroup = str(self._cluster_label(self.noise))
+                for i in self.uniseg_clusters.cluster_indices:
+                    if bs in self.uniseg_clusters.cluster_elements(i):
+                        name = self.uniseg_clusters.cluster_label(i)
                         if inGroup is None or inGroup == name:
                             inGroup = name
                         else:
@@ -521,7 +521,7 @@ class SegmentClusterContainer(MutableSequence):
         """
         return self._clusters.__contains__(o)
 
-    def clusterContains(self, i: int, o: Tuple[str, TypedSegment]):
+    def cluster_contains(self, i: int, o: Tuple[str, TypedSegment]):
         """
         Check if the entry o exists in the cluster given by the index.
 
@@ -537,25 +537,25 @@ class SegmentClusterContainer(MutableSequence):
                 return True
         return False
 
-    def clusterIndexOfSegment(self, segment: TypedSegment):
+    def cluster_index_of_segment(self, segment: TypedSegment):
         """
         :param segment: Segment to search for.
         :return: Index of the cluster that contains the given segment,
           None if the segment is not in any of the clusters of this container.
         """
-        for ci in self.clusterIndices:
-            if segment in self.clusterElements(ci):
+        for ci in self.cluster_indices:
+            if segment in self.cluster_elements(ci):
                 return ci
         return None
 
-    def clusterLabel(self, i: int) -> str:
+    def cluster_label(self, i: int) -> str:
         """
         :param i: Cluster index.
         :return: Label of the cluster with the given index.
         """
         return str(self._clusters[i][0])
 
-    def clusterElements(self, i: int) -> List[TypedSegment]:
+    def cluster_elements(self, i: int) -> List[TypedSegment]:
         """
         :param i: Cluster index.
         :return: List of segments contained in the cluster with the given index.
@@ -569,22 +569,22 @@ class SegmentClusterContainer(MutableSequence):
         """
         return self._clusters
 
-    def dcSubMatrix(self, i: int):
+    def dc_sub_matrix(self, i: int):
         """
         :param i: Cluster index.
         :return: Dissimilarity matrix for the cluster with the given index.
         """
-        return self._distanceCalculator.distances_subset(self.clusterElements(i))
+        return self._distanceCalculator.distances_subset(self.cluster_elements(i))
 
     def __repr__(self):
         """
         :return: Textual representation of this cluster container.
         """
-        return "\n".join(self.clusterLabel(i) for i in self.clusterIndices)
+        return "\n".join(self.cluster_label(i) for i in self.cluster_indices)
 
     # # # # # # # # # # # # # # # # # # # # # # # # # # #
 
-    def _modClusterLabel(self, subc: List[Tuple[str, Union[AbstractSegment, Template]]],
+    def _mod_cluster_label(self, subc: List[Tuple[str, Union[AbstractSegment, Template]]],
                          hasGT: bool, clusterNumber: str, analysisTitle: str):
         """
         Prepare a new cluster label for the given cluster subc from its properties.
@@ -597,17 +597,17 @@ class SegmentClusterContainer(MutableSequence):
         """
         cLabel = ClusterLabel(clusterNumber)
         cLabel.analysis_title = analysisTitle
-        cLabel.lengthsString = " ".join(SegmentClusterCauldron.truncateList({seg.length for l, seg in subc}))
-        cLabel.clusterSize = sum(len(e.base_segments) if isinstance(e, Template) else 1 for e in subc)
+        cLabel.lengths_string = " ".join(SegmentClusterCauldron.truncate_list({seg.length for l, seg in subc}))
+        cLabel.cluster_size = sum(len(e.base_segments) if isinstance(e, Template) else 1 for e in subc)
         # noinspection PyArgumentList
-        cLabel.maxDist = self._distanceCalculator.distances_subset([seg for l, seg in subc]).max()
+        cLabel.max_dist = self._distanceCalculator.distances_subset([seg for l, seg in subc]).max()
         if hasGT:
             # noinspection PyTypeChecker
             typedSegs = [seg for l, seg in subc]  # type: List[TypedSegment]
-            cLabel.mostFrequentTypes = TypedSegmentClusterCauldron.getMostFrequentTypes(typedSegs)
+            cLabel.most_frequent_types = TypedSegmentClusterCauldron.get_most_frequent_types(typedSegs)
         return cLabel
 
-    def splitOnOccurrence(self):
+    def split_on_occurrence(self):
         """
         Split clusters if they have extremely polarized occurrences
         (e.g., many unique values, very few very high occurring values).
@@ -616,13 +616,13 @@ class SegmentClusterContainer(MutableSequence):
         """
         splitClusters = list()
         rankThreshold = 95
-        for i in self.clusterIndices:
+        for i in self.cluster_indices:
             # if rank > 95 and std > ln(occSum) split at ln(occSum)
-            pivot = math.log(self.occurrenceSum(i))
-            if self.occurrenceLnPercentRank(i) > rankThreshold \
+            pivot = math.log(self.occurrence_sum(i))
+            if self.occurrence_ln_percent_rank(i) > rankThreshold \
                     and numpy.std(self.occurrences(i)) > pivot:
                 hasGT = False
-                if all(isinstance(seg, (TypedSegment, TypedTemplate)) for seg in self.clusterElements(i)):
+                if all(isinstance(seg, (TypedSegment, TypedTemplate)) for seg in self.cluster_elements(i)):
                     hasGT = True
                 # perform the splitting
                 subcA = list()  # type: List[Tuple[str, Union[AbstractSegment, Template]]]
@@ -633,17 +633,17 @@ class SegmentClusterContainer(MutableSequence):
                     else:
                         subcB.append((l,e))
 
-                cLabel = self._modClusterLabel(subcA, hasGT, f"{self[i][0].clusterNumber}s0", "split")
+                cLabel = self._mod_cluster_label(subcA, hasGT, f"{self[i][0].cluster_number}s0", "split")
                 splitClusters.append( (cLabel, subcA) )
 
-                cLabel = self._modClusterLabel(subcB, hasGT, f"{self[i][0].clusterNumber}s1", "split")
+                cLabel = self._mod_cluster_label(subcB, hasGT, f"{self[i][0].cluster_number}s1", "split")
                 splitClusters.append( (cLabel, subcB ) )
             else:
                 splitClusters.append(self[i])
         self._clusters = splitClusters
         return splitClusters
 
-    def mergeOnDensity(self):
+    def merge_on_density(self):
         """Merge nearby (single-linked) clusters with very similar densities."""
         import warnings
 
@@ -651,21 +651,21 @@ class SegmentClusterContainer(MutableSequence):
         neighborDensityThreshold = 0.002
 
         # median values for the 1-nearest neighbor ("minimum" dissimilarity).
-        minmedians = [numpy.median([self._distanceCalculator.neighbors(ce, self.clusterElements(i))[1][1]
-                                  for ce in self.clusterElements(i)])
-                    for i in self.clusterIndices]
-        maxdists = [self.maxDist(i) for i in self.clusterIndices]
+        minmedians = [numpy.median([self._distanceCalculator.neighbors(ce, self.cluster_elements(i))[1][1]
+                                  for ce in self.cluster_elements(i)])
+                    for i in self.cluster_indices]
+        maxdists = [self.max_dist(i) for i in self.cluster_indices]
 
-        trils = [self.trilFlat(i) for i in self.clusterIndices]
-        cpDists = { (i, j): self._distanceCalculator.distances_subset(self.clusterElements(i), self.clusterElements(j))
-            for i, j in combinations(self.clusterIndices, 2) }
+        trils = [self.tril_flat(i) for i in self.cluster_indices]
+        cpDists = { (i, j): self._distanceCalculator.distances_subset(self.cluster_elements(i), self.cluster_elements(j))
+            for i, j in combinations(self.cluster_indices, 2) }
 
         # In case of empty dissimilarities, the median may be requested from an empty list.
         #   This is no problem, thus ignore.
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=RuntimeWarning)
             vals = list()
-            for i, j in combinations(self.clusterIndices, 2):
+            for i, j in combinations(self.cluster_indices, 2):
                 # density in $\epsilon$-neighborhood around nearest points between similar clusters
                 #   $\epsilon$-neighborhood: link segments (closest in two clusters) s_lc_ic_j
                 #   d(s_lc_ic_j, s_k) <= $\epsilon$ for all (s_k in c_i) != s_lc_ic_j
@@ -676,8 +676,8 @@ class SegmentClusterContainer(MutableSequence):
                 # extent of the smaller cluster
                 smallClusterExtent = maxdists[smallCluster]
                 # density as median dissimilarity in $\epsilon$-neighborhood with smallClusterExtent as $\epsilon$
-                dists2linki = numpy.delete(self.dcSubMatrix(i)[coordmin[0]], coordmin[0])
-                dists2linkj = numpy.delete(self.dcSubMatrix(j)[coordmin[1]], coordmin[1])
+                dists2linki = numpy.delete(self.dc_sub_matrix(i)[coordmin[0]], coordmin[0])
+                dists2linkj = numpy.delete(self.dc_sub_matrix(j)[coordmin[1]], coordmin[1])
                 densityi = numpy.median(dists2linki[dists2linki <= smallClusterExtent / 2])
                 densityj = numpy.median(dists2linkj[dists2linkj <= smallClusterExtent / 2])
 
@@ -710,7 +710,7 @@ class SegmentClusterContainer(MutableSequence):
 
         # determine chains of merging candidates by graph analysis
         dracula = Graph()
-        dracula.add_nodes_from(self.clusterIndices)
+        dracula.add_nodes_from(self.cluster_indices)
         dracula.add_edges_from(toMerge)
         connectedDracula = list(connected_components(dracula))
 
@@ -723,10 +723,10 @@ class SegmentClusterContainer(MutableSequence):
                 mc = list()  # type: List[Tuple[str, TypedSegment]]
                 cnums = list()
                 for cid in connected:
-                    cnums.append(self[cid][0].clusterNumber)
+                    cnums.append(self[cid][0].cluster_number)
                     mc.extend(self[cid][1])
 
-                cLabel = self._modClusterLabel(mc,
+                cLabel = self._mod_cluster_label(mc,
                                                all(isinstance(seg, (TypedSegment, TypedTemplate)) for seg in mc),
                                                "+".join(cnums), "merged")
                 mergedClusters.append( ( cLabel, mc ) )
@@ -735,13 +735,13 @@ class SegmentClusterContainer(MutableSequence):
 
     # # # # # # # # # # # # # # # # # # # # # # # # # # #
 
-    def trilFlat(self, i: int) -> numpy.ndarray:
+    def tril_flat(self, i: int) -> numpy.ndarray:
         """
         :param i: cluster index
         :return: The values of the lower triangle of the dissimilarity matrix of the given cluster omitting the diagonal
             as a list.
         """
-        return tril(self.dcSubMatrix(i))
+        return tril(self.dc_sub_matrix(i))
 
     def occurrences(self, i: int) -> List[int]:
         """
@@ -759,15 +759,15 @@ class SegmentClusterContainer(MutableSequence):
         >>> someclusters.append(("Sample Cluster", list(("Some Type", s) for s in segments)))
         >>> cnt = Counter(someclusters.occurrences(0))
         >>> # noinspection PyUnresolvedReferences
-        >>> sum(a*b for a,b in cnt.items()) == someclusters.occurrenceSum(0)
+        >>> sum(a*b for a,b in cnt.items()) == someclusters.occurrence_sum(0)
         True
 
         :param i: Cluster index
         :return: The numbers of occurrences of distinct values (not the values themselves!)
         """
-        return [len(e.base_segments) if isinstance(e, Template) else 1 for e in self.clusterElements(i)]
+        return [len(e.base_segments) if isinstance(e, Template) else 1 for e in self.cluster_elements(i)]
 
-    def occurrenceSum(self, i: int):
+    def occurrence_sum(self, i: int):
         """
         The sum of occurrences equals the true number of segments including value duplicates.
 
@@ -776,7 +776,7 @@ class SegmentClusterContainer(MutableSequence):
         """
         return sum(self.occurrences(i))
 
-    def occurrenceLnPercentRank(self, i: int):
+    def occurrence_ln_percent_rank(self, i: int):
         """
         "%rank of ln(sum(occ))": is a measure of the occurrence and value diversity.
         The percent-rank (80% means that 80% of the scores in a are below the given score) for the occurrences
@@ -785,17 +785,17 @@ class SegmentClusterContainer(MutableSequence):
         :param i:
         :return: percent rank
         """
-        lnsumocc = math.log(self.occurrenceSum(i))  # ln of amount of all values (also identical ones)
+        lnsumocc = math.log(self.occurrence_sum(i))  # ln of amount of all values (also identical ones)
         return scipy.stats.percentileofscore(self.occurrences(i), lnsumocc)
 
-    def distinctValues(self, i: int):
+    def distinct_values(self, i: int):
         """
         :param i: Cluster index
         :return: Number of differing values
         """
-        return len(self.clusterElements(i))
+        return len(self.cluster_elements(i))
 
-    def traverseViaNearest(self, i: int):
+    def traverse_via_nearest(self, i: int):
         """
         Path through the cluster hopping from nearest neighbor to nearest neighbor that has not already been visited.
         All segments contained in the cluster with index i are visited this way.
@@ -809,7 +809,7 @@ class SegmentClusterContainer(MutableSequence):
         Calculated distances for 37 segment pairs in ... seconds.
         >>> someclusters = SegmentClusterContainer(dc)
         >>> someclusters.append(("Sample Cluster", list(("Some Type", s) for s in segments)))
-        >>> path = zip(*someclusters.traverseViaNearest(0))
+        >>> path = zip(*someclusters.traverse_via_nearest(0))
         >>> print(tabulate(path))
         ----------------------------------------------------------------  ---------
         MessageSegment 4 bytes at (0, 4): 00000000 | values: (0, 0, 0...  1
@@ -825,10 +825,10 @@ class SegmentClusterContainer(MutableSequence):
         :param i: Cluster index
         :return: The path as a list of segments and the dissimilarities along this path
         """
-        idxA, idxC, segA, segC = self.remotestSegments(i)
-        distances = self.dcSubMatrix(i)
+        idxA, idxC, segA, segC = self.remotest_segments(i)
+        distances = self.dc_sub_matrix(i)
         numpy.fill_diagonal(distances, numpy.nan)
-        segmentReference = self.clusterElements(i)
+        segmentReference = self.cluster_elements(i)
         if Counter(segmentReference).most_common(1)[0][1] > 1:
             raise ValueError("Duplicate element in cluster.")
         df = pandas.DataFrame(distances, index=segmentReference, columns=segmentReference)
@@ -846,21 +846,21 @@ class SegmentClusterContainer(MutableSequence):
             segB = nearest
         return path, numpy.array(distsAlongPath)
 
-    def maxDist(self, i: int):
+    def max_dist(self, i: int):
         """
         :param i: Cluster index
         :return: The maximum dissimilarity between any two segments in cluster i.
         """
-        if self.distinctValues(i) < 2:
+        if self.distinct_values(i) < 2:
             # If cluster contains only one template, we define the (maximum) dissimilarity to itself to be zero.
             #   (Less than 1 template/segment should not happen, but we handle it equally and do not fail,
             #   should it happen.)
             return 0
-        dist = self.trilFlat(i)  # type: numpy.ndarray
+        dist = self.tril_flat(i)  # type: numpy.ndarray
         # noinspection PyArgumentList
         return dist.max()
 
-    def remotestSegments(self, i: int):
+    def remotest_segments(self, i: int):
         """
         Determine the segment with the maximum sum of dissimilarities to all other segments (A)
         and the segment farthest away from this (C).
@@ -881,7 +881,7 @@ class SegmentClusterContainer(MutableSequence):
         Clustering segments...
         DBSCAN epsilon: 0.476, minpts: 2
         1 clusters generated from 9 segments
-        >>> listOfClusters = cauldron.clustersOfUniqueSegments()
+        >>> listOfClusters = cauldron.clusters_of_unique_segments()
         >>> pprint(listOfClusters)
         [('DocTest (mixedamount bytes) DBSCAN eps 0.476 mpt 2',
           [(Cluster #00: 6 Seg.s ($d_{max}$=0.440, 2 3 4 bytes),
@@ -893,15 +893,15 @@ class SegmentClusterContainer(MutableSequence):
              (None,
               MessageSegment 4 bytes at (0, 4): 03020304 | values: (3, 2, 3...)])])]
         >>> vals = list()
-        >>> for i in range(len(cauldron.regularClusters)):
-        ...     idxA, idxC, segA, segC = cauldron.regularClusters.remotestSegments(i)
-        ...     cxDistances = cauldron.regularClusters.dcSubMatrix(i)
+        >>> for i in range(len(cauldron.regular_clusters)):
+        ...     idxA, idxC, segA, segC = cauldron.regular_clusters.remotest_segments(i)
+        ...     cxDistances = cauldron.regular_clusters.dc_sub_matrix(i)
         ...     directAC = cxDistances[idxA, idxC]
         ...     vals.append((
-        ...         cauldron.regularClusters.clusterLabel(i),
-        ...         cauldron.regularClusters.maxDist(i),
+        ...         cauldron.regular_clusters.cluster_label(i),
+        ...         cauldron.regular_clusters.max_dist(i),
         ...         directAC,
-        ...         cauldron.regularClusters.maxDist(i) == directAC  # mostly but not always True
+        ...         cauldron.regular_clusters.max_dist(i) == directAC  # mostly but not always True
         ...     ))
         >>> print(tabulate(vals))
         ---------------------------------------------------  -------  -------  -
@@ -911,30 +911,30 @@ class SegmentClusterContainer(MutableSequence):
         :param i: Cluster index
         :return: The two segments as MessageSegment and the index in the cluster elements list self.clusterElements(i).
         """
-        distances = self.dcSubMatrix(i)  # type: numpy.ndarray
+        distances = self.dc_sub_matrix(i)  # type: numpy.ndarray
         idxA = distances.sum(0).argmax()
         idxC = distances[idxA].argmax()
-        segA = self.clusterElements(i)[idxA]
-        segC = self.clusterElements(i)[idxC]
+        segA = self.cluster_elements(i)[idxA]
+        segC = self.cluster_elements(i)[idxC]
         return idxA, idxC, segA, segC
 
-    def elementLengths(self, i: int) -> numpy.ndarray:
+    def element_lengths(self, i: int) -> numpy.ndarray:
         """
         :param i: Cluster index.
         :return: The lengths in bytes of the elements in cluster i.
         """
-        segLens = numpy.array(list({e.length for e in self.clusterElements(i)}))
+        segLens = numpy.array(list({e.length for e in self.cluster_elements(i)}))
         return segLens
 
-    def charSegmentCount(self, i: int):
+    def char_segment_count(self, i: int):
         """
         :param i: Cluster index.
         :return: Number of character segments in cluster i.
         """
-        return len(filter_chars(self.clusterElements(i)))
+        return len(filter_chars(self.cluster_elements(i)))
 
     @staticmethod
-    def mostFrequentTypes(cluster: List[Tuple[str, TypedSegment]]):
+    def most_frequent_types(cluster: List[Tuple[str, TypedSegment]]):
         """
         :param cluster: Cluster as a list of labels and typed segments.
         :return: Sorted list of the most frequent types extraced from the element labels.
@@ -946,20 +946,20 @@ class SegmentClusterContainer(MutableSequence):
                                    key=lambda x: -x[1])
         return mostFrequentTypes
 
-    def distancesSortedByLargestExtent(self, i: int):
+    def distances_sorted_by_largest_extent(self, i: int):
         """
         :param i: Cluster index.
         :return: Dissimilarities of all elements in the cluster with index i
             sorted by the dissimilarity from the remotest segment in the cluster.
         """
-        smi = self.dcSubMatrix(i)
-        dfari = smi[self.remotestSegments(i)[0]]
-        cmi = self.clusterElements(i)
+        smi = self.dc_sub_matrix(i)
+        dfari = smi[self.remotest_segments(i)[0]]
+        cmi = self.cluster_elements(i)
         idxi = sorted(range(len(cmi)), key=lambda x: dfari[x])
         sfari = [cmi[e] for e in idxi]
         return self._distanceCalculator.distances_subset(sfari)
 
-    def traceMeanDiff(self, i: int):
+    def trace_mean_diff(self, i: int):
         """
         Difference of the first and the mean of all other diffs of all $k$-traces (sums of the
             $k$th superdiagonals) of the sorted dissimilarity matrix for the segments in this cluster.
@@ -970,7 +970,7 @@ class SegmentClusterContainer(MutableSequence):
         """
         #
         #
-        sortedSMi = self.distancesSortedByLargestExtent(i)
+        sortedSMi = self.distances_sorted_by_largest_extent(i)
         trMeans = [sortedSMi.trace(k) / (sortedSMi.shape[0] - k) for k in range(sortedSMi.shape[0])]
         return trMeans[1] / numpy.diff(trMeans[1:]).mean()
         # plt.pcolormesh(sortedSMi)
@@ -980,7 +980,7 @@ class SegmentClusterContainer(MutableSequence):
 
     # # # # # # # # # # # # # # # # # # # # # # # # # # #
 
-    def shapeIndicators(self, i: int):
+    def shape_indicators(self, i: int):
         """
         Heuristic indicators of whether the cluster with index i is linear-chain or chaotic/globular-blob shaped.
 
@@ -996,9 +996,9 @@ class SegmentClusterContainer(MutableSequence):
         :param i: Cluster index.
         :return: Tuple of three Boolean indicators. The two first for linear chained, the third for chaotic.
         """
-        path, distsAlongPath = self.traverseViaNearest(i)
-        maxD = self.maxDist(i)
-        distList = self.trilFlat(i)
+        path, distsAlongPath = self.traverse_via_nearest(i)
+        maxD = self.max_dist(i)
+        distList = self.tril_flat(i)
 
         # deal with extreme outliers for indiLinear3
         distMask = distList < numpy.percentile(distList, type(self)._il3q)
@@ -1014,7 +1014,7 @@ class SegmentClusterContainer(MutableSequence):
 
         return indiLinear1, indiLinear3, indiChaotic
 
-    def indiLinear1(self, i: int):
+    def indi_linear1(self, i: int):
         """
         One of multiple heuristic indicators of whether the cluster with index i is linear-chain shaped.
         see `self.shapeIndicators()`
@@ -1022,9 +1022,9 @@ class SegmentClusterContainer(MutableSequence):
         :param i: Cluster index.
         :return: True if the heuristic indicates a linear-chain shaped cluster, False otherwise.
         """
-        return self.shapeIndicators(i)[0]
+        return self.shape_indicators(i)[0]
 
-    def indiLinear3(self, i: int):
+    def indi_linear3(self, i: int):
         """
         One of multiple heuristic indicators of whether the cluster with index i is linear-chain shaped.
         see `self.shapeIndicators()`
@@ -1032,9 +1032,9 @@ class SegmentClusterContainer(MutableSequence):
         :param i: Cluster index.
         :return: True if the heuristic indicates a linear-chain shaped cluster, False otherwise.
         """
-        return self.shapeIndicators(i)[1]
+        return self.shape_indicators(i)[1]
 
-    def indiLinear4(self, i: int):
+    def indi_linear4(self, i: int):
         """
         One of multiple heuristic indicators of whether the cluster with index i is linear-chain shaped.
         Checks whether the difference of the first and the mean of all other diffs of all $k$-traces
@@ -1043,9 +1043,9 @@ class SegmentClusterContainer(MutableSequence):
         :param i: Cluster index.
         :return: True if the heuristic indicates a linear-chain shaped cluster, False otherwise.
         """
-        return self.traceMeanDiff(i) < self._il4t
+        return self.trace_mean_diff(i) < self._il4t
 
-    def indiChaotic(self, i: int):
+    def indi_chaotic(self, i: int):
         """
         Heuristic indicator of whether the cluster with index i is chaotic/globular-blob shaped.
         see `self.shapeIndicators()`
@@ -1053,9 +1053,9 @@ class SegmentClusterContainer(MutableSequence):
         :param i: Cluster index.
         :return: True if the heuristic indicates a chaotic/globular-blob shaped cluster, False otherwise.
         """
-        return self.shapeIndicators(i)[2]
+        return self.shape_indicators(i)[2]
 
-    def isAddr(self, i: int):
+    def is_addr(self, i: int):
         """
         Heuristic indicator of whether the cluster with index i contains address fields.
 
@@ -1063,11 +1063,11 @@ class SegmentClusterContainer(MutableSequence):
         :return: True if the heuristic indicates the named field types to be prevalent in the cluster i,
             False otherwise.
         """
-        return self.occurrenceLnPercentRank(i) < 35
+        return self.occurrence_ln_percent_rank(i) < 35
             # don't care about shape
             #  and self.shapeIndicators(i)[1:] == (True, False)  # don't care about indicator 1
 
-    def isSequence(self, i: int):
+    def is_sequence(self, i: int):
         """
         Heuristic indicator of whether the cluster with index i contains sequential numbering fields.
 
@@ -1075,10 +1075,10 @@ class SegmentClusterContainer(MutableSequence):
         :return: True if the heuristic indicates the named field types to be prevalent in the cluster i,
             False otherwise.
         """
-        return 70 <= self.occurrenceLnPercentRank(i) <= 92.5 \
-               and self.indiLinear4(i) == True and self.indiChaotic(i) == False
+        return 70 <= self.occurrence_ln_percent_rank(i) <= 92.5 \
+               and self.indi_linear4(i) == True and self.indi_chaotic(i) == False
 
-    def isIdFlagsInt(self, i: int):
+    def is_id_flags_int(self, i: int):
         """
         Heuristic indicator of whether the cluster with index i contains identifier, flags, or arbitrary integer fields.
 
@@ -1086,10 +1086,10 @@ class SegmentClusterContainer(MutableSequence):
         :return: True if the heuristic indicates the named field types to be prevalent in the cluster i,
             False otherwise.
         """
-        return self.occurrenceLnPercentRank(i) > 85 \
-               and all(2 <= self.elementLengths(i)) and all(self.elementLengths(i) <= 4)
+        return self.occurrence_ln_percent_rank(i) > 85 \
+               and all(2 <= self.element_lengths(i)) and all(self.element_lengths(i) <= 4)
 
-    def isTimestamp(self, i: int):
+    def is_timestamp(self, i: int):
         """
         Heuristic indicator of whether the cluster with index i contains timestamp fields.
 
@@ -1097,11 +1097,11 @@ class SegmentClusterContainer(MutableSequence):
         :return: True if the heuristic indicates the named field types to be prevalent in the cluster i,
             False otherwise.
         """
-        return self.occurrenceLnPercentRank(i) > 95 \
-               and self.indiLinear4(i) == False and self.indiChaotic(i) == True \
-               and all(3 <= self.elementLengths(i)) and all(self.elementLengths(i) <= 8)
+        return self.occurrence_ln_percent_rank(i) > 95 \
+               and self.indi_linear4(i) == False and self.indi_chaotic(i) == True \
+               and all(3 <= self.element_lengths(i)) and all(self.element_lengths(i) <= 8)
 
-    def isPayload(self, i: int):
+    def is_payload(self, i: int):
         """
         Heuristic indicator of whether the cluster with index i contains payload fields.
         Currently only considers character sequences as payload.
@@ -1111,10 +1111,10 @@ class SegmentClusterContainer(MutableSequence):
             False otherwise.
         """
         # CHARS        [ or (BYTES > 8) ]
-        return self.charSegmentCount(i) / len(self.clusterElements(i)) > .80 # \
+        return self.char_segment_count(i) / len(self.cluster_elements(i)) > .80 # \
                # or all(self.elementLengths(i) > 8)
 
-    def isPad(self, i: int):
+    def is_pad(self, i: int):
         """
         Heuristic indicator of whether the cluster with index i contains padding fields.
 
@@ -1122,39 +1122,39 @@ class SegmentClusterContainer(MutableSequence):
         :return: True if the heuristic indicates the named field types to be prevalent in the cluster i,
             False otherwise.
         """
-        valCnt = Counter(chain.from_iterable(e.values for e in self.clusterElements(i)))
+        valCnt = Counter(chain.from_iterable(e.values for e in self.cluster_elements(i)))
         mcVal, mcCnt = valCnt.most_common(1)[0]
         # most common is null byte and nulls are almost the exclusive content
         return mcVal == 0 and mcCnt / sum(valCnt.values()) > .95
 
     @property
-    def clusterIndices(self):
+    def cluster_indices(self):
         """
         :return: Range of all valid cluster indices in this container.
         """
         return range(len(self))
 
-    def semanticTypeHypotheses(self):
+    def semantic_type_hypotheses(self):
         """
         :return: String value of the most probably field type according to the heuristic about the semantics
             of the fields in the clusters of this container.
             A dict of indices mapped to the semantic hypthesis for the respective cluster
         """
         hypo = dict()
-        for i in self.clusterIndices:
-            if self.isPad(i):
+        for i in self.cluster_indices:
+            if self.is_pad(i):
                 hypo[i] = "pad"
-            elif self.distinctValues(i) <= 3:
+            elif self.distinct_values(i) <= 3:
                 hypo[i] = None          # Flags/Addresses? see singular cluster rules for flags/id/addr
-            elif self.isPayload(i):     # prio 0
+            elif self.is_payload(i):     # prio 0
                 hypo[i] = "payload"
-            elif self.isTimestamp(i):   # prio 2 (swapped to 1)
+            elif self.is_timestamp(i):   # prio 2 (swapped to 1)
                 hypo[i] = "timestamp"
-            elif self.isIdFlagsInt(i):  # prio 1 (swapped to 2)
+            elif self.is_id_flags_int(i):  # prio 1 (swapped to 2)
                 hypo[i] = "id/flags/int"
-            elif self.isSequence(i):    # prio 3
+            elif self.is_sequence(i):    # prio 3
                 hypo[i] = "addr/seq"  # "sequence"  TODO try to use distribution of values (equally distributed dissimilarities?)
-            elif self.isAddr(i):        # prio 4
+            elif self.is_addr(i):        # prio 4
                 hypo[i] = "addr/seq"  # "addr"
             else:
                 hypo[i] = None
@@ -1168,7 +1168,7 @@ class SegmentClusters(SegmentClusterContainer):
     functions to plot and print cluster properties, representations, and hypothesis statistics.
     """
 
-    def plotDistances(self, i: int, specimens: SpecimenLoader, comparator=None, report_folder: str = None):
+    def plot_distances(self, i: int, specimens: SpecimenLoader, comparator=None, report_folder: str = None):
         """
         Plot the dissimilarities between all segments of the given cluster in this container as Topology Plots.
 
@@ -1178,32 +1178,32 @@ class SegmentClusters(SegmentClusterContainer):
         :param comparator: Compare to ground truth, if available.
         :param report_folder: Optional output directory for the saved figure.
         """
-        if len(self.clusterElements(i)) < 2:
-            print("Too few elements to plot in", self.clusterLabel(i), "Ignoring it.")
+        if len(self.cluster_elements(i)) < 2:
+            print("Too few elements to plot in", self.cluster_label(i), "Ignoring it.")
             return
-        dists = self.dcSubMatrix(i)
+        dists = self.dc_sub_matrix(i)
         postfix = ""
         fnLabels = None
         if comparator:
-            fnLabels = [set([comparator.lookupField(bs)[1] for bs in seg.base_segments]
-                            if isinstance(seg, Template) else [comparator.lookupField(seg)[1]]) for seg in dists]
+            fnLabels = [set([comparator.lookup_field(bs)[1] for bs in seg.base_segments]
+                            if isinstance(seg, Template) else [comparator.lookup_field(seg)[1]]) for seg in dists]
             fnLabels = [next(iter(fl)) if len(fl) == 1 else repr(fl)[1:-1].replace("'", "") for fl in fnLabels]
             postfix = "-fnLabeled"
         sdp = DistancesPlotter(specimens, f"distances-cluster{i}" + postfix, False)
         if comparator:
-            sdp.plotManifoldDistances(self.clusterElements(i), dists, numpy.array(fnLabels))
+            sdp.plotManifoldDistances(self.cluster_elements(i), dists, numpy.array(fnLabels))
         else:
-            idxA, idxC, segA, segC = self.remotestSegments(i)
-            labels = [None]*len(self.clusterElements(i))
+            idxA, idxC, segA, segC = self.remotest_segments(i)
+            labels = [None]*len(self.cluster_elements(i))
             labels[idxA] = "A"
             labels[idxC] = "C"
-            sdp.plotManifoldDistances(self.clusterElements(i), dists, numpy.array(labels))
-        sdp.axesFlat[1].set_title(self.clusterLabel(i))
+            sdp.plotManifoldDistances(self.cluster_elements(i), dists, numpy.array(labels))
+        sdp.axesFlat[1].set_title(self.cluster_label(i))
         if report_folder is not None:
             os.makedirs(report_folder, exist_ok=True)
         sdp.writeOrShowFigure(plotfolder=report_folder)
 
-    def plotDistributions(self, specimens: SpecimenLoader):
+    def plot_distributions(self, specimens: SpecimenLoader):
         """
         Plot the dissimilarity distribution density per cluster in this container.
 
@@ -1215,10 +1215,10 @@ class SegmentClusters(SegmentClusterContainer):
         subTitles = list()
         # spn: sub plot number, clu: cluster
         for spn in range(len(self)):
-            cl = self.clusterLabel(spn)
+            cl = self.cluster_label(spn)
             subTitles.append(cl)
 
-            dist = self.trilFlat(spn)
+            dist = self.tril_flat(spn)
             cnts, bins, _ = mmp.axes[spn].hist(dist, bins=30)
             # mmp.axes[spn].legend()
 
@@ -1229,7 +1229,7 @@ class SegmentClusters(SegmentClusterContainer):
         mmp.nameEachAx(subTitles)
         mmp.writeOrShowFigure()
 
-    def plotPincipalComponents(self, specimens: SpecimenLoader, sampleSize=None):
+    def plot_principal_components(self, specimens: SpecimenLoader, sampleSize=None):
         """
         Print up to the first ten eigenvalues of the covariance matrix of the dissimilarities per cluster.
 
@@ -1243,16 +1243,16 @@ class SegmentClusters(SegmentClusterContainer):
         subTitles = list()
         vals = list()
         for i in range(len(self)):
-            cl = self.clusterLabel(i)
+            cl = self.cluster_label(i)
             subTitles.append(cl)
             if sampleSize is not None:
-                if len(self.clusterElements(i)) < sampleSize:
-                    print("Ignoring cluster", cl, "with element count", len(self.clusterElements(i)))
+                if len(self.cluster_elements(i)) < sampleSize:
+                    print("Ignoring cluster", cl, "with element count", len(self.cluster_elements(i)))
                     continue
                 dists = self._distanceCalculator.distances_subset(
-                    numpy.random.choice(self.clusterElements(i), sampleSize, False))
+                    numpy.random.choice(self.cluster_elements(i), sampleSize, False))
             else:
-                dists = self.dcSubMatrix(i)
+                dists = self.dc_sub_matrix(i)
             cov = numpy.cov(dists)
             eigenValuesAndVectors = numpy.linalg.eigh(cov)
             vals.append((cl, *eigenValuesAndVectors[0][10::-1]))
@@ -1271,7 +1271,7 @@ class SegmentClusters(SegmentClusterContainer):
         :param i: Cluster index.
         :return: True if the Shapiro-Wilk test passes, False otherwise.
         """
-        dists = self.trilFlat(i)
+        dists = self.tril_flat(i)
         subsDists = numpy.random.choice(dists, 5000, False) if len(dists) > 5000 else dists
         # noinspection PyUnresolvedReferences
         return scipy.stats.shapiro(subsDists)[1] > 0.05
@@ -1285,7 +1285,7 @@ class SegmentClusters(SegmentClusterContainer):
         :return: Tuple of mode, median, mean, standard deviation, and skewedness
             calculated from the dissimilarities in the cluster i.
         """
-        dists = self.trilFlat(i)
+        dists = self.tril_flat(i)
         # noinspection PyUnresolvedReferences
         mode = scipy.stats.mode(dists).mode[0]
         median = numpy.median(dists)
@@ -1294,7 +1294,7 @@ class SegmentClusters(SegmentClusterContainer):
         skn = (mode - median) / stdev
         return mode, median, mean, stdev, skn
 
-    def occurrencePercentile(self, i: int, q=95):
+    def occurrence_percentile(self, i: int, q=95):
         """
         Percentile with the given q of the value occurrence frequencies in cluster i.
 
@@ -1311,10 +1311,10 @@ class SegmentClusters(SegmentClusterContainer):
         :param i: Cluster index.
         :return: Direct eigenvalues up to rank.
         """
-        dists = self.dcSubMatrix(i)
+        dists = self.dc_sub_matrix(i)
         return numpy.absolute(scipy.linalg.eigh(dists)[0])[:rank]
 
-    def eig_hasDirection(self, i: int):
+    def eig_has_direction(self, i: int):
         """
         Deprecated.
 
@@ -1325,7 +1325,7 @@ class SegmentClusters(SegmentClusterContainer):
         dirFactThresh = 5
         ew = self.eig_eigw(i,2)
         # ew0diff1 = ew[0] > 2 * ev[1]  # this distinguishes nothing helpful
-        ew0snf = ew[0] > dirFactThresh * self.maxDist(i)
+        ew0snf = ew[0] > dirFactThresh * self.max_dist(i)
         return ew0snf # and ew0diff1
 
     def pc_percentile(self, i: int, q=85):
@@ -1337,7 +1337,7 @@ class SegmentClusters(SegmentClusterContainer):
         :param q: Quantile.
         :return: The percentile value.
         """
-        dists = self.dcSubMatrix(i)
+        dists = self.dc_sub_matrix(i)
         cov = numpy.cov(dists)
         eigenValuesAndVectors = numpy.linalg.eigh(cov)
         return numpy.percentile(eigenValuesAndVectors[0], q)
@@ -1358,18 +1358,18 @@ class SegmentClusters(SegmentClusterContainer):
             * the variance of dissimilarities concentrated on first PCs,
             * and the number of differing values in the cluster i.
         """
-        eigenValuesAndVectors = numpy.linalg.eigh(numpy.cov(self.dcSubMatrix(i)))
+        eigenValuesAndVectors = numpy.linalg.eigh(numpy.cov(self.dc_sub_matrix(i)))
         p95 = self.pc_percentile(i, q)
         pcS = sum(eigenValuesAndVectors[0] > p95)  # larger 1: "has extent"
         return (
-            self.clusterLabel(i),
+            self.cluster_label(i),
             sum(eigenValuesAndVectors[0][:-2]) / sum(eigenValuesAndVectors[0][-2:]),
             p95,
             pcS,
-            pcS / self.distinctValues(i),  # value > 0.1: ratio of significant PCs among all components,
+            pcS / self.distinct_values(i),  # value > 0.1: ratio of significant PCs among all components,
             # works as indicator for shape in nbns, not for smb
             # interpretation: variance of dissimilarities concentrated on first PCs.
-            self.distinctValues(i)
+            self.distinct_values(i)
         )
 
     def entropy(self, i: int):
@@ -1381,10 +1381,10 @@ class SegmentClusters(SegmentClusterContainer):
         :param i: Cluster index.
         :return: The empirical cummulative distribution function of the cluster i.
         """
-        dist = self.trilFlat(i)  # type: numpy.ndarray
+        dist = self.tril_flat(i)  # type: numpy.ndarray
         return ecdf(list(dist))
 
-    def plotECDFs(self, specimens: SpecimenLoader):
+    def plot_ecdfs(self, specimens: SpecimenLoader):
         """
         Plot the empirical cummulative distribution function of the cluster i.
 
@@ -1395,7 +1395,7 @@ class SegmentClusters(SegmentClusterContainer):
         mmp = MultiMessagePlotter(specimens, plotTitle, math.ceil(len(self)))
         subTitles = list()
         for spn in range(len(self)):
-            cl = self.clusterLabel(spn)
+            cl = self.cluster_label(spn)
             print(cl)
             subTitles.append(cl)
 
@@ -1404,15 +1404,15 @@ class SegmentClusters(SegmentClusterContainer):
         mmp.nameEachAx(subTitles)
         mmp.writeOrShowFigure()
 
-    def triangularDistances(self, i: int):
+    def triangular_distances(self, i: int):
         """
         Evaluate triangle inequality for the remotest elements in the given cluster.
 
         :param i: Cluster index.
         :return: Values of how much longer the detour over any B is than the direct path A--C in the cluster i.
         """
-        idxA, idxC, segA, segC = self.remotestSegments(i)
-        distances = self.dcSubMatrix(i)
+        idxA, idxC, segA, segC = self.remotest_segments(i)
+        distances = self.dc_sub_matrix(i)
         directAC = distances[idxA,idxC]
 
         viaB = distances[idxA] + distances[idxC]
@@ -1425,7 +1425,7 @@ class SegmentClusters(SegmentClusterContainer):
         return detourB
         # TODO how to compare to a single threshold (as a tuned parameter)?
 
-    def shapeStats(self, filechecker: StartupFilecheck, doPrint=False, output_dir: str = None):
+    def shape_stats(self, filechecker: StartupFilecheck, doPrint=False, output_dir: str = None):
         """
         Collects the different shape statistics that are the basis for sematic heuristics
         of the clusters in this container. Writes the cluster shape statistics to a CSV and returns it as a list.
@@ -1441,14 +1441,14 @@ class SegmentClusters(SegmentClusterContainer):
 
         vals = list()
         for i in range(len(self)):
-            if self.distinctValues(i) < 2:
-                print("Omit cluster with less than two elements", self.clusterLabel(i), "(id/flags?)")
+            if self.distinct_values(i) < 2:
+                print("Omit cluster with less than two elements", self.cluster_label(i), "(id/flags?)")
                 continue
 
-            idxA, idxC, segA, segC = self.remotestSegments(i)
-            path, distsAlongPath = self.traverseViaNearest(i)
-            maxD = self.maxDist(i)
-            distList = self.trilFlat(i)
+            idxA, idxC, segA, segC = self.remotest_segments(i)
+            path, distsAlongPath = self.traverse_via_nearest(i)
+            maxD = self.max_dist(i)
+            distList = self.tril_flat(i)
 
             # deal with extreme outliers for indiLinear3
             distMask = distList < numpy.percentile(distList, type(self)._il3q)
@@ -1467,7 +1467,7 @@ class SegmentClusters(SegmentClusterContainer):
             # indicates probable blob/chaotic cluster
             indiChaotic = bool(sum(distsAlongPath) > maxD * 1.2 * math.log(len(path)))
             # everything else: probable non-linear (multi-linear) substructure
-            assert self.shapeIndicators(i) == (indiLinear1, indiLinear3, indiChaotic)
+            assert self.shape_indicators(i) == (indiLinear1, indiLinear3, indiChaotic)
 
             # shorter float can cause "RuntimeWarning: overflow encountered in reduce" for large clusters
             distStd = numpy.std(distList, dtype=numpy.float64)
@@ -1475,7 +1475,7 @@ class SegmentClusters(SegmentClusterContainer):
 
             # collect statistics
             vals.append((
-                self.clusterLabel(i),
+                self.cluster_label(i),
                 numpy.mean(distList),
                 distStd,
                 maxD,
@@ -1488,20 +1488,20 @@ class SegmentClusters(SegmentClusterContainer):
                 numpy.percentile(distsAlongPath, 95),
                 diapStdwoO,
                 distStdwoO,
-                self.traceMeanDiff(i),
+                self.trace_mean_diff(i),
 
                 indiLinear1,
                 indiLinear2,
                 indiLinear3,
-                self.indiLinear4(i),
+                self.indi_linear4(i),
                 indiChaotic,
 
-                math.log(self.occurrenceSum(i)),
-                self.occurrenceLnPercentRank(i),
-                self.occurrencePercentile(i),
+                math.log(self.occurrence_sum(i)),
+                self.occurrence_ln_percent_rank(i),
+                self.occurrence_percentile(i),
                 numpy.std(self.occurrences(i)),
                 numpy.median(self.occurrences(i)),
-                self.distinctValues(i),
+                self.distinct_values(i),
             ))
         headers = [
             "cluster", "meanDist", "stdDist", "maxDist", "distsAlongPath", "detour", "segCinPath", "pathLength",
@@ -1522,11 +1522,11 @@ class SegmentClusters(SegmentClusterContainer):
             statisticscsv.writerows(vals)
         return vals
 
-    def routingPath(self, i: int):
+    def routing_path(self, i: int):
         """Not implemented."""
         raise NotImplementedError("Find a routing algorithm to find the shortest path from the most distant elements.")
 
-    def linkedClustersStats(self):
+    def linked_clusters_stats(self):
         """
         Determine nearby (single-linked) clusters with very similar densities to evaluate
         the criteria used to merge clusters.
@@ -1535,21 +1535,21 @@ class SegmentClusters(SegmentClusterContainer):
         :return: The values used to determine whether to merge clusters.
         """
         # median values for the 1-nearest neighbor ("minimum" dissimilarity).
-        minmedians = [numpy.median([self._distanceCalculator.neighbors(ce, self.clusterElements(i))[1][1]
-                                  for ce in self.clusterElements(i)])
-                    for i in self.clusterIndices]
+        minmedians = [numpy.median([self._distanceCalculator.neighbors(ce, self.cluster_elements(i))[1][1]
+                                  for ce in self.cluster_elements(i)])
+                    for i in self.cluster_indices]
         # minmeans = [numpy.mean([self._distanceCalculator.neighbors(ce, self.clusterElements(i))[1][1]
         #                         for ce in self.clusterElements(i)])
         #             for i in self.clusterIndices()]
-        maxdists = [self.maxDist(i) for i in self.clusterIndices]
+        maxdists = [self.max_dist(i) for i in self.cluster_indices]
 
-        trils = [self.trilFlat(i) for i in self.clusterIndices]
-        cpDists = { (i, j): self._distanceCalculator.distances_subset(self.clusterElements(i), self.clusterElements(j))
-            for i, j in combinations(self.clusterIndices, 2) }
+        trils = [self.tril_flat(i) for i in self.cluster_indices]
+        cpDists = { (i, j): self._distanceCalculator.distances_subset(self.cluster_elements(i), self.cluster_elements(j))
+            for i, j in combinations(self.cluster_indices, 2) }
         # plt.plot(*ecdf(next(iter(cpDists.values())).flat))
 
         vals = list()
-        for i, j in combinations(self.clusterIndices, 2):
+        for i, j in combinations(self.cluster_indices, 2):
             # density in $\epsilon$-neighborhood around nearest points between similar clusters
             #   $\epsilon$-neighborhood: link segments (closest in two clusters) s_lc_ic_j
             #   d(s_lc_ic_j, s_k) <= $\epsilon$ for all (s_k in c_i) != s_lc_ic_j
@@ -1560,17 +1560,17 @@ class SegmentClusters(SegmentClusterContainer):
             # extent of the smaller cluster
             smallClusterExtent = maxdists[smallCluster]
             # density as median dissimilarities in $\epsilon$-neighborhood with smallClusterExtent as $\epsilon$
-            dists2linki = numpy.delete(self.dcSubMatrix(i)[coordmin[0]], coordmin[0])
-            dists2linkj = numpy.delete(self.dcSubMatrix(j)[coordmin[1]], coordmin[1])
+            dists2linki = numpy.delete(self.dc_sub_matrix(i)[coordmin[0]], coordmin[0])
+            dists2linkj = numpy.delete(self.dc_sub_matrix(j)[coordmin[1]], coordmin[1])
             densityi = numpy.median(dists2linki[dists2linki <= smallClusterExtent / 2])
             densityj = numpy.median(dists2linkj[dists2linkj <= smallClusterExtent / 2])
 
             trili = trils[i]
             trilj = trils[j]
             vals.append((
-                self.clusterLabel(i),                       # 0
+                self.cluster_label(i),                       # 0
                 trili.mean(), trili.std(), minmedians[i],   # 1, 2, 3
-                self.clusterLabel(j),                       # 4
+                self.cluster_label(j),                       # 4
                 trilj.mean(), trilj.std(), minmedians[j],   # 5, 6, 7
                 cpDists[(i, j)].min(),                      # 8
                 cpDists[(i, j)].max(),                      # 9

@@ -604,7 +604,7 @@ class SMB325(SMB):
 
     # noinspection PyUnusedLocal
     @staticmethod
-    def _hookGssapi(value, siblings) -> List[Tuple[str, str]]:
+    def _hook_gssapi(value, siblings) -> List[Tuple[str, str]]:
         """
         Hook to return the value of "Unknown Transaction2 Parameters". See :func:`walkSubTree()`.
 
@@ -617,7 +617,7 @@ class SMB325(SMB):
 
     # noinspection PyUnusedLocal
     @staticmethod
-    def _hookAppendNetServerEnum2(value, siblings) -> None:
+    def _hook_append_net_server_enum2(value, siblings) -> None:
         """
         Hook to fail on LANMAN's Function Code: NetServerEnum2 (104).
 
@@ -635,7 +635,7 @@ class SMB325(SMB):
 
     # noinspection PyUnusedLocal
     @staticmethod
-    def _hookAppendUnknownTransParams(value, siblings) -> List[Tuple[str, str]]:
+    def _hook_append_unknown_trans_params(value, siblings) -> List[Tuple[str, str]]:
         """
         Hook to return the value of "Unknown Transaction2 Parameters". See :func:`walkSubTree()`.
 
@@ -648,7 +648,7 @@ class SMB325(SMB):
 
     # noinspection PyUnusedLocal
     @staticmethod
-    def _hookAppendUnknownTransData(value, siblings) -> List[Tuple[str, str]]:
+    def _hook_append_unknown_trans_data(value, siblings) -> List[Tuple[str, str]]:
         """
         Hook to return the value of "Unknown Transaction2 Parameters". See :func:`walkSubTree()`.
 
@@ -660,7 +660,7 @@ class SMB325(SMB):
         return [('unknownTrans2data', value),]
 
     @staticmethod
-    def _hookAppendUnknownTransReqBytes(value, siblings) -> Union[List[Tuple[str, str]], None]:
+    def _hook_append_unknown_trans_req_bytes(value, siblings) -> Union[List[Tuple[str, str]], None]:
         """
         Hook to return the value of "Unknown Transaction2 Parameters". See :func:`walkSubTree()`.
 
@@ -674,7 +674,7 @@ class SMB325(SMB):
 
     # noinspection PyUnusedLocal
     @staticmethod
-    def _hookNTIOCTLDatatrail(value: list, siblings: List[Tuple[str, str]]) -> Union[List[Tuple[str, str]], None]:
+    def _hook_ntioctl_data_trail(value: list, siblings: List[Tuple[str, str]]) -> Union[List[Tuple[str, str]], None]:
         """
         Hook to append the trail of 'NT IOCTL Data' that is omitted in the dissector.
         Return the constant value 50006900. (This is not generic: the value is non-static!)
@@ -695,23 +695,23 @@ class SMB325(SMB):
 
     # noinspection PyUnresolvedReferences
     prehooks = {
-        'gss-api_raw': _hookGssapi.__func__,
-        'ntlmssp.version.ntlm_current_revision_raw': ParsingConstants._hookAppendThreeZeros,
+        'gss-api_raw': _hook_gssapi.__func__,
+        'ntlmssp.version.ntlm_current_revision_raw': ParsingConstants._hook_append_three_zeros,
     }
 
     # noinspection PyUnresolvedReferences
     posthooks = {
-        'lanman.function_code': _hookAppendNetServerEnum2.__func__,
-        'smb.dfs.referral.version': ParsingConstants._hookRaiseNotImpl,
-        'dcerpc.cn_num_ctx_items': ParsingConstants._hookAppendThreeZeros,
-        'Unknown Transaction2 Parameters': _hookAppendUnknownTransParams.__func__,
-        'Unknown Transaction2 Data': _hookAppendUnknownTransData.__func__,
-        'smb.reserved': _hookAppendUnknownTransReqBytes.__func__,
+        'lanman.function_code': _hook_append_net_server_enum2.__func__,
+        'smb.dfs.referral.version': ParsingConstants._hook_raise_not_impl,
+        'dcerpc.cn_num_ctx_items': ParsingConstants._hook_append_three_zeros,
+        'Unknown Transaction2 Parameters': _hook_append_unknown_trans_params.__func__,
+        'Unknown Transaction2 Data': _hook_append_unknown_trans_data.__func__,
+        'smb.reserved': _hook_append_unknown_trans_req_bytes.__func__,
         # 'NT IOCTL Data': _hookNTIOCTLDatatrail.__func__,
     }
 
     hooks = {
-        'smb2.fsctl.wait.name': ParsingConstants._hookRemoveField,
+        'smb2.fsctl.wait.name': ParsingConstants._hook_remove_field,
     }
 
 

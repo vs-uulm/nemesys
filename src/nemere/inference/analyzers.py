@@ -1102,7 +1102,7 @@ class HorizonBitcongruence(BitCongruence):
     >>> analyzer = MessageAnalyzer.find_existing_analysis(HorizonBitcongruence, MessageAnalyzer.U_BYTE, l4, (2,))
     >>> a = []
     >>> for l4,rm in comparator.messages.items():
-    ...     a.append((len(l4.data), comparator.fieldEndsPerMessage(rm)[-1]))
+    ...     a.append((len(l4.data), comparator.field_ends_per_message(rm)[-1]))
 
 
     """

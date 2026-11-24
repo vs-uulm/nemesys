@@ -42,7 +42,7 @@ def plotComponentAnalysis(
     """
     true_offsets: List[int] = []
     for bs in pca_relocator.similar_segments.base_segments:
-        fe = comparator.fieldEndsPerMessage(bs.analyzer.message)
+        fe = comparator.field_ends_per_message(bs.analyzer.message)
         offs, nxt_offs = pca_relocator.similar_segments.padded_position(bs)
         true_offsets.extend(o - offs for o in fe if offs <= o <= nxt_offs)
     tru_off_cnt = Counter(true_offsets)
@@ -143,7 +143,7 @@ def plotMinMeanMaxSignals(
     When ``mark_inflections=True`` and analyzers are ``BitCongruenceDeltaGauss`` instances,
     also plots raw bit-congruence deltas and inflection markers.
     """
-    field_ends = [comparator.fieldEndsPerMessage(ana.message) for ana in analyzers_mmm]
+    field_ends = [comparator.field_ends_per_message(ana.message) for ana in analyzers_mmm]
 
     mmp = MultiMessagePlotter(specimens, title, len(analyzers_mmm), 1, interactive)
     mmp._autoLegend = False

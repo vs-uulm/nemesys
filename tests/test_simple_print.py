@@ -331,7 +331,7 @@ class TestComparingPrinter(unittest.TestCase):
                     segs = [MessageSegment(ana, 0, 4), MessageSegment(ana, 4, len(m.data) - 4)]
                 else:
                     segs = [MessageSegment(ana, 0, len(m.data))]
-                fms = BaseDissectorMatcher(self.comparator, segs).calcFMS()
+                fms = BaseDissectorMatcher(self.comparator, segs).calc_fms()
                 fms.symbol = segs
                 format_metrics[m] = fms
 

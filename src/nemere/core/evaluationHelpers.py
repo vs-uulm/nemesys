@@ -877,8 +877,8 @@ class TrueFieldNameOverlays(TrueOverlays):
         # all true fields of one field type (tshark name)
         trueFieldNames = defaultdict(list)
         for absmsg, msgsegs in trueSegmentedMessages.items():
-            pm = comparator.parsedMessages[comparator.specimens.message_pool[absmsg]]
-            fnames = pm.getFieldNames()
+            pm = comparator.parsed_messages[comparator.specimens.message_pool[absmsg]]
+            fnames = pm.get_field_names()
             # here we assume that the fnames and msgsegs are in the same order (and have the same amount),
             # which should be the case if ParsedMessage works correctly and trueSegmentedMessages was not tampered with.
             assert len(msgsegs) == len(fnames)

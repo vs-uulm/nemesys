@@ -197,20 +197,20 @@ class TestParsedMessage(unittest.TestCase):
         """Import DHCP and DNS traces as samples using netzob's PCAPImporter."""
         self.dhcp = PCAPImporter.read_file(TESTDHCP, importLayer = 1)
         self.dns  = PCAPImporter.read_file(TESTDNS,  importLayer = 1)
-        self.dhcpPms = DirectParsedMessage.parseMultiple(self.dhcp)
+        self.dhcpPms = DirectParsedMessage.parse_multiple(self.dhcp)
         self.dnsPms = []
 
     def test_printUnknownTypes(self):
         """Test parsing of DHCP and validate by printUnknownTypes which should return nothing if everything is fine."""
         with captured_output() as (out, err):
-            for parsed in self.dhcpPms.values(): parsed.printUnknownTypes()
+            for parsed in self.dhcpPms.values(): parsed.print_unknown_types()
         output = out.getvalue().strip()
         self.assertEqual(output, '')
 
     def test_parseMultiple(self):
         """Test parsing of DNS which should return basically nothing."""
         with captured_output() as (out, err):
-            self.dnsPms = DirectParsedMessage.parseMultiple(self.dns)
+            self.dnsPms = DirectParsedMessage.parse_multiple(self.dns)
         output = out.getvalue().strip()
         self.assertEqual(output, 'Wait for tshark output (max 20s)...')
 
@@ -218,7 +218,7 @@ class TestParsedMessage(unittest.TestCase):
         """Test retrieving field values by name."""
         with captured_output() as (out, err):
             for pms in self.dhcpPms.values():
-                elements = pms.getValuesByName("dhcp.option.request_list")  # cookie
+                elements = pms.get_values_by_name("dhcp.option.request_list")  # cookie
                 if not isinstance(elements,bool) and elements:
                      print(elements)
         output = out.getvalue().strip()
@@ -235,11 +235,11 @@ class TestParsedMessage(unittest.TestCase):
     def test_getCompatibleConstants(self):
         """Test retrieval of ParsingConstants compatible to the installed tshark instance"""
         from nemere.validation.parsingConstants import ParsingConstants
-        pc = DirectParsedMessage.getCompatibleConstants()
+        pc = DirectParsedMessage.get_compatible_constants()
         self.assertIsInstance(pc, ParsingConstants)
         firstMessage = next(iter(self.dhcpPms.values()))
         with self.assertRaises(TypeError):
-            firstMessage.getCompatibleConstants()
+            firstMessage.get_compatible_constants()
 
 if __name__ == '__main__':
     unittest.main()

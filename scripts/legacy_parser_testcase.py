@@ -15,12 +15,12 @@ for tjson in testjsons[8:9]:
     pm = DirectParsedMessage(None, layernumber=4)
     invalidpm: Optional[DirectParsedMessage] = None
     try:
-        pm._parseJSON(tjson)
-        fields = pm.getFieldNames()
+        pm._parse_json(tjson)
+        fields = pm.get_field_names()
         if fields:
             print(fields)
     except DissectionIncomplete as diserr:
-        invalidpm = diserr.invalidParsedMessage
+        invalidpm = diserr.invalid_parsed_message
     except DissectionInvalidError as diserr:
         print(diserr)
         continue
@@ -31,11 +31,11 @@ for tjson in testjsons[8:9]:
         offset = len(pm.framebytes) - len(pm.protocolbytes)
         print(invalidpm.framebytes)
         print(offset*" " + invalidpm.protocolbytes)
-        print(invalidpm.getFieldValues())
+        print(invalidpm.get_field_values())
     else:
         print("### Everything is OK ###")
-        print(pm.getFieldNames())
-        print(pm.getFieldValues())
+        print(pm.get_field_names())
+        print(pm.get_field_values())
         offset = len(pm.framebytes) - len(pm.protocolbytes)
         print(offset*" " + pm.protocolbytes)
         print(pm.framebytes)

@@ -28,7 +28,7 @@ class Field(Layer):
     length: int
     value3: int
     value4: int
-    originalRaw: Optional[str] = field(init=False, repr=False, compare=False, default=None)
+    original_raw: Optional[str] = field(init=False, repr=False, compare=False, default=None)
 
 
 class OffsetMap(Sized):
@@ -37,9 +37,9 @@ class OffsetMap(Sized):
         self.offsetmap = list(range(layer.offset, layer.offset + layer.length))
         if subfields:
             for subfield in subfields:
-                self.removeOffset(subfield)
+                self.remove_offset(subfield)
 
-    def removeOffset(self, subfield: Layer):
+    def remove_offset(self, subfield: Layer):
         if isinstance(subfield, Field):
             for offset in range(subfield.offset, subfield.offset + subfield.length):
                 if offset in self.offsetmap:
@@ -48,10 +48,10 @@ class OffsetMap(Sized):
     def __len__(self):
         return len(self.offsetmap)
 
-    def hasGaps(self):
+    def has_gaps(self):
         return len(self.offsetmap) > 0
 
-    def _findContinuousSequences(self) -> List[Tuple[int, int]]:
+    def _find_continuous_sequences(self) -> List[Tuple[int, int]]:
         offsetmap = sorted(set(self.offsetmap))
         if not offsetmap:
             return []
@@ -71,11 +71,11 @@ class OffsetMap(Sized):
 
         return result
 
-    def clearOffsetMap(self):
+    def clear_offset_map(self):
         self.offsetmap = []
 
-    def healUncoveredFields(self):
-        uncoveredOffsetsAndLengths = self._findContinuousSequences()
+    def heal_uncovered_fields(self):
+        uncoveredOffsetsAndLengths = self._find_continuous_sequences()
         dummyFields: List[Field] = list()
         for offset, length in uncoveredOffsetsAndLengths:
             superfieldHexOffset = (offset - self.layer.offset) * 2

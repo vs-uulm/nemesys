@@ -97,7 +97,7 @@ class ICMP(ParsingConstants):
     TYPELOOKUP['icmp.mpls.ttl'] = '???'  # has value: 01
 
     hooks = {
-        'icmp.mpls.exp': ParsingConstants._hookRemoveField,
+        'icmp.mpls.exp': ParsingConstants._hook_remove_field,
     }
 
 class ICMP422(ICMP):

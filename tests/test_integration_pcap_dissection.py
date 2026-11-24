@@ -151,7 +151,7 @@ class TestDissectionIntegration:
         # Frame requires: raw, protocolStack, metadata, layers, json
         dummy_frame = Frame(
             raw="00" * abs_base_offset + payload_hex,  # Fake full L2 frame hex string
-            protocolStack=["eth", "ip", "udp", "custom_udp"],
+            protocol_stack=["eth", "ip", "udp", "custom_udp"],
             metadata={
                 "frame.number": "2",
                 "frame.time_epoch": "1600000000.0",
@@ -177,14 +177,14 @@ class TestDissectionIntegration:
         assert dissected_msg.protocollayer == custom_udp_layer
 
         # Verify that DissectedMessage successfully utilized Frame.flattenLayers()
-        extracted_names = dissected_msg.getFieldNames()
+        extracted_names = dissected_msg.get_field_names()
         assert extracted_names == ["custom_udp.magic", "custom_udp.len", "custom_udp.payload"]
 
         # Step 5: Map Ground Truth Fields to nemere.core.message.Field format
         # Wireshark utilizes absolute L2 frame offsets, so we must subtract
         # the protocol layer offset to map them to the L4 relative Message boundaries.
         gt_nemere_fields = []
-        for f in dissected_msg.flattendLayers:
+        for f in dissected_msg.flattened_layers:
             rel_start = f.offset - dissected_msg.protocollayer.offset
             rel_end = rel_start + f.length
             gt_nemere_fields.append(NemereField(start=rel_start, end=rel_end, name=f.name))

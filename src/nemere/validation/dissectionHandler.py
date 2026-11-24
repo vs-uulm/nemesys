@@ -56,13 +56,13 @@ class DissectionHandler:
     def __init__(self, specimens: SpecimenLoader, interactive=False):
         self.interactive = interactive
         self.inspectors = None
-        self.dissectionRuntime: float | int = -1
+        self.dissection_runtime: float | int = -1
         self.frames = None
         self.specimens = specimens
-        self._dissectTrace()
+        self._dissect_trace()
 
     @staticmethod
-    def hideWarning(warningMessage: Warning):
+    def hide_warning(warningMessage: Warning):
         KNOWN_REPLACE_FIELDS = [
             'eth.dst.lg', 'eth.lg', 'eth.dst.ig', 'eth.ig', 'eth.src.lg', 'eth.src.ig',
             'vlan.priority', 'vlan.dei', 'vlan.id',
@@ -297,10 +297,10 @@ class DissectionHandler:
         return (str(warningMessage).startswith("Replacing") and
                 any(str(warningMessage).endswith(field) for field in KNOWN_REPLACE_FIELDS))
 
-    def _dissectTrace(self) -> List[Frame]:
+    def _dissect_trace(self) -> List[Frame]:
         st = time()
         tsharkparser = TsharkParser(self.specimens, self.interactive)
-        self.dissectionRuntime = time() - st
+        self.dissection_runtime = time() - st
 
         # parsingConstants: ParsingConstants = ParsedMessage.getCompatibleConstants()
         with warnings.catch_warnings(
@@ -314,7 +314,7 @@ class DissectionHandler:
                     fieldName = str(warn.message).rsplit(sep=": ", maxsplit=1)[-1][:-1]
                     if fieldName not in parsingConstants.PSEUDOFIELDS and not fieldName.startswith('_ws.'):  # '_ws.expert.'
                         print(warn.message)
-                elif not DissectionHandler.hideWarning(warn.message):
+                elif not DissectionHandler.hide_warning(warn.message):
                     print(warn.message)
                     
         # validate correct dissection with FrameInspector
@@ -333,7 +333,7 @@ class DissectionHandler:
 
         return self.frames
 
-    def createDissectedMessages(self) -> List[DissectedMessage]:
+    def create_dissected_messages(self) -> List[DissectedMessage]:
         """
         Returns a list of dissected message objects representing parsed protocol data from network trace frames.
 
@@ -356,7 +356,7 @@ class DissectionHandler:
             a successfully dissected protocol frame with extracted fields mapped to their logical names
         """
         dissectedMessages = list()
-        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.getCompatibleConstants()
+        CONSTANTS_CLASS: ParsingConstants = ParsedMessage.get_compatible_constants()
 
         with (warnings.catch_warnings(record=True) as allWarns):
             warnings.simplefilter("always")
@@ -365,22 +365,22 @@ class DissectionHandler:
                 dissection = DissectedMessage(frame, message, self.specimens.layer)
 
                 # fix broken dissections, e.g., 'dhcp.option.value'
-                layercopy = dissection.flattendLayers.copy()
+                layercopy = dissection.flattened_layers.copy()
                 for field in layercopy:
                     if field.name in CONSTANTS_CLASS.hooks:
                         hook = CONSTANTS_CLASS.hooks[field.name]
-                        fieldindex = dissection.flattendLayers.index(field)
-                        dissection.flattendLayers.pop(fieldindex)
+                        fieldindex = dissection.flattened_layers.index(field)
+                        dissection.flattened_layers.pop(fieldindex)
                         for hookfield in reversed(hook(field)):
-                            dissection.flattendLayers.insert(fieldindex, hookfield)
+                            dissection.flattened_layers.insert(fieldindex, hookfield)
 
                 # Check consistency
-                dissectedBytes = "".join(field.raw for field in dissection.flattendLayers)
+                dissectedBytes = "".join(field.raw for field in dissection.flattened_layers)
                 if not dissectedBytes == dissection.protocolbytes:
                     if self.specimens.layer == RAW_LAYER:
                         # For raw layer, if dissections are incomplete or impossible (e.g. random PCAPs),
                         # fall back to treating the frame as a single raw data field.
-                        dissection.flattendLayers = [
+                        dissection.flattened_layers = [
                             Field(
                                 name='data.data',
                                 interpretation=None,

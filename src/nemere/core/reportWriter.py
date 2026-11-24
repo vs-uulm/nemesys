@@ -66,11 +66,11 @@ def count_matches(quality: Iterable[FormatMatchScore]):
     offbymorecount = 0
     trueboundcount = 0
     for fms in quality:  # type: FormatMatchScore
-        exactcount += fms.exactCount
-        offbyonecount += sum(1 for truf, inff in fms.nearMatches.items() if abs(truf - inff) == 1)
-        offbymorecount += sum(1 for truf, inff in fms.nearMatches.items() if abs(truf - inff) > 1)
-        if fms.trueCount is not None:
-            trueboundcount += fms.trueCount
+        exactcount += fms.exact_count
+        offbyonecount += sum(1 for truf, inff in fms.near_matches.items() if abs(truf - inff) == 1)
+        offbymorecount += sum(1 for truf, inff in fms.near_matches.items() if abs(truf - inff) > 1)
+        if fms.true_count is not None:
+            trueboundcount += fms.true_count
     return exactcount, offbyonecount, offbymorecount, trueboundcount
 
 
@@ -104,7 +104,7 @@ def write_and_print_fms_report(
     """
     from nemere.inference.segmentHandler import symbols_from_segments
 
-    message2quality = DissectorMatcher.symbolListFMS(comparator, symbols_from_segments(segmented_messages))
+    message2quality = DissectorMatcher.symbol_list_fms(comparator, symbols_from_segments(segmented_messages))
     write_report(message2quality, runtime, comparator, inference_title, folder)
     exactcount, offbyonecount, offbymorecount, trueboundcount = count_matches(message2quality.values())
     minmeanmax = get_min_mean_max_fms([round(q.score, 3) for q in message2quality.values()])
@@ -241,7 +241,7 @@ def write_report(formatmatchmetrics: Dict[AbstractMessage, FormatMatchScore],
         fmmcsv.writerow(["Message", "Score", 'I', 'M', 'N', 'S', 'MG', 'SP'])
         fmmcsv.writerows( [
             (message.data.hex(), fms.score,
-             fms.inferredCount, fms.exactCount, fms.nearCount, fms.specificy, fms.matchGain, fms.specificyPenalty)
+             fms.inferred_count, fms.exact_count, fms.near_count, fms.specificy, fms.match_gain, fms.specificy_penalty)
             for message, fms in formatmatchmetrics.items()] )
 
     scoreStats = calc_score_stats([q.score for q in formatmatchmetrics.values()])
@@ -322,7 +322,7 @@ def write_report(formatmatchmetrics: Dict[AbstractMessage, FormatMatchScore],
         tikzcode = None
         if all(isinstance(mmm, Symbol) for mmm in symsMinMeanMax):
             tikzcode = "FMS values: " + ", ".join(f"{fms:0.2f}" for fms in scoreSelect) + "\n\n"
-            tikzcode += comparator.tprintInterleaved(symsMinMeanMax)
+            tikzcode += comparator.tprint_interleaved(symsMinMeanMax)
         elif all(isinstance(mmm, Sequence) for mmm in symsMinMeanMax) \
                 and all(isinstance(seg, MessageSegment) for mmm in symsMinMeanMax for seg in mmm):
             tikzcode = "FMS values: " + ", ".join(f"{fms:0.2f}" for fms in scoreSelect) + "\n\n"
@@ -374,7 +374,7 @@ def write_field_types_tikz(comparator: MessageComparator, segmentedMessages: Lis
     :param output_dir: Optional override directory (defaults to ``filechecker.reportFullPath``).
     """
     # select the messages to print by quality: three of around fmsmin, fmsmean, fmsmax each
-    fmslist = [BaseDissectorMatcher(comparator, msg).calcFMS() for msg in segmentedMessages]
+    fmslist = [BaseDissectorMatcher(comparator, msg).calc_fms() for msg in segmentedMessages]
     fmsdict = {fms.score: fms for fms in fmslist}  # type: Dict[float, FormatMatchScore]
     scoreSorted = sorted(fmsdict.keys())
     if not scoreSorted:
@@ -407,9 +407,9 @@ def write_semantic_type_hypotheses(cauldron: SegmentClusterCauldron, filechecker
     """
     target_dir = output_dir if output_dir is not None else filechecker.report_full_path
     os.makedirs(target_dir, exist_ok=True)
-    cauldron.regularClusters.shapeStats(filechecker, output_dir=target_dir)
+    cauldron.regular_clusters.shape_stats(filechecker, output_dir=target_dir)
     semanticHeaders = ["regCluI", "Cluster Label", "semantic type"]
-    semanticHypotheses = cauldron.regularClusters.semanticTypeHypotheses()
+    semanticHypotheses = cauldron.regular_clusters.semantic_type_hypotheses()
     # print(tabulate([(i, cauldron.regularClusters.clusterLabel(i), h) for i, h in
     #                 semanticHypotheses.items()], headers=semanticHeaders))
     reportFile = join(target_dir, "semanticTypeHypotheses-" + filechecker.pcapstrippedname + ".csv")
@@ -417,7 +417,7 @@ def write_semantic_type_hypotheses(cauldron: SegmentClusterCauldron, filechecker
     with open(reportFile, 'a', newline='') as csvfile:
         statisticscsv = csv.writer(csvfile)
         statisticscsv.writerow(semanticHeaders)
-        statisticscsv.writerows([( i, cauldron.regularClusters.clusterLabel(i), h )
+        statisticscsv.writerows([( i, cauldron.regular_clusters.cluster_label(i), h )
                                  for i, h in semanticHypotheses.items()])
 
 
@@ -1151,7 +1151,7 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
                             len(seg.base_segments) if isinstance(seg, Template) else 1,
                             typedMatchTemplates[seg][1].fieldtype if seg_is_typed(typedMatchTemplates[seg][1]) else unknown,
                             typedMatchTemplates[seg][0],
-                            self._comparator.lookupField(
+                            self._comparator.lookup_field(
                                 typedMatchTemplates[seg][1].base_segments[0] if isinstance(typedMatchTemplates[seg][1],
                                                                                           Template)
                                 else typedMatchTemplates[seg][1])[1],
@@ -1167,7 +1167,7 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
     def relative_offsets(self, infSegment):
         """(Matched templates have offsets and lengths identical to seg (inferred) and not the true one.)"""
         infSegment = infSegment.base_segments[0] if isinstance(infSegment, Template) else infSegment
-        overlapRatio, overlapIndex, overlapStart, overlapEnd = self._comparator.fieldOverlap(infSegment)
+        overlapRatio, overlapIndex, overlapStart, overlapEnd = self._comparator.field_overlap(infSegment)
         return infSegment.offset - overlapStart, infSegment.next_offset - overlapEnd
 
     def _match_segments(self):
@@ -1178,10 +1178,10 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
         for seg in self._segments:
             # create typed segments/templates per cluster to get the inferred assignment
             if isinstance(seg, MessageSegment):
-                typedMatchSegs[seg] = self._comparator.segment2typed(seg)
-                typedMatchTemplates[seg] = self._comparator.segment2typed(seg)
+                typedMatchSegs[seg] = self._comparator.segment_to_typed(seg)
+                typedMatchTemplates[seg] = self._comparator.segment_to_typed(seg)
             elif isinstance(seg, Template):
-                typedBaseSegments = [self._comparator.segment2typed(bs) for bs in seg.base_segments]
+                typedBaseSegments = [self._comparator.segment_to_typed(bs) for bs in seg.base_segments]
                 typedMatchSegs.update({bs: ts for bs, ts in zip(seg.base_segments, typedBaseSegments)})
                 if any(not isinstance(baseS, TypedSegment) for ratio, baseS in typedBaseSegments):
                     typedMatchTemplates[seg] = (-1.0, seg)

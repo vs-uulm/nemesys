@@ -46,7 +46,7 @@ class MessageTypeIdentifiers(object):
     def __init__(self, compatibleProtocols: Sequence[Type['ParsingConstants']]):
         self._collect_superclasses()
         for p in compatibleProtocols:
-            self.importProtocol(p.MESSAGE_TYPE_IDS)
+            self.import_protocol(p.MESSAGE_TYPE_IDS)
 
     FOR_PROTCOL: Dict[str, List[Union[str, Dict[str, Union[str, Callable]]]]] = dict()
     """        
@@ -73,16 +73,16 @@ class MessageTypeIdentifiers(object):
         supers = type(self).mro()
         for mti in reversed(supers):
             if issubclass(mti, MessageTypeIdentifiers):
-                self.importProtocol(mti)
+                self.import_protocol(mti)
 
-    def __resolveTypeName(self, fieldname: str, fieldvalue: str):
+    def __resolve_type_name(self, fieldname: str, fieldvalue: str):
         return self.NAMED_TYPES[fieldname][fieldvalue] \
             if fieldname in self.NAMED_TYPES \
                and fieldvalue in self.NAMED_TYPES[fieldname] \
             else "{}={}".format(fieldname, fieldvalue)
 
     # Would be circular import: `from nemere.validation.parsedMessage import ParsedMessage`
-    def typeOfMessage(self, message):
+    def type_of_message(self, message):
         """
         Retrieve the type of the given message from the FOR_PROTCOL dict.
         :type message: nemere.validation.parsedMessage.ParsedMessage
@@ -92,19 +92,19 @@ class MessageTypeIdentifiers(object):
             resolvedTypeName = []
             for ifield in idFields:
                 if isinstance(ifield, dict):  # complex type identifiers with filter and selector
-                    ifv = message.getValuesByName(ifield['field'])
+                    ifv = message.get_values_by_name(ifield['field'])
                     if not ifv:
                         continue  # to next field
                     for idvalue in ifv:
                         if ifield['filter'](idvalue):
                             selectedid = ifield['select'](idvalue)
                             resolvedTypeName.append(
-                                self.__resolveTypeName(ifield['field'], selectedid))
+                                self.__resolve_type_name(ifield['field'], selectedid))
                 else:  # simple identifier
-                    selectedid = message.getValuesByName(ifield)
+                    selectedid = message.get_values_by_name(ifield)
                     for ifv in selectedid:
                         # noinspection PyTypeChecker
-                        resolvedTypeName.append(self.__resolveTypeName(ifield, ifv))
+                        resolvedTypeName.append(self.__resolve_type_name(ifield, ifv))
             if len(resolvedTypeName) > 0:
                 return ":".join(resolvedTypeName)
 
@@ -113,14 +113,14 @@ class MessageTypeIdentifiers(object):
         raise Exception("No message type identifier known for protocol {}".format(message.protocolname))
 
     @staticmethod
-    def updateRecursive(d: Dict[Any, Union[Dict, List, Any]], u: Dict[Any, Union[Dict, List, Any]]):
+    def update_recursive(d: Dict[Any, Union[Dict, List, Any]], u: Dict[Any, Union[Dict, List, Any]]):
         """
         Update dict d with values from dict u. If u's value is a dict,
         recursively update the corresponding dict in d's value.
         """
         for k, v in u.items():
             if isinstance(v, Dict):
-                d[k] = MessageTypeIdentifiers.updateRecursive(d.get(k, {}), v)
+                d[k] = MessageTypeIdentifiers.update_recursive(d.get(k, {}), v)
             elif isinstance(v, List):  # a list value is not overwritten but extended with the values in u's list
                 listFromD = d.get(k, [])
                 listFromD.extend(v)
@@ -149,9 +149,9 @@ class MessageTypeIdentifiers(object):
                     newList.append(discriminator)
         return newList
 
-    def importProtocol(self, mtid: Type['MessageTypeIdentifiers']):
-        MessageTypeIdentifiers.updateRecursive(self.FOR_PROTCOL, mtid.FOR_PROTCOL)
-        MessageTypeIdentifiers.updateRecursive(self.NAMED_TYPES, mtid.NAMED_TYPES)
+    def import_protocol(self, mtid: Type['MessageTypeIdentifiers']):
+        MessageTypeIdentifiers.update_recursive(self.FOR_PROTCOL, mtid.FOR_PROTCOL)
+        MessageTypeIdentifiers.update_recursive(self.NAMED_TYPES, mtid.NAMED_TYPES)
 
 
 class MessageTypeIdentifiers226(MessageTypeIdentifiers):
@@ -341,16 +341,16 @@ class ParsingConstants(object):
     MESSAGE_TYPE_IDS = MessageTypeIdentifiers
 
     @classmethod
-    def getAllSubclasses(cls) -> List[Type['ParsingConstants']]:
+    def get_all_subclasses(cls) -> List[Type['ParsingConstants']]:
         """
-        >>> ParsingConstants.getAllSubclasses()
+        >>> ParsingConstants.get_all_subclasses()
         [<class 'nemere.validation.parsingConstants.ParsingConstants226'>, ...
         """
         all_subclasses = []
         for subclass in cls.__subclasses__():
             if ".protocols." not in subclass.__module__:
                 all_subclasses.append(subclass)
-                all_subclasses.extend(subclass.getAllSubclasses())
+                all_subclasses.extend(subclass.get_all_subclasses())
         return all_subclasses
 
     @classmethod
@@ -413,7 +413,7 @@ class ParsingConstants(object):
     # # # # # # # # # # # # # # # # # # # # # #
 
     @staticmethod
-    def _hookAppendThreeZeros(value, siblings) -> List[Tuple[str, str]]:
+    def _hook_append_three_zeros(value, siblings) -> List[Tuple[str, str]]:
         """
         .. deprecated:: Legacy hook for walkSubTree in DirectParsedMessage.
         """
@@ -421,7 +421,7 @@ class ParsingConstants(object):
         return [('delimiter', '000000')]
 
     @staticmethod
-    def _hookAppendFourZeros(value, siblings) -> List[Tuple[str, str]]:
+    def _hook_append_four_zeros(value, siblings) -> List[Tuple[str, str]]:
         """
         .. deprecated:: Legacy hook for walkSubTree in DirectParsedMessage.
         """
@@ -429,7 +429,7 @@ class ParsingConstants(object):
         return [('delimiter', '00000000')]
 
     @staticmethod
-    def _hookRaiseNotImpl(value, siblings) -> List[Tuple[str, str]]:
+    def _hook_raise_not_impl(value, siblings) -> List[Tuple[str, str]]:
         """
         .. deprecated:: Legacy hook for walkSubTree in DirectParsedMessage.
         """
@@ -437,14 +437,14 @@ class ParsingConstants(object):
         raise NotImplementedError("Not supported due to unparsed field in the tshark dissector.")
 
     @staticmethod
-    def _hookRemoveField(field: Field) -> List[Field]:
+    def _hook_remove_field(field: Field) -> List[Field]:
         """
         Hook to remove a field during dissection.
         """
         return []
 
     @staticmethod
-    def _hookAppendColon(value, siblings: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+    def _hook_append_colon(value, siblings: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
         """
         .. deprecated:: Legacy hook for walkSubTree in DirectParsedMessage.
         """
@@ -452,7 +452,7 @@ class ParsingConstants(object):
         return [('delimiter', '3a')]
 
     @staticmethod
-    def _hookAppendSpace(value, siblings) -> List[Tuple[str, str]]:
+    def _hook_append_space(value, siblings) -> List[Tuple[str, str]]:
         """
         .. deprecated:: Legacy hook for walkSubTree in DirectParsedMessage.
         """
@@ -460,7 +460,7 @@ class ParsingConstants(object):
         return [('delimiter', '20')]
 
     @staticmethod
-    def _hookAppendColonSpace(value, siblings) -> List[Tuple[str, str]]:
+    def _hook_append_colon_space(value, siblings) -> List[Tuple[str, str]]:
         """
         .. deprecated:: Legacy hook for walkSubTree in DirectParsedMessage.
         """
@@ -468,7 +468,7 @@ class ParsingConstants(object):
         return [('delimiter', '203a')]
 
     @staticmethod
-    def _hookIRCemptyTrailer(value: str, siblings) -> Union[List[Tuple[str, str]], None]:
+    def _hook_irc_empty_trailer(value: str, siblings) -> Union[List[Tuple[str, str]], None]:
         """
         .. deprecated:: Legacy hook for walkSubTree in DirectParsedMessage.
         """
@@ -478,7 +478,7 @@ class ParsingConstants(object):
         return None
 
     @staticmethod
-    def _hookAppendCRLF(value, siblings) -> List[Tuple[str, str]]:
+    def _hook_append_crlf(value, siblings) -> List[Tuple[str, str]]:
         """
         .. deprecated:: Legacy hook for walkSubTree in DirectParsedMessage.
         """
@@ -486,7 +486,7 @@ class ParsingConstants(object):
         return [('delimiter', '0d0a')]
 
     @staticmethod
-    def _hookFirstByte(value: list, siblings: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
+    def _hook_first_byte(value: list, siblings: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
         """
         .. deprecated:: Legacy hook for walkSubTree in DirectParsedMessage.
         """
@@ -494,14 +494,14 @@ class ParsingConstants(object):
         return [('bootp.option.type', value[:2])]
 
     @staticmethod
-    def getCompatibleConstants(tsharkVersion: Version) -> 'ParsingConstants':
+    def get_compatible_constants(tsharkVersion: Version) -> 'ParsingConstants':
         """
         Retrieve the ParsingConstants compatible to specific versions of tshark.
 
         :return: Appropriate ParsingConstants instance
         """
         subParsingConstants = sorted(
-            ((sub.COMPATIBLE_TO, sub) for sub in ParsingConstants.getAllSubclasses()),
+            ((sub.COMPATIBLE_TO, sub) for sub in ParsingConstants.get_all_subclasses()),
             key=lambda s: s[0]
         )
         constants = None

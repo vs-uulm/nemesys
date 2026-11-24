@@ -21,12 +21,12 @@ from nemere.validation.dissectorMatcher import (
     DissectorMatcher,
     MatrixList,
     MessageScoreStatistics,
-    printResultMatrix,
-    printFMS,
-    getSimilarityquality,
-    getSpecificity,
-    getFormatMatchScore,
-    getSimilarity,
+    print_result_matrix,
+    print_fms,
+    get_similarity_quality,
+    get_specificity,
+    get_format_match_score,
+    get_similarity,
 )
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -89,10 +89,10 @@ class TestFMSValidation(unittest.TestCase):
         for msg in self.messages[:10]:
             segs = segmentTshark(self.comparator, msg)
             dm = BaseDissectorMatcher(self.comparator, segs)
-            fms = dm.calcFMS()
+            fms = dm.calc_fms()
             self.assertAlmostEqual(fms.score, 1.0, places=5)
-            self.assertEqual(fms.exactCount, fms.trueCount)
-            self.assertEqual(fms.nearCount, 0)
+            self.assertEqual(fms.exact_count, fms.true_count)
+            self.assertEqual(fms.near_count, 0)
             self.assertEqual(fms.specificy, 0)
 
     def test_under_specific_single_segment_fms(self):
@@ -100,16 +100,16 @@ class TestFMSValidation(unittest.TestCase):
         for msg in self.messages[:10]:
             segs = segmentOnePerMsg(msg)
             dm = BaseDissectorMatcher(self.comparator, segs)
-            fms = dm.calcFMS()
+            fms = dm.calc_fms()
             self.assertAlmostEqual(fms.score, 0.0, places=5)
-            self.assertEqual(fms.exactCount, 0)
+            self.assertEqual(fms.exact_count, 0)
 
     def test_over_specific_each_byte_fms(self):
         """1-byte segments should suffer high specificity penalty."""
         for msg in self.messages[:10]:
             segs = segmentEachByte(msg)
             dm = BaseDissectorMatcher(self.comparator, segs)
-            fms = dm.calcFMS()
+            fms = dm.calc_fms()
             # Under extreme over-segmentation, score should be strictly lower than exact matching
             self.assertLess(fms.score, 0.5)
 
@@ -126,10 +126,10 @@ class TestFMSValidation(unittest.TestCase):
             segs = segmentFixedOffsets(msg, shifted_offsets)
 
             dm = BaseDissectorMatcher(self.comparator, segs)
-            fms = dm.calcFMS()
+            fms = dm.calc_fms()
 
             # Should have nearCount > 0 and a high but < 1.0 score
-            self.assertGreater(fms.nearCount, 0)
+            self.assertGreater(fms.near_count, 0)
             self.assertLess(fms.score, 1.0)
             self.assertGreater(fms.score, 0.0)
 
@@ -140,7 +140,7 @@ class TestFMSValidation(unittest.TestCase):
             cut_points = sorted(random.sample(range(1, len(msg.data)), min(3, len(msg.data) - 1)))
             segs = segmentFixedOffsets(msg, cut_points)
             dm = BaseDissectorMatcher(self.comparator, segs)
-            fms = dm.calcFMS()
+            fms = dm.calc_fms()
             self.assertTrue(0.0 <= fms.score <= 1.0, f"Score out of bounds: {fms.score}")
 
     def test_symbol_dissector_matcher_fallback(self):
@@ -151,10 +151,10 @@ class TestFMSValidation(unittest.TestCase):
         symbol = Symbol(fields=[field], messages=[sample_msg], name="Sym")
 
         dm = DissectorMatcher(self.comparator, symbol)
-        fms_list = dm.calcFMS()
+        fms_list = dm.calc_fms()
         self.assertEqual(len(fms_list), 1)
         fms = fms_list[0]
-        self.assertEqual(fms.inferredCount, 0)
+        self.assertEqual(fms.inferred_count, 0)
         self.assertIsNotNone(fms.score)
 
     def test_matrix_list_and_fms_statistics(self):
@@ -172,17 +172,17 @@ class TestFMSValidation(unittest.TestCase):
         sample_msg = self.messages[0]
         field = Field(Raw(nbBytes=len(sample_msg.data)), name="FullField")
         symbol = Symbol(fields=[field], messages=[sample_msg], name="Sym")
-        msg_fms = DissectorMatcher.symbolListFMS(self.comparator, [symbol])
+        msg_fms = DissectorMatcher.symbol_list_fms(self.comparator, [symbol])
 
         # Test MessageScoreStatistics
         mss = MessageScoreStatistics(self.comparator)
         tformat = list(self.comparator.dissections[self.comparator.messages[sample_msg]])
-        count = mss.messageCountPerFormat(symbol, tformat)
+        count = mss.message_count_per_format(symbol, tformat)
         self.assertEqual(count, 1)
 
         # Test threshold metrics dict
         th_dict = {(50, sample_msg): msg_fms[sample_msg]}
-        mmm = MessageScoreStatistics.minMaxMean(th_dict)
+        mmm = MessageScoreStatistics.min_max_mean(th_dict)
         self.assertIn(50, mmm)
         self.assertEqual(mmm[50][0], msg_fms[sample_msg].score)
 
@@ -191,25 +191,25 @@ class TestFMSValidation(unittest.TestCase):
         old_stdout = sys.stdout
         try:
             sys.stdout = buf
-            MessageScoreStatistics.printMinMax(th_dict)
+            MessageScoreStatistics.print_min_max(th_dict)
         finally:
             sys.stdout = old_stdout
         self.assertIn("Overall format matching score statistics:", buf.getvalue())
 
         # Test helper functions
         th_sym_dict = {(50, symbol): msg_fms[sample_msg]}
-        sim_qual = getSimilarityquality(th_sym_dict)
+        sim_qual = get_similarity_quality(th_sym_dict)
         self.assertEqual(len(sim_qual), 1)
-        self.assertEqual(getSpecificity(sim_qual), [msg_fms[sample_msg].specificy])
-        self.assertEqual(getFormatMatchScore(sim_qual), [msg_fms[sample_msg].score])
-        self.assertEqual(getSimilarity(sim_qual), [50])
+        self.assertEqual(get_specificity(sim_qual), [msg_fms[sample_msg].specificy])
+        self.assertEqual(get_format_match_score(sim_qual), [msg_fms[sample_msg].score])
+        self.assertEqual(get_similarity(sim_qual), [50])
 
         # Test printResultMatrix and printFMS
         buf = io.StringIO()
         try:
             sys.stdout = buf
-            printResultMatrix([("Sym0", "Format 0", 0.85, 10, 8, 1, 0)])
-            printFMS({(50, symbol, ()): (0.85, 10, 8, 1, 0)}, withsymbols=False)
+            print_result_matrix([("Sym0", "Format 0", 0.85, 10, 8, 1, 0)])
+            print_fms({(50, symbol, ()): (0.85, 10, 8, 1, 0)}, withsymbols=False)
         finally:
             sys.stdout = old_stdout
         self.assertIn("Quality", buf.getvalue())
@@ -220,14 +220,14 @@ class TestFMSValidation(unittest.TestCase):
         sample_msg = self.messages[0]
         segs = segmentTshark(self.comparator, sample_msg)
         dm = BaseDissectorMatcher(self.comparator, segs)
-        fms = dm.calcFMS()
+        fms = dm.calc_fms()
 
         formatmatchmetrics = {sample_msg: fms}
         exactcount, offbyonecount, offbymorecount, trueboundcount = reportWriter.count_matches(formatmatchmetrics.values())
-        self.assertEqual(exactcount, fms.exactCount)
+        self.assertEqual(exactcount, fms.exact_count)
         self.assertEqual(offbyonecount, 0)
         self.assertEqual(offbymorecount, 0)
-        self.assertEqual(trueboundcount, fms.trueCount)
+        self.assertEqual(trueboundcount, fms.true_count)
         self.assertGreater(trueboundcount, 0)
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -255,9 +255,9 @@ class TestDissectorMatcherUnit(unittest.TestCase):
         l4_1, l4_2, l4_3 = RawMessage(b"\x01"), RawMessage(b"\x02"), RawMessage(b"\x03")
 
         pm1, pm2, pm3 = MagicMock(), MagicMock(), MagicMock()
-        pm1.getValuesByName.return_value = ["0001"]
-        pm2.getValuesByName.return_value = ["0002"]
-        pm3.getValuesByName.return_value = ["0003"]
+        pm1.get_values_by_name.return_value = ["0001"]
+        pm2.get_values_by_name.return_value = ["0002"]
+        pm3.get_values_by_name.return_value = ["0003"]
 
         mc = object.__new__(MessageComparator)
         mc._dissections = {raw1: pm1, raw2: pm2, raw3: pm3}
@@ -265,10 +265,10 @@ class TestDissectorMatcherUnit(unittest.TestCase):
         mc._specimens.message_pool = {l4_1: raw1, l4_2: raw2, l4_3: raw3}
         mc.messages = mc._specimens.message_pool
 
-        self.assertEqual(mc.lookupValues4FieldName("dns.id"), ["0001", "0002", "0003"])
-        self.assertEqual(mc.lookupValues4FieldName("dns.id", messages=[l4_1, l4_3]), ["0001", "0003"])
-        self.assertEqual(mc.lookupValues4FieldName("dns.id", messages=[raw2]), ["0002"])
-        self.assertEqual(mc.lookupValues4FieldName("dns.id", messages=[]), [])
+        self.assertEqual(mc.lookup_values_for_field_name("dns.id"), ["0001", "0002", "0003"])
+        self.assertEqual(mc.lookup_values_for_field_name("dns.id", messages=[l4_1, l4_3]), ["0001", "0003"])
+        self.assertEqual(mc.lookup_values_for_field_name("dns.id", messages=[raw2]), ["0002"])
+        self.assertEqual(mc.lookup_values_for_field_name("dns.id", messages=[]), [])
 
     def test_dissector_matcher_calc_fms_independent_per_symbol_message(self):
         """DissectorMatcher.calcFMS computes an independent FormatMatchScore for each message in a Symbol."""
@@ -286,8 +286,8 @@ class TestDissectorMatcherUnit(unittest.TestCase):
         tformat2 = [("x", 4), ("y", 4)]
 
         pm1, pm2 = MagicMock(), MagicMock()
-        pm1.getTypeSequence.return_value = tformat1
-        pm2.getTypeSequence.return_value = tformat2
+        pm1.get_type_sequence.return_value = tformat1
+        pm2.get_type_sequence.return_value = tformat2
 
         mc = object.__new__(MessageComparator)
         mc._dissections = {raw1: pm1, raw2: pm2}
@@ -304,7 +304,7 @@ class TestDissectorMatcherUnit(unittest.TestCase):
             msg2: [b"\x02\x02", b"\x02\x02", b"\x02\x02\x02\x02"],
         }
 
-        fms_by_msg = DissectorMatcher.symbolListFMS(mc, [symbol])
+        fms_by_msg = DissectorMatcher.symbol_list_fms(mc, [symbol])
         self.assertEqual(set(fms_by_msg.keys()), {msg1, msg2})
         self.assertIs(fms_by_msg[msg1].message, msg1)
         self.assertIs(fms_by_msg[msg2].message, msg2)

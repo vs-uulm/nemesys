@@ -144,8 +144,8 @@ class SingleMessagePlotter(MessagePlotter):
             # TODO retrieve for all messages in symbol (dict key?)
             dm = DissectorMatcher(comparator, symbol)
             matchers[symbol] = (
-                dm.inferredFields,
-                dm.dissectionFields,
+                dm.inferred_fields,
+                dm.dissection_fields,
                 dm,
             )
 
@@ -157,7 +157,7 @@ class SingleMessagePlotter(MessagePlotter):
         distancesPerGeneralTrueFE: List[List[Union[int, float]]] = list()
         for _symbol, (_inferredFEs, trueFEs, dm) in matchers.items():
             # dict(true field ends: List[signed inferred distances])
-            distancesToTrueFEs: Dict[int, List[int]] = dm.distancesFromDissectorFieldEnds()
+            distancesToTrueFEs: Dict[int, List[int]] = dm.distances_from_dissector_field_ends()
 
             # iterate trueFEs, which are sorted
             for idx, tfe in enumerate(trueFEs[:-1]):  # without final message byte
@@ -245,7 +245,7 @@ class SingleMessagePlotter(MessagePlotter):
             for message in symbol.messages:  # type: AbstractMessage
                 maxLen = max(maxLen, len(message.data))
                 cumulatedFieldEnds.update(
-                    MessageComparator.fieldEndsPerSymbol(symbol, message)[:-1]  # omit message end
+                    MessageComparator.field_ends_per_symbol(symbol, message)[:-1]  # omit message end
                 )
 
         countAt = [cumulatedFieldEnds.get(bytepos, 0) for bytepos in range(maxLen)]

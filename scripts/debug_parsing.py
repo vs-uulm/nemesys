@@ -112,23 +112,23 @@ def main():
             print(f"PCAP {pcapfilename} imported.")
 
             dissectionHandler = DissectionHandler(specimens, interactive=False)
-            print(f"Dissection ran in {dissectionHandler.dissectionRuntime:3.2f} seconds.")
-            dissectedMessages = dissectionHandler.createDissectedMessages()
+            print(f"Dissection ran in {dissectionHandler.dissection_runtime:3.2f} seconds.")
+            dissectedMessages = dissectionHandler.create_dissected_messages()
             print(f'\nLoaded PCAP in: {OKGREEN}specimens{ENDC}, messages in: {OKGREEN}pkt{ENDC}')
             print(f'Parsed messages in: {OKGREEN}dissectedMessages{ENDC}\n')
 
             print("Example message fields (from first five frames):")
-            print(tabulate([dm.getFieldNames() for dm in dissectedMessages[:5]]))
+            print(tabulate([dm.get_field_names() for dm in dissectedMessages[:5]]))
 
 
             # Validate that everything checks out
             messagesWithUnknownTypes: List[DissectedMessage] = []
             for idx, parsed in tqdm(enumerate(dissectedMessages), desc='Validate dissections', total=len(dissectedMessages)):
                 parsed: DissectedMessage
-                parsed.getFieldNames()
-                parsed.getFieldSequence()
+                parsed.get_field_names()
+                parsed.get_field_sequence()
                 try:
-                    parsed.getTypeSequence()
+                    parsed.get_type_sequence()
                 except NotImplementedError as nie:
                     print(nie)
                     messagesWithUnknownTypes.append(parsed)
@@ -136,9 +136,9 @@ def main():
                 if targetlayer > 1:  # makes only sense if we have some information from any dissector, which raw does not
                     _ = parsed.messagetype
             if messagesWithUnknownTypes:
-                DissectedMessage.printKnownTypes()
+                DissectedMessage.print_known_types()
                 print()
-                uniqueUnknownTypes = {field.name: field.raw for message in messagesWithUnknownTypes for field in message.getUnknownTypeFields()}
+                uniqueUnknownTypes = {field.name: field.raw for message in messagesWithUnknownTypes for field in message.get_unknown_type_fields()}
                 for name, raw in uniqueUnknownTypes.items():
                     print(f"TYPELOOKUP['{name:s}'] = '???'  # has value: {raw:s}")
 

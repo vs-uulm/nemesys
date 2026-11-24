@@ -292,7 +292,7 @@ class WLAN(ParsingConstants):
 
     # noinspection PyUnusedLocal
     @staticmethod
-    def _hookUnknownOUItag(value: list, siblings: List[Tuple[str, str]]) -> Union[List[Tuple[str, str]], None]:
+    def _hook_unknown_oui_tag(value: list, siblings: List[Tuple[str, str]]) -> Union[List[Tuple[str, str]], None]:
         """
         Hook to parse wlan.tag excluding some dumb vendor extensions that are not contained completely in the subfields.
         These are with 'Tag Number: Vendor Specific (221)' ('wlan.tag.number'):
@@ -320,11 +320,11 @@ class WLAN(ParsingConstants):
             if len(ietypenumbers) == 1 and ietypenumbers[0] in ['8', '9', '10', '22']:
                 return None
 
-        return DirectParsedMessage.walkSubTree(value)
+        return DirectParsedMessage.walk_sub_tree(value)
 
     # noinspection PyUnusedLocal
     @staticmethod
-    def _hookUnknownOUIraw(value: str, siblings: List[Tuple[str, str]]) -> Union[List[Tuple[str, str]], None]:
+    def _hook_unknown_oui_raw(value: str, siblings: List[Tuple[str, str]]) -> Union[List[Tuple[str, str]], None]:
         """
         Hook to parse the Unknown OUI type 0x08 of Microsoft in an wlan.wfa.ie.type.
         Vendor Specific OUI Type: 22
@@ -340,12 +340,12 @@ class WLAN(ParsingConstants):
 
     # noinspection PyUnusedLocal
     @staticmethod
-    def _hookSupopeclass(value: str, siblings: List[Tuple[str, str]]) -> Union[List[Tuple[str, str]], None]:
+    def _hook_supopeclass(value: str, siblings: List[Tuple[str, str]]) -> Union[List[Tuple[str, str]], None]:
         return [('padding', '00')]
 
     # noinspection PyUnusedLocal
     @staticmethod
-    def _hookExtTag(value: str, siblings: List[Tuple[str, str]]) -> Union[List[Tuple[str, str]], None]:
+    def _hook_ext_tag(value: str, siblings: List[Tuple[str, str]]) -> Union[List[Tuple[str, str]], None]:
         # retrieve the tag type ("number"), we are interested only in 'Tag Number: Element ID Extension (255)'
         tagnumbers = [tag[1][0] for tag in value if tag[0] == 'wlan.tag.number_raw']
         # and its length
@@ -356,15 +356,15 @@ class WLAN(ParsingConstants):
 
     prehooks = dict()
     # noinspection PyUnresolvedReferences
-    prehooks['wlan.ext_tag'] = _hookExtTag.__func__
+    prehooks['wlan.ext_tag'] = _hook_ext_tag.__func__
 
     posthooks = dict()
     # noinspection PyUnresolvedReferences
-    posthooks['wlan.tag'] = _hookUnknownOUItag.__func__
+    posthooks['wlan.tag'] = _hook_unknown_oui_tag.__func__
     # noinspection PyUnresolvedReferences
-    posthooks['wlan.tag_raw'] = _hookUnknownOUIraw.__func__
+    posthooks['wlan.tag_raw'] = _hook_unknown_oui_raw.__func__
     # noinspection PyUnresolvedReferences
-    posthooks['wlan.supopeclass.current_raw'] = _hookSupopeclass.__func__
+    posthooks['wlan.supopeclass.current_raw'] = _hook_supopeclass.__func__
 
 
 class WLAN422(WLAN):

@@ -24,7 +24,7 @@ class MTID_NBNS(MessageTypeIdentifiers):
     }
 
 
-def _hookAppendFourZeros(value, siblings) -> List[Tuple[str, str]]:
+def _hook_append_four_zeros(value, siblings) -> List[Tuple[str, str]]:
     """Hook to return 4 zero bytes delimiter."""
     return [('delimiter', '00000000')]
 
@@ -70,7 +70,7 @@ class NBNS(ParsingConstants):
 
     prehooks = {}
     posthooks = {
-        'nbns.session_data_packet_size': _hookAppendFourZeros,
+        'nbns.session_data_packet_size': _hook_append_four_zeros,
     }
     hooks = {}
 

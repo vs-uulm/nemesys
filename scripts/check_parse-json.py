@@ -41,8 +41,8 @@ if __name__ == '__main__':
     pkt = list(specimens.message_pool.values())
 
     dissectionHandler = DissectionHandler(specimens, True)
-    print(f"Dissection ran in {dissectionHandler.dissectionRuntime:3.2f} seconds.")
-    dissectedMessages = dissectionHandler.createDissectedMessages()
+    print(f"Dissection ran in {dissectionHandler.dissection_runtime:3.2f} seconds.")
+    dissectedMessages = dissectionHandler.create_dissected_messages()
     print(f'\nLoaded PCAP in: {OKGREEN}specimens{ENDC}, messages in: {OKGREEN}pkt{ENDC}')
     print(f'Parsed messages in: {OKGREEN}dissectedMessages{ENDC}\n')
 
@@ -50,21 +50,21 @@ if __name__ == '__main__':
     messagesWithUnknownTypes: List[DissectedMessage] = []
     for idx, parsed in tqdm(enumerate(dissectedMessages), desc='Validate dissections', total=len(dissectedMessages)):
         parsed: DissectedMessage
-        parsed.getFieldNames()
-        parsed.getFieldSequence()
+        parsed.get_field_names()
+        parsed.get_field_sequence()
         try:
-            parsed.getTypeSequence()
+            parsed.get_type_sequence()
         except NotImplementedError as nie:
             print(nie)
             messagesWithUnknownTypes.append(parsed)
         # Also check that a message type is defined (raises an Exception if not)
         _ = parsed.messagetype
     if messagesWithUnknownTypes:
-        DissectedMessage.printKnownTypes()
+        DissectedMessage.print_known_types()
         print()
         for message in messagesWithUnknownTypes:
             print(f"# In frame number {message.frame.number}:")
-            message.printUnknownTypes()
+            message.print_unknown_types()
         print("Add these definitions to the corresponding subclass of ParsingConstants.")
 
     # with warnings.catch_warnings(record=True):
