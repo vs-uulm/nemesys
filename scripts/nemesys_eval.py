@@ -216,8 +216,10 @@ def _run_fms_eval(args: argparse.Namespace) -> int:
         print(f"File not found: {args.pcapfilename}", file=sys.stderr)
         return 1
 
-    report_dir = args.output_dir or defaultReportFolder
-    os.makedirs(report_dir, exist_ok=True)
+    if args.output_dir is not None:
+        os.makedirs(args.output_dir, exist_ok=True)
+
+    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
 
     sigma = resolve_sigma(args.pcapfilename, args.sigma, default=0.6)
     refinement = args.refinement
@@ -255,6 +257,14 @@ def _run_fms_eval(args: argparse.Namespace) -> int:
     msg2analyzer = {segs[0].message: segs[0].analyzer for segs in direct.refined_messages}
     minmeanmax = reportWriter.getMinMeanMaxFMS([round(q.score, 3) for q in message2quality.values()])
 
+    has_refinement = bool(refinement and refinement != "none")
+    refined_title = (
+        f"{direct.inference_title}_{refinement}-refined"
+        if has_refinement
+        else direct.inference_title
+    )
+    refined_dir = None if args.interactive else filechecker.reportWithTimestamp(refined_title)
+
     if not args.no_plot and quality2messages:
         available_scores = sorted(quality2messages.keys())
 
@@ -272,7 +282,7 @@ def _run_fms_eval(args: argparse.Namespace) -> int:
             plot_title,
             interactive=args.interactive,
             mark_inflections=(args.analyzer == "bcdg"),
-            plot_folder=report_dir,
+            plot_folder=refined_dir or filechecker.reportFullPath,
         )
 
     if args.interactive:
@@ -283,20 +293,24 @@ def _run_fms_eval(args: argparse.Namespace) -> int:
         print("FMS of messages in: message2quality, quality2messages, minmeanmax")
         IPython.embed()
     else:
+        assert refined_dir is not None
         reportWriter.writeReport(
             message2quality,
             direct.refinement_time,
             comparator,
-            direct.inference_title,
-            folder=report_dir,
+            refined_title,
+            folder=refined_dir,
         )
-        reportWriter.writeReport(
-            DissectorMatcher.symbolListFMS(comparator, symbols),
-            direct.segmentation_time,
-            comparator,
-            direct.inference_title + "_withoutRefinement",
-            folder=report_dir,
-        )
+        if has_refinement:
+            raw_title = direct.inference_title + "_withoutRefinement"
+            reportWriter.writeReport(
+                DissectorMatcher.symbolListFMS(comparator, symbols),
+                direct.segmentation_time,
+                comparator,
+                raw_title,
+                folder=filechecker.reportWithTimestamp(raw_title),
+            )
+        filechecker.writeReportMetadata()
 
     return 0
 
@@ -461,7 +475,7 @@ def build_parser() -> argparse.ArgumentParser:
     fms_parser.add_argument(
         "-o", "--output-dir",
         default=None,
-        help="Optional output directory for FMS reports and plots (default: reports).",
+        help="Optional output directory for FMS reports and plots (default: reports/<trace>).",
     )
     fms_parser.add_argument("--debug", action="store_true", help="Enable verbose debug output.")
     fms_parser.set_defaults(func=_run_fms_eval)

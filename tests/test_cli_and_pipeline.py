@@ -211,8 +211,9 @@ def test_eval_cli_fms_bcdg_and_value_variance(small_dns_pcap, tmp_path):
         str(small_dns_pcap),
     ])
     assert rc_bcdg == 0
-    assert (out_bcdg / "ScoreStatistics.csv").is_file()
-    assert any(p.suffix == ".pdf" for p in out_bcdg.iterdir())
+    assert (out_bcdg / "run-metadata.md").is_file()
+    assert len(list(out_bcdg.rglob("ScoreStatistics.csv"))) == 2  # refined + withoutRefinement
+    assert any(out_bcdg.rglob("*.pdf"))
 
     out_vv = tmp_path / "eval_fms_vv"
     rc_vv = eval_mod.main([
@@ -223,8 +224,9 @@ def test_eval_cli_fms_bcdg_and_value_variance(small_dns_pcap, tmp_path):
         str(small_dns_pcap),
     ])
     assert rc_vv == 0
-    assert (out_vv / "ScoreStatistics.csv").is_file()
-    assert any(p.suffix == ".pdf" for p in out_vv.iterdir())
+    assert (out_vv / "run-metadata.md").is_file()
+    assert len(list(out_vv.rglob("ScoreStatistics.csv"))) == 2  # refined + withoutRefinement
+    assert any(out_vv.rglob("*.pdf"))
 
 
 def test_eval_cli_deviation_plot(small_dns_pcap, tmp_path):

@@ -40,6 +40,7 @@ EOF
 parse_common_flags() {
   check_project_root
 
+  ORIG_ARGS=("$@")
   DRY_RUN=0
   CONFIG_FILE=""
   CLI_JOBS=""
@@ -123,13 +124,13 @@ get_trace_layer() {
   local fn="$1"
   case "${fn}" in
     */ari_*)
-      echo "-l 1"
+      printf '%s\n' "-l 1"
       ;;
     */awdl-*|*/au-*|*/wlan-beacons-*)
-      echo "-l 2"
+      printf '%s\n' "-l 2"
       ;;
     *)
-      echo ""
+      printf ''
       ;;
   esac
 }
@@ -139,10 +140,10 @@ get_trace_endian() {
   local fn="$1"
   case "${fn}" in
     */awdl-*|*/au-*|*/smb*|*/wlan-beacons-*)
-      echo "-e"
+      printf '%s\n' "-e"
       ;;
     *)
-      echo ""
+      printf ''
       ;;
   esac
 }
@@ -291,10 +292,31 @@ report_failures() {
   fi
 }
 
-# Finalize report and trigger audio completion signal
+# Finalize report: optionally combine results, write batch metadata, refresh HTML overview, and signal completion
+# Usage: finish_report [combine_mode] [target_report]
+#   combine_mode: optional batch/combine-reports.py subcommand (nemesys, nemesys-fms, pca-stats, nemetyl, or none)
 finish_report() {
-  local target_report="${1:-${report}}"
+  local combine_mode=""
+  local target_report="${report}"
+  if [ "$#" -ge 2 ]; then
+    combine_mode="$1"
+    target_report="$2"
+  elif [ "$#" -eq 1 ]; then
+    case "$1" in
+      nemesys|nemesys-fms|pca-stats|nemetyl|none)
+        combine_mode="$1"
+        ;;
+      *)
+        target_report="$1"
+        ;;
+    esac
+  fi
+
   if [ "${DRY_RUN:-0}" -eq 0 ] && [ -d "${target_report}" ]; then
+    if [ -n "${combine_mode}" ] && [ "${combine_mode}" != "none" ] && [ -f "batch/combine-reports.py" ]; then
+      uv run batch/combine-reports.py "${combine_mode}" "${target_report}/" || true
+    fi
+
     local commit
     commit=$(git log -1 --format="%h (%d)" 2>/dev/null || echo "unknown")
     local hostname
@@ -304,12 +326,16 @@ finish_report() {
     {
       echo "# Batch Report Metadata"
       echo ""
-      echo "fullCommandLine: $0 $*"
+      echo "fullCommandLine: $0 ${ORIG_ARGS[*]:-}"
       echo "configFile: ${CONFIG_FILE:-n/a}"
       echo "gitCommit: ${commit}"
       echo "currentTime: ${cur_time}"
       echo "host: ${hostname}"
     } > "${target_report}/run-metadata.md"
+
+    if [ -f "batch/report-overview.py" ]; then
+      uv run batch/report-overview.py || true
+    fi
   fi
   echo "Report written to folder ${target_report}"
   spd-say "Bin fertig!" 2>/dev/null || true

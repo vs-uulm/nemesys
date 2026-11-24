@@ -1,4 +1,22 @@
 #!/usr/bin/env bash
+#
+# Unified batch evaluation runner for NEMESYS / NEMEPCA / NEMEZERO.
+#
+# Evaluation parameters are driven by the loaded .env configuration file:
+#   input=( ... )            Required. Array of PCAP/PCAPNG trace paths.
+#   sigmas=( ... )           Required (optional for MODE=fms + ANALYZER=value-variance).
+#   refines=( ... )          Required for MODE=pca; optional for MODE=fms (defaults to
+#                            'original' for bcdg or 'char' for value-variance).
+#   MODE="pca"               Optional: "pca" (default) or "fms" (direct segmentation).
+#   TOKENIZER="nemesys"      Optional (MODE=pca): "nemesys" (default), "zeros", etc.
+#   ANALYZER="bcdg"          Optional (MODE=fms): "bcdg" (default) or "value-variance".
+#   USE_LITTLE_ENDIAN="auto" Optional: "auto" (default: per-trace for nemesys/bcdg,
+#                            disabled for zeros), "1"/"true" (enable auto-detect),
+#                            or "0"/"false" (disable -e).
+#   REPORT_PREFIX            Optional: auto-derived ("zeropca" for zeros, else "nemesys").
+#   REPORT_KIND              Optional: auto-derived ("original" for fms, else "refinement").
+#   REPORT_SEQ_BASE          Optional: auto-derived (199 fms, 349 zeros, 499 pca).
+#   EXTRA_ARGS=( ... )       Optional: extra flags forwarded to scripts/nemesys_eval.py.
 
 set -u
 
@@ -8,36 +26,149 @@ source "${SCRIPT_DIR}/common.sh"
 
 parse_common_flags "$@"
 
-if [ -z "${sigmas+x}" ] || [ "${#sigmas[@]}" -eq 0 ]; then
+MODE="${MODE:-pca}"
+TOKENIZER="${TOKENIZER:-nemesys}"
+ANALYZER="${ANALYZER:-bcdg}"
+USE_LITTLE_ENDIAN="${USE_LITTLE_ENDIAN:-auto}"
+
+case "${MODE}" in
+  pca|fms)
+    ;;
+  *)
+    echo "Error: Unsupported MODE='${MODE}' in '${CONFIG_FILE}'. Expected 'pca' or 'fms'." >&2
+    exit 1
+    ;;
+esac
+
+case "${USE_LITTLE_ENDIAN}" in
+  auto|0|1|true|false|yes|no|on|off)
+    ;;
+  *)
+    echo "Error: Unsupported USE_LITTLE_ENDIAN='${USE_LITTLE_ENDIAN}' in '${CONFIG_FILE}'. Expected auto, 1/true, or 0/false." >&2
+    exit 1
+    ;;
+esac
+
+if [ "${MODE}" = "fms" ] && [ "${ANALYZER}" = "value-variance" ]; then
+  if [ -z "${sigmas+x}" ] || [ "${#sigmas[@]}" -eq 0 ]; then
+    sigmas=( "na" )
+  fi
+elif [ -z "${sigmas+x}" ] || [ "${#sigmas[@]}" -eq 0 ]; then
   echo "Error: '${CONFIG_FILE}' must define a non-empty array for 'sigmas'." >&2
   exit 1
 fi
 
-prefix="nemesys"
-total_runs=$(( ${#sigmas[@]} * ${#input[@]} ))
+if [ -z "${refines+x}" ] || [ "${#refines[@]}" -eq 0 ]; then
+  if [ "${MODE}" = "fms" ]; then
+    if [ "${ANALYZER}" = "value-variance" ]; then
+      refines=( char )
+    else
+      refines=( original )
+    fi
+  else
+    echo "Error: '${CONFIG_FILE}' must define a non-empty array for 'refines' when MODE='pca'." >&2
+    exit 1
+  fi
+fi
 
-init_output_dir "${prefix}" "${prefix}-*-original-*" 199 "original"
+# Resolve little-endian flag: auto disables -e for NEMEZERO (zeros tokenizer)
+resolve_endian_flag() {
+  local fn="$1"
+  case "${USE_LITTLE_ENDIAN}" in
+    0|false|no|off)
+      echo ""
+      ;;
+    1|true|yes|on)
+      get_trace_endian "${fn}"
+      ;;
+    auto)
+      if [ "${MODE}" = "pca" ] && [ "${TOKENIZER}" = "zeros" ]; then
+        echo ""
+      else
+        get_trace_endian "${fn}"
+      fi
+      ;;
+  esac
+}
 
-print_banner "Sigmas (${#sigmas[@]})     : ${sigmas[*]}"
+# Build the exact command array for both dry-run display and execution
+build_eval_cmd() {
+  local ref="$1"
+  local sig="$2"
+  local layer="$3"
+  local endian="$4"
+  local out_dir="$5"
+  local fn="$6"
+
+  cmd=( uv run scripts/nemesys_eval.py "${MODE}" )
+  if [ "${MODE}" = "pca" ]; then
+    [ "${TOKENIZER}" != "nemesys" ] && cmd+=( --tokenizer "${TOKENIZER}" )
+    cmd+=( -s "${sig}" )
+  else
+    [ "${ANALYZER}" != "bcdg" ] && cmd+=( -a "${ANALYZER}" )
+    [ "${ANALYZER}" != "value-variance" ] && [ "${sig}" != "na" ] && cmd+=( -s "${sig}" )
+  fi
+  [ -n "${layer}" ] && cmd+=( ${layer} )
+  [ -n "${endian}" ] && cmd+=( ${endian} )
+  cmd+=( -f "${ref}" -o "${out_dir}" )
+  if [ -n "${EXTRA_ARGS+x}" ] && [ "${#EXTRA_ARGS[@]}" -gt 0 ]; then
+    cmd+=( "${EXTRA_ARGS[@]}" )
+  fi
+  cmd+=( "${fn}" )
+}
+
+# Derive default report naming and combine mode from MODE and TOKENIZER
+if [ "${MODE}" = "fms" ]; then
+  prefix="${REPORT_PREFIX:-nemesys}"
+  kind="${REPORT_KIND:-original}"
+  seq_base="${REPORT_SEQ_BASE:-199}"
+  combine_mode="nemesys-fms"
+  mode_summary="fms (analyzer=${ANALYZER})"
+elif [ "${TOKENIZER}" = "zeros" ]; then
+  prefix="${REPORT_PREFIX:-zeropca}"
+  kind="${REPORT_KIND:-refinement}"
+  seq_base="${REPORT_SEQ_BASE:-349}"
+  combine_mode="nemesys"
+  mode_summary="pca (tokenizer=${TOKENIZER})"
+else
+  prefix="${REPORT_PREFIX:-nemesys}"
+  kind="${REPORT_KIND:-refinement}"
+  seq_base="${REPORT_SEQ_BASE:-499}"
+  combine_mode="nemesys"
+  mode_summary="pca (tokenizer=${TOKENIZER})"
+fi
+
+total_runs=$(( ${#refines[@]} * ${#sigmas[@]} * ${#input[@]} ))
+
+init_output_dir "${prefix}" "${prefix}-*-${kind}-*" "${seq_base}" "${kind}"
+
+print_banner \
+  "Mode               : ${mode_summary}" \
+  "Sigmas (${#sigmas[@]})     : ${sigmas[*]}" \
+  "Refinements (${#refines[@]}): ${refines[*]}"
 
 if [ "${DRY_RUN}" -eq 1 ]; then
   echo ""
   echo "Planned Execution Matrix:"
   idx=1
-  for sig in "${sigmas[@]}"; do
-    for fn in "${input[@]}"; do
-      layer=$(get_trace_layer "${fn}")
-      endian=$(get_trace_endian "${fn}")
+  for ref in "${refines[@]}"; do
+    for sig in "${sigmas[@]}"; do
+      for fn in "${input[@]}"; do
+        layer=$(get_trace_layer "${fn}")
+        endian=$(resolve_endian_flag "${fn}")
 
-      bn=$(basename -- "${fn}")
-      strippedname="${bn%.*}"
-      log_file="${report}/${strippedname}_s${sig}.log"
+        bn=$(basename -- "${fn}")
+        strippedname="${bn%.*}"
+        trace_out="${report}/${strippedname}"
+        log_file="${report}/${strippedname}_${ref}_s${sig}.log"
 
-      printf "[%3d/%-3d] sig=%-4s layer=%-4s endian=%-2s trace=%s\n" \
-        "${idx}" "${total_runs}" "${sig}" "${layer:---}" "${endian:---}" "${fn}"
-      printf "         cmd: uv run scripts/nemesys_eval.py fms -s %s %s %s %s >> %s 2>&1\n" \
-        "${sig}" "${layer}" "${endian}" "${fn}" "${log_file}"
-      ((idx++))
+        build_eval_cmd "${ref}" "${sig}" "${layer}" "${endian}" "${trace_out}" "${fn}"
+
+        printf "[%3d/%-3d] ref=%-18s sig=%-4s layer=%-4s endian=%-2s trace=%s\n" \
+          "${idx}" "${total_runs}" "${ref}" "${sig}" "${layer:---}" "${endian:---}" "${fn}"
+        printf "         cmd: %s >> %s 2>&1\n" "${cmd[*]}" "${log_file}"
+        ((idx++))
+      done
     done
   done
   echo ""
@@ -47,45 +178,39 @@ fi
 
 setup_traps
 
-for sig in "${sigmas[@]}"; do
-  for fn in "${input[@]}"; do
-    layer=$(get_trace_layer "${fn}")
-    endian=$(get_trace_endian "${fn}")
+for ref in "${refines[@]}"; do
+  for sig in "${sigmas[@]}"; do
+    for fn in "${input[@]}"; do
+      layer=$(get_trace_layer "${fn}")
+      endian=$(resolve_endian_flag "${fn}")
 
-    cmd=( uv run scripts/nemesys_eval.py fms -s "${sig}" )
-    [ -n "${layer}" ] && cmd+=( ${layer} )
-    [ -n "${endian}" ] && cmd+=( ${endian} )
-    cmd+=( "${fn}" )
+      bn=$(basename -- "${fn}")
+      strippedname="${bn%.*}"
+      trace_out="${report}/${strippedname}"
+      log_file="${report}/${strippedname}_${ref}_s${sig}.log"
 
-    bn=$(basename -- "${fn}")
-    strippedname="${bn%.*}"
-    log_file="${report}/${strippedname}_s${sig}.log"
+      build_eval_cmd "${ref}" "${sig}" "${layer}" "${endian}" "${trace_out}" "${fn}"
 
-    header="=== NEMESYS FMS Evaluation Run ===
+      header="=== NEMESYS Evaluation Run ===
+Mode:        ${mode_summary}
 Trace:       ${fn}
+Refinement:  ${ref}
 Sigma:       ${sig}
-Layer:       ${layer:-default (top)}
+Layer:       ${layer:-default}
 Endian:      ${endian:-big (default)}"
 
-    execute_step "${log_file}" "${fn} (sig=${sig}) [log: ${log_file}]" "${header}" "${cmd[@]}"
-  done
+      execute_step "${log_file}" "${fn} (ref=${ref}, sig=${sig}) [log: ${log_file}]" "${header}" "${cmd[@]}"
+    done
 
-  wait_remaining_steps
+    wait_remaining_steps
+  done
 done
 
 report_failures
 
-# Move generated report artifacts into target report directory
-mv reports/*.pdf "${report}/" 2>/dev/null || true
-for fn in "${input[@]}"; do
-  bn=$(basename -- "${fn}")
-  strippedname="${bn%.*}"
-  mv reports/"${strippedname}" "${report}/" 2>/dev/null || true
-done
-
-# Combine all ScoreStatistics into one file with a sheet for each trace in an xls file if script exists
-if [ -f "batch/combine-reports.py" ]; then
-  uv run batch/combine-reports.py nemesys-fms "${report}/"
+# Collect any fallback diagnostic PDF emitted to the global reports folder
+if [ -f "reports/knee-exception.pdf" ]; then
+  mv "reports/knee-exception.pdf" "${report}/" 2>/dev/null || true
 fi
 
-finish_report
+finish_report "${combine_mode}"

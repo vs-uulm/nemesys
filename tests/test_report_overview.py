@@ -68,6 +68,31 @@ class TestParsers:
         assert refined_le["stage"] == "refined"
         assert refined_le["refinement"] == "emzcPCAmocoSF"
 
+        bcdg_ref = overview.parse_inference_name("bcDeltaGaussLE1.2_original-refined")
+        assert bcdg_ref["tokenizer"] == "bcDeltaGaussLE"
+        assert bcdg_ref["endianness"] == "little"
+        assert bcdg_ref["sigma"] == pytest.approx(1.2)
+        assert bcdg_ref["stage"] == "refined"
+        assert bcdg_ref["refinement"] == "original"
+
+        bcdg_raw = overview.parse_inference_name("bcDeltaGauss0.9_withoutRefinement")
+        assert bcdg_raw["tokenizer"] == "bcDeltaGauss"
+        assert bcdg_raw["endianness"] == "big"
+        assert bcdg_raw["sigma"] == pytest.approx(0.9)
+        assert bcdg_raw["stage"] == "raw"
+        assert bcdg_raw["refinement"] == "none"
+
+        vv_ref = overview.parse_inference_name("ValueVariance200_char-refined")
+        assert vv_ref["tokenizer"] == "ValueVariance200"
+        assert vv_ref["stage"] == "refined"
+        assert vv_ref["refinement"] == "char"
+
+        zeros_ref = overview.parse_inference_name("zeros_emzcPCAmocoSF-refined")
+        assert zeros_ref["tokenizer"] == "zeros"
+        assert zeros_ref["endianness"] == "big"
+        assert zeros_ref["stage"] == "refined"
+        assert zeros_ref["refinement"] == "emzcPCAmocoSF"
+
     def test_parse_experiment_env(self, tmp_path):
         env_file = tmp_path / "experiment.env"
         env_file.write_text(
@@ -308,7 +333,7 @@ class TestScanAndRender:
         run_dir.mkdir(parents=True)
 
         (batch_dir / "run-metadata.md").write_text(
-            "# Batch Report Metadata\n\nfullCommandLine: batch/eval-nemesys-refined.sh\n",
+            "# Batch Report Metadata\n\nfullCommandLine: batch/eval-nemesys.sh\n",
             encoding="utf-8",
         )
         (run_dir / "ScoreStatistics.csv").write_text(

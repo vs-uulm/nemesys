@@ -48,6 +48,17 @@ _RUN_DIR_TS_RE = re.compile(r"^(?P<base>.+)_(?P<ts>\d{8}-\d{6})$")
 _INFERENCE_RE = re.compile(
     r"^(?P<tokenizer>[A-Za-z0-9]+)-s(?P<sigma>[0-9]+(?:\.[0-9]+)?)(?:_(?P<refinement>.+)-refined)?$"
 )
+_DIRECT_BCDG_RE = re.compile(
+    r"^(?P<tokenizer>bcDeltaGauss(?:LE)?)(?P<sigma>[0-9]+(?:\.[0-9]+)?)"
+    r"(?:_(?P<refinement>.+)-refined|(?P<raw>_withoutRefinement))?$"
+)
+_DIRECT_VV_RE = re.compile(
+    r"^(?P<tokenizer>ValueVariance[0-9]+)"
+    r"(?:_(?P<refinement>.+)-refined|(?P<raw>_withoutRefinement))?$"
+)
+_ZEROS_RE = re.compile(
+    r"^(?P<tokenizer>zeros(?:le)?)(?:_(?P<refinement>.+?)(?P<le>le)?-refined)?$"
+)
 _LOG_NEW_RE = re.compile(r"^(?P<trace>.+)_(?P<refinement>[A-Za-z0-9-]+)_s(?P<sigma>[0-9]+(?:\.[0-9]+)?)\.log$")
 _TRACE_SIZE_RE = re.compile(r"-(?P<size>\d+)$")
 _RUNTIME_SEC_RE = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*s\b")
@@ -160,25 +171,65 @@ def parse_trace_name(trace: str) -> Dict[str, Any]:
 
 def parse_inference_name(inference: str) -> Dict[str, Any]:
     """Parse an inference identifier like ``nemesysle-s1.2_emzcPCAmocoSF-refined``."""
-    match = _INFERENCE_RE.match(inference.strip())
-    if not match:
-        is_refined = inference.endswith("-refined")
+    text = inference.strip()
+    match = _INFERENCE_RE.match(text)
+    if match:
+        tokenizer = match.group("tokenizer")
+        sigma = _safe_float(match.group("sigma"))
+        refinement = match.group("refinement")
         return {
-            "tokenizer": inference,
-            "endianness": "little" if "le-" in inference else "big",
-            "sigma": None,
-            "stage": "refined" if is_refined else "raw",
-            "refinement": "unknown" if is_refined else "none",
+            "tokenizer": tokenizer,
+            "endianness": "little" if tokenizer.lower().endswith("le") else "big",
+            "sigma": sigma,
+            "stage": "refined" if refinement else "raw",
+            "refinement": refinement if refinement else "none",
         }
-    tokenizer = match.group("tokenizer")
-    sigma = _safe_float(match.group("sigma"))
-    refinement = match.group("refinement")
+
+    bcdg_match = _DIRECT_BCDG_RE.match(text)
+    if bcdg_match:
+        tokenizer = bcdg_match.group("tokenizer")
+        sigma = _safe_float(bcdg_match.group("sigma"))
+        refinement = bcdg_match.group("refinement")
+        return {
+            "tokenizer": tokenizer,
+            "endianness": "little" if tokenizer.lower().endswith("le") else "big",
+            "sigma": sigma,
+            "stage": "refined" if refinement else "raw",
+            "refinement": refinement if refinement else "none",
+        }
+
+    vv_match = _DIRECT_VV_RE.match(text)
+    if vv_match:
+        tokenizer = vv_match.group("tokenizer")
+        refinement = vv_match.group("refinement")
+        return {
+            "tokenizer": tokenizer,
+            "endianness": "big",
+            "sigma": None,
+            "stage": "refined" if refinement else "raw",
+            "refinement": refinement if refinement else "none",
+        }
+
+    zeros_match = _ZEROS_RE.match(text)
+    if zeros_match:
+        tokenizer = zeros_match.group("tokenizer")
+        refinement = zeros_match.group("refinement")
+        is_le = tokenizer.lower().endswith("le") or bool(zeros_match.group("le"))
+        return {
+            "tokenizer": tokenizer,
+            "endianness": "little" if is_le else "big",
+            "sigma": None,
+            "stage": "refined" if refinement else "raw",
+            "refinement": refinement if refinement else "none",
+        }
+
+    is_refined = text.endswith("-refined")
     return {
-        "tokenizer": tokenizer,
-        "endianness": "little" if tokenizer.lower().endswith("le") else "big",
-        "sigma": sigma,
-        "stage": "refined" if refinement else "raw",
-        "refinement": refinement if refinement else "none",
+        "tokenizer": text,
+        "endianness": "little" if "le-" in text else "big",
+        "sigma": None,
+        "stage": "refined" if is_refined else "raw",
+        "refinement": "unknown" if is_refined else "none",
     }
 
 
@@ -459,7 +510,7 @@ def parse_log_file(path: Path, rel_href: str) -> Dict[str, Any]:
             line = raw_line.rstrip("\r\n")
             if line.strip():
                 last_nonempty_line = line.strip()
-            if idx == 0 and line.startswith("=== NEMESYS Evaluation Run ==="):
+            if idx == 0 and line.startswith("=== ") and line.endswith(" ==="):
                 in_header = True
                 continue
             if in_header:
