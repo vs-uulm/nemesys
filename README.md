@@ -1,167 +1,80 @@
-# NEMESYS Refactor
+# NEMERE — NEMESYS, NEMETYL, NEMEFTR, and NEMEPCA
 
-A modular refactoring and extension of NEMESYS, NEMETYL, and NEMEFTR for automated network protocol message format and reverse engineering analysis.
+An integrated proof-of-concept implementation of concepts, methods, and algorithms for automated binary network protocol reverse engineering developed during the dissertation of **Stephan Kleber** ([ORCID 0000-0001-9836-4897](https://orcid.org/0000-0001-9836-4897)), *Institute of Distributed Systems, Ulm University*.
 
----
-
-## Overview
-
-NEMESYS analyzes network traces (PCAP files) to infer message formats, segment fields, and align messages using statistical byte analyses and clustering techniques.
+**Code author:** Stephan Kleber ([stephan.kleber@uni-ulm.de](mailto:stephan.kleber@uni-ulm.de)), *Institute of Distributed Systems, Ulm University*
 
 ---
 
-## Running Analysis & Preparation Scripts
+## Implemented Methods
 
-All Python commands should be run using `uv`:
+- **NEMESYS & FMS (WOOT 2018)** — *NEtwork MEssage Syntax analysYS* derives field boundaries from the intrinsic distribution of byte-value changes within individual binary messages; includes the **Format Match Score (FMS)**, the first quantitative quality metric for message format inference.
+- **NEMETYL (INFOCOM 2020)** — *NEtwork MEssage TYpe identification by aLignment* identifies protocol message types by computing continuous Canberra dissimilarity between segments, aligning similar segments across messages, and clustering messages by structural similarity.
+- **NEMEFTR (DSN / DCDS 2022)** — *Network Message Field Type Classification and Recognition* clusters inferred segments of unknown binary protocols by data type using Canberra dissimilarity and DBSCAN clustering as a form of semantic deduction.
+- **NEMEPCA (CNS 2022)** — *PCA for Network Message Segmentation* refines initial coarse field segmentations using Principal Component Analysis (PCA) to discover linearly correlated variance across sets of message segments and relocate boundaries closer to true protocol fields.
 
-```bash
-# In WSL / Linux environment:
-uv run scripts/nemesys.py [options] <trace.pcap>
-```
+All methods are designed both as a reusable Python library (`src/nemere/`) for integration into custom scripts or interactive IPython sessions and via ready-to-use CLI entry points in `scripts/`.
 
-### 1. Unknown-Protocol Inference (`scripts/nemesys.py`)
+---
 
-Production entry point for inferring message formats on **unknown protocols without ground truth** (`tshark` dissectors are never invoked).
+## Quick Start
 
-```bash
-# NEMEPCA (default: emzcPCAmocoSF refinement, sigma=1.2)
-uv run scripts/nemesys.py <trace.pcap>
-
-# Classic WOOT 2018 NEMESYS (original refinement, sigma=0.6)
-uv run scripts/nemesys.py -f original -s 0.6 <trace.pcap>
-```
-
-**Key Options:**
-- `-f`, `--refinement {none,original,base,nemetyl,zero,zeroPCA,PCA1,PCA,PCAmoco,PCAmocoSF,zerocharPCAmoco,zerocharPCAmocoSF,emzcPCAmocoSF}`: Segment refinement method (default: `emzcPCAmocoSF`).
-- `-s`, `--sigma <float>`: Gaussian smoothing sigma (default: `1.2` for PCA refinements, `0.6` for non-PCA refinements).
-- `-l`, `--layer <int>`: Protocol layer to extract (default: top layer `-1`).
-- `-e`, `--littleendian`: Presume little-endian byte order.
-- `--no-tikz`: Skip writing `inferredMessages.tikz`.
-- `-o`, `--output-dir <dir>`: Custom output directory for TikZ, cluster CSVs, and run metadata.
-- `-i`, `--interactive`: Open an IPython session with inferred `symbols`, `refinedSymbols`, `segmentsPerMsg`, and `refinedPerMsg`.
-
-Additional standalone production entry points are also available in `scripts/`:
-- `scripts/nemetyl.py`: Message-type inference via sequence alignment on unknown protocols (NEMETYL, INFOCOM 2020; never invokes `tshark`).
-- `scripts/nemeftr.py`: Field-type recognition via segment clustering on unknown protocols (NEMEFTR, DSN 2022; never invokes `tshark`).
+**Requirements:** Python >= 3.10, [`uv`](https://docs.astral.sh/uv/), and `libpcap-dev` (`sudo apt-get install libpcap-dev`).
+`tshark` (Wireshark) is **optional** and only needed when running ground-truth validation (FMS / `nemere.validation`).
 
 ```bash
-# NEMETYL unknown-protocol message-type identification (default: nemesys, zerocharPCAmocoSF, sigma=0.9)
-uv run scripts/nemetyl.py [options] <trace.pcap>
+# 1. Install dependencies (Linux / WSL)
+uv sync
 
-# NEMEFTR unknown-protocol field-type recognition (default: nemesys, zerocharPCAmocoSF, sigma=0.9)
-uv run scripts/nemeftr.py [options] <trace.pcap>
+# 2. Analyze an unknown binary protocol trace (no tshark required):
+uv run scripts/nemesys.py data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap   # Field segmentation (NEMEPCA)
+uv run scripts/nemetyl.py data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap   # Message types (NEMETYL)
+uv run scripts/nemeftr.py data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap   # Field data types (NEMEFTR)
+
+# 3. Run ground-truth evaluation against tshark dissectors:
+uv run scripts/nemesys_eval.py full <trace.pcap>
+uv run scripts/nemetyl_eval.py full <trace.pcap>
+uv run scripts/nemeftr_eval.py cluster <trace.pcap>
 ```
 
-### 2. Dissertation Evaluation & Paper Figures (`scripts/nemesys_eval.py`, `scripts/nemetyl_eval.py`, `scripts/nemeftr_eval.py`)
+---
 
-Consolidated evaluation CLIs exposing subcommands for ground-truth benchmarking against `tshark` dissectors and reproducing publication plots:
+## Documentation
 
-```bash
-# Full NEMESYS / NEMEPCA refinement evaluation (FMS, overlays, optional PCA plots)
-uv run scripts/nemesys_eval.py full [options] <trace.pcap>
-
-# NEMEZERO (zero-slice tokenizer) refinement evaluation
-uv run scripts/nemesys_eval.py full --tokenizer zeros [options] <trace.pcap>
-
-# Direct single-pass WOOT 2018 evaluation + min/mean/max signal plot (BCDG or ValueVariance)
-uv run scripts/nemesys_eval.py direct [options] <trace.pcap>
-uv run scripts/nemesys_eval.py direct --analyzer value-variance [options] <trace.pcap>
-
-# WOOT 2018 field-boundary deviation histogram
-uv run scripts/nemesys_eval.py deviation-plot [options] <trace.pcap>
-
-# Full NEMETYL message-type clustering, splitting, and merging evaluation (INFOCOM 2020)
-uv run scripts/nemetyl_eval.py full [options] <trace.pcap>
-
-# Hierarchical cluster-of-clusters (meta-merge) NEMETYL experiment
-uv run scripts/nemetyl_eval.py meta-merge [options] <trace.pcap>
-
-# NEMEFTR field-type clustering evaluation (DSN 2022)
-uv run scripts/nemeftr_eval.py cluster [options] <trace.pcap>
-uv run scripts/nemeftr_eval.py cluster-eps [options] <trace.pcap>
-
-# NEMEFTR optimal-segmentation (true fields) baseline & separation plots
-uv run scripts/nemeftr_eval.py true-fields [options] <trace.pcap>
-uv run scripts/nemeftr_eval.py true-fields-eps [options] <trace.pcap>
-uv run scripts/nemeftr_eval.py visualize [options] <trace.pcap>
-```
-
-**Replaced Scripts & Unified CLI Commands:**
-
-| Former Script | Unified CLI Command |
+| Document | Contents |
 | --- | --- |
-| `scripts/nemepca.py` | `uv run scripts/nemesys.py <trace.pcap>` |
-| `scripts/research_nemesys_pca-refinement.py` | `uv run scripts/nemesys_eval.py full <trace.pcap>` |
-| `scripts/research_nemezero_pca-refinement.py` | `uv run scripts/nemesys_eval.py full --tokenizer zeros <trace.pcap>` |
-| `scripts/research_nemesys_fms.py` | `uv run scripts/nemesys_eval.py direct <trace.pcap>` |
-| `scripts/research_nemesys_vd.py` | `uv run scripts/nemesys_eval.py direct --analyzer value-variance <trace.pcap>` |
-| `scripts/research_nemesys_field-deviation-plot.py` | `uv run scripts/nemesys_eval.py deviation-plot <trace.pcap>` |
-| `scripts/transform_combine-nemesys-fms.py` | `uv run batch/combine-reports.py nemesys-fms <report-dir>` |
-| `scripts/transform_combine-stats.py` | `uv run batch/combine-reports.py pca-stats <report-dir>` |
-| `scripts/transform_combine-nemetyl-results.py` | `uv run batch/combine-reports.py nemetyl <report-dir>` |
-| `scripts/research_nemetyl_align-segments.py` | `uv run scripts/nemetyl_eval.py full <trace.pcap>` |
-| `scripts/exploratory_nemetyl_cluster_merging.py` | `uv run scripts/nemetyl_eval.py meta-merge <trace.pcap>` |
-| `batch/eval-nemetyl-messagetype.sh` | `batch/eval-nemetyl.sh [config.env]` |
-| `scripts/nemeftr-prod_cluster-segments.py` | `uv run scripts/nemeftr.py <trace.pcap>` |
-| `scripts/research_nemeftr_cluster-segments.py` | `uv run scripts/nemeftr_eval.py cluster <trace.pcap>` |
-| `scripts/research_nemeftr_cluster-segments_iterate-eps.py` | `uv run scripts/nemeftr_eval.py cluster-eps <trace.pcap>` |
-| `scripts/research_nemeftr_cluster-true-fields.py` | `uv run scripts/nemeftr_eval.py true-fields <trace.pcap>` |
-| `scripts/research_nemeftr_cluster-true-fields_iterate-eps.py` | `uv run scripts/nemeftr_eval.py true-fields-eps <trace.pcap>` |
-| `scripts/research_visualize_fieldtype_separation.py` | `uv run scripts/nemeftr_eval.py visualize <trace.pcap>` |
-| `scripts/transform_cluster-statistics.py` | `uv run batch/combine-reports.py nemeftr <report-dir>` |
-| `batch/eval-nemeftr-*.sh` (5 scripts) | `batch/eval-nemeftr.sh [config.env]` |
-
-Remaining `scripts/exploratory_*.py` scripts remain available for targeted exploratory experiments.
-
-### 3. Trace Preparation & Filtering (`scripts/prep_filter-maxdiff-trace.py`)
-
-Prepares and filters packet traces by value commonality.
-
-```bash
-uv run scripts/prep_filter-maxdiff-trace.py [options] <trace.pcap>
-```
-
-**Key Options:**
-- `-p`, `--percent <float>`: Target percentage or message count for trace filtering.
-- `-s`, `--sigma <float>`: Sigma value for initial segmentation during filtering.
-- `-r`, `--no-groundtruth`, `--no-ground-truth`: **Bypass ground truth checks**. Skips comparator parsing and ground truth statistics collection when no dissector is available for the dataset.
+| [**Getting Started & Installation**](docs/getting-started.md) | System requirements, `tshark` setup, protocol layer selection (`-l`), unknown-protocol workflows, and Python library usage |
+| [**CLI Reference & Legacy Migration**](docs/cli-reference.md) | Production CLIs, unified evaluation CLIs, trace preparation (`prep_*`), dissector checks (`check_*`), exploratory PCA studies, and legacy-script migration table |
+| [**Scientific Publications & Citations**](docs/citations.md) | Full author/venue details, method descriptions, paper links, and ready-to-paste BibTeX entries |
+| [**Batch Evaluation & Report Overview**](batch/README.md) | Paper-reproduction batch sweeps (`eval-nemesys.sh`, `eval-nemetyl.sh`, `eval-nemeftr.sh`), `.env` profiles, `combine-reports.py`, and the interactive HTML dashboard (`report-overview.py`) |
+| [**Evaluation Trace Sources**](data/Sources.md) | Provenance and references for included PCAP evaluation traces |
+| [**Protocol Dissector Notes**](src/nemere/validation/protocols/README.md) | Protocol-specific notes for ground-truth dissector validation |
 
 ---
 
-## Running on Datasets Without Ground Truth
+## Citation Recommendations
 
-When working with unknown, proprietary, or custom protocols where Wireshark / `tshark` lacks a dissector:
+If you use this software or any of its methods in scientific work, please cite the corresponding publication(s) — see [**docs/citations.md**](docs/citations.md) for complete BibTeX entries:
 
-1. Use the production CLIs (`scripts/nemesys.py`, `scripts/nemetyl.py`, or `scripts/nemeftr.py`), which never invoke `tshark`:
-   ```bash
-   uv run scripts/nemesys.py data/unknown_proto.pcap
-   uv run scripts/nemetyl.py data/unknown_proto.pcap
-   uv run scripts/nemeftr.py data/unknown_proto.pcap
-   ```
-   Or pass `-r` / `--no-groundtruth` to `scripts/nemesys_eval.py full`, `scripts/nemetyl_eval.py full`, or `scripts/nemeftr_eval.py cluster`:
-   ```bash
-   uv run scripts/nemesys_eval.py full -r data/unknown_proto.pcap
-   uv run scripts/nemetyl_eval.py full -r data/unknown_proto.pcap
-   uv run scripts/nemeftr_eval.py cluster -r data/unknown_proto.pcap
-   ```
-2. In Python code, use `CachedDistances`:
-   ```python
-   from nemere.core.evaluationHelpers import CachedDistances
-
-   cache = CachedDistances(pcap_path, "value")
-   cache.dissectGroundtruth = False
-   cache.configureTokenizer("nemesys", sigma=0.9)
-   cache.configureRefinement()
-   cache.get()
-   ```
-   When `dissectGroundtruth=False`, `BaseComparator` is used instead of `MessageComparator`, bypassing `tshark` execution and outputting cache files with the `-nogt-` infix.
+- **NEMESYS & FMS (WOOT 2018):**
+  *S. Kleber, H. Kopp, and F. Kargl*: "NEMESYS: Network Message Syntax Reverse Engineering by Analysis of the Intrinsic Structure of Individual Messages", in *12th USENIX Workshop on Offensive Technologies*, Baltimore, MD, USA, 2018. ([Paper](https://www.usenix.org/conference/woot18/presentation/kleber) · [BibTeX](https://www.usenix.org/biblio/export/bibtex/220576))
+- **NEMETYL (INFOCOM 2020):**
+  *S. Kleber, R. W. van der Heijden, and F. Kargl*: "Message Type Identification of Binary Network Protocols using Continuous Segment Similarity", in *IEEE International Conference on Computer Communications*, 2020. ([arXiv](https://arxiv.org/abs/2002.03391))
+- **NEMEFTR (DSN / DCDS 2022):**
+  *S. Kleber, M. Stute, M. Hollick, and F. Kargl*: "Network Message Field Type Classification and Recognition for Unknown Binary Protocols", in *Proceedings of the DSN Workshop on Data-Centric Dependability and Security (DCDS)*, Baltimore, MD, USA: IEEE/IFIP, 2022.
+- **NEMEPCA (CNS 2022):**
+  *S. Kleber and F. Kargl*: "Refining Network Message Segmentation with Principal Component Analysis", in *Proceedings of the Tenth Annual IEEE Conference on Communications and Network Security (CNS)*, Austin, TX, USA: IEEE, 2022.
 
 ---
 
 ## Running Tests
 
-Run the pytest suite:
-
 ```bash
 uv run pytest
 ```
+
+---
+
+## Disclaimer & Feedback
+
+This is highly experimental research software and by no means guaranteed to be fit for productive use. In particular, it has not been tested across all platforms, Python environments, and dependency combinations. If you run into any problems during deployment or usage, please feel encouraged to provide feedback or ask questions via email ([stephan.kleber@uni-ulm.de](mailto:stephan.kleber@uni-ulm.de)), via a GitHub issue, or via a pull request.
