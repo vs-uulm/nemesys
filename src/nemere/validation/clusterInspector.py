@@ -230,8 +230,6 @@ class SegmentClusterCauldron(object):
             for rIdx in reversed(sorted(toReplace)):
                 del mixedClusters[0][rIdx]
             mixedClusters[0].append(("[mixed]", tSegment))
-            # TODO fix function: mixedClusters contains only the elements of the cluster
-            #  and thus the change is never written to the actual list
 
     def _regularAndSingularClusters(self):
         """

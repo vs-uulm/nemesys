@@ -330,12 +330,11 @@ class ClusterMerger(ClusterAligner):
                                                                                                 afcA.baseSegments],
              isinstance(afcB, Template) and isinstance(afcA, MessageSegment) and afcA.bytes in [bs.bytes for bs in
                                                                                                 afcB.baseSegments],
-             # TODO alt2
              (afcA.maxDistToMedoid(self.dc) + (1 - afcA.maxDistToMedoid(self.dc)) * self.mismatchGrace >
                    self.dc.pairDistance(afcA.medoid, afcB))
-                 if isinstance(afcA, Template) and isinstance(afcB, MessageSegment) # TODO *mismatchGrace
+                 if isinstance(afcA, Template) and isinstance(afcB, MessageSegment)
                  else (afcB.maxDistToMedoid(self.dc) + (1 - afcB.maxDistToMedoid(self.dc)) * self.mismatchGrace >
-                       self.dc.pairDistance(afcB.medoid, afcA))                     # TODO *mismatchGrace
+                       self.dc.pairDistance(afcB.medoid, afcA))
                  if isinstance(afcB, Template) and isinstance(afcA, MessageSegment)
                  else False,
 

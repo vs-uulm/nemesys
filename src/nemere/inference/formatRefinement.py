@@ -1242,16 +1242,6 @@ class RelocatePCA(object):
         #         print(eigen[0])
         #         IPython.embed()
 
-        # # remove all clusters having a segment length difference of more than maxLengthDelta  # TODo removed due to ntp quality in zeropca-016-refinement-79d3ba4-ntp and nemesys-107-refinement-79d3ba4
-        # for cid in interestingClusters.copy():
-        #     bslen = {bs.length for bs in fTypeContext[cid].baseSegments}
-        #     if min(bslen) / max(bslen) < RelocatePCA.maxLengthDeltaRatio:
-        #         interestingClusters.remove(cid)
-        #         print("Removed cluster {} for too high segment length difference ratio of {}".format(
-        #             fTypeContext[cid].fieldtype,
-        #             (max(bslen) - min(bslen))/max(bslen)
-        #         ))
-
         return interestingClusters, eigenVnV, screeKnees
 
     @property
@@ -1365,8 +1355,6 @@ class RelocatePCA(object):
         :param S: Kneedle sensitivity parameter for autodetection of DBSCAN clustering parameter.
         :param reportFolder:
         :param trace:
-        TODO :param collectEvaluationData: For evaluation: Collect the intermediate (sub-)clusters generated during
-            the analysis of the segments.
         :return: A flat list of subclusters. If no subclustering was necessary or possible, returns itself.
         """
         # # # # # # # # # # # # # # # # # # # # # # # #
@@ -2764,4 +2752,3 @@ class CropChars(MessageModifier):
         :return: Is overlapping or not.
         """
         return isOverlapping(segA, segB)
-
