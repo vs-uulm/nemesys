@@ -7,7 +7,7 @@ and match a message's inference with its dissector in different ways.
 import warnings
 from abc import ABC, abstractmethod
 from itertools import chain
-from typing import List, Tuple, Dict, Iterable, Generator, Union, Sequence
+from typing import List, Tuple, Dict, Iterable, Generator, Optional, Union, Sequence
 from collections import OrderedDict
 import copy, math, numpy
 
@@ -532,10 +532,9 @@ True field type colors:\\\\
         print("Hex values:  ", segment.bytes.hex())
 
 
-    def lookupValues4FieldName(self, fieldName: str):
+    def lookupValues4FieldName(self, fieldName: str, messages: Optional[Iterable[AbstractMessage]] = None):
         """
-        Lookup the values for a given field name in all messages.
-        # TODO comparator.lookupValues4FieldName with list of messages (i.e., cluster elements)
+        Lookup the values for a given field name in all messages, or in a specific subset of messages.
 
         >>> from nemere.core.loader import SpecimenLoader
         >>> from nemere.validation.dissectorMatcher import MessageComparator
@@ -547,10 +546,20 @@ True field type colors:\\\\
         [('0a', 43), ('06', 41), ('09', 6), ('0e', 4), ('08', 2), ('0f', 2), ('0d', 2)]
 
         :param fieldName: name of field (according to tshark nomenclature)
+        :param messages: optional iterable of messages (e.g. cluster elements) to restrict the lookup to
         :return: List of values of all fields carrying the given field name
         """
+        if messages is None:
+            parsed_msgs = self.parsedMessages.values()
+        else:
+            parsed_msgs = []
+            for msg in messages:
+                raw_msg = self.messages[msg] if msg in self.messages else msg
+                if raw_msg in self.parsedMessages:
+                    parsed_msgs.append(self.parsedMessages[raw_msg])
+
         values = list()
-        for pm in self.parsedMessages.values():
+        for pm in parsed_msgs:
             values.extend(pm.getValuesByName(fieldName))
         return values
 

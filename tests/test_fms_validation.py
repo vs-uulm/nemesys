@@ -243,5 +243,33 @@ class TestFMSValidation(unittest.TestCase):
             self.assertEqual(int(rows[1][truebound_idx]), trueboundcount)
 
 
+class TestDissectorMatcherUnit(unittest.TestCase):
+    """Self-contained unit tests for MessageComparator and DissectorMatcher without PCAP dependencies."""
+
+    def test_lookup_values_for_field_name_with_message_subset(self):
+        """MessageComparator.lookupValues4FieldName restricts results when messages are supplied."""
+        from unittest.mock import MagicMock
+        from nemere.core.message import RawMessage
+
+        raw1, raw2, raw3 = RawMessage(b"\x00\x01"), RawMessage(b"\x00\x02"), RawMessage(b"\x00\x03")
+        l4_1, l4_2, l4_3 = RawMessage(b"\x01"), RawMessage(b"\x02"), RawMessage(b"\x03")
+
+        pm1, pm2, pm3 = MagicMock(), MagicMock(), MagicMock()
+        pm1.getValuesByName.return_value = ["0001"]
+        pm2.getValuesByName.return_value = ["0002"]
+        pm3.getValuesByName.return_value = ["0003"]
+
+        mc = object.__new__(MessageComparator)
+        mc._dissections = {raw1: pm1, raw2: pm2, raw3: pm3}
+        mc._specimens = MagicMock()
+        mc._specimens.messagePool = {l4_1: raw1, l4_2: raw2, l4_3: raw3}
+        mc.messages = mc._specimens.messagePool
+
+        self.assertEqual(mc.lookupValues4FieldName("dns.id"), ["0001", "0002", "0003"])
+        self.assertEqual(mc.lookupValues4FieldName("dns.id", messages=[l4_1, l4_3]), ["0001", "0003"])
+        self.assertEqual(mc.lookupValues4FieldName("dns.id", messages=[raw2]), ["0002"])
+        self.assertEqual(mc.lookupValues4FieldName("dns.id", messages=[]), [])
+
+
 if __name__ == "__main__":
     unittest.main()
