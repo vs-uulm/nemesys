@@ -41,12 +41,17 @@ uv run scripts/nemesys.py -f original -s 0.6 <trace.pcap>
 - `-i`, `--interactive`: Open an IPython session with inferred `symbols`, `refinedSymbols`, `segmentsPerMsg`, and `refinedPerMsg`.
 
 Additional standalone production entry points are also available in `scripts/`:
-- `scripts/nemetyl.py`: Message type inference via sequence alignment (NEMETYL).
+- `scripts/nemetyl.py`: Message-type inference via sequence alignment on unknown protocols (NEMETYL, INFOCOM 2020; never invokes `tshark`).
 - `scripts/nemeftr-prod_cluster-segments.py`: Field type clustering (NEMEFTR).
 
-### 2. Dissertation Evaluation & Paper Figures (`scripts/nemesys_eval.py`)
+```bash
+# NEMETYL unknown-protocol message-type identification (default: nemesys, zerocharPCAmocoSF, sigma=0.9)
+uv run scripts/nemetyl.py [options] <trace.pcap>
+```
 
-Consolidated evaluation CLI exposing subcommands for ground-truth benchmarking against `tshark` dissectors and reproducing publication plots:
+### 2. Dissertation Evaluation & Paper Figures (`scripts/nemesys_eval.py`, `scripts/nemetyl_eval.py`)
+
+Consolidated evaluation CLIs exposing subcommands for ground-truth benchmarking against `tshark` dissectors and reproducing publication plots:
 
 ```bash
 # Full NEMESYS / NEMEPCA refinement evaluation (FMS, overlays, optional PCA plots)
@@ -61,6 +66,12 @@ uv run scripts/nemesys_eval.py direct --analyzer value-variance [options] <trace
 
 # WOOT 2018 field-boundary deviation histogram
 uv run scripts/nemesys_eval.py deviation-plot [options] <trace.pcap>
+
+# Full NEMETYL message-type clustering, splitting, and merging evaluation (INFOCOM 2020)
+uv run scripts/nemetyl_eval.py full [options] <trace.pcap>
+
+# Hierarchical cluster-of-clusters (meta-merge) NEMETYL experiment
+uv run scripts/nemetyl_eval.py meta-merge [options] <trace.pcap>
 ```
 
 **Replaced Scripts & Unified CLI Commands:**
@@ -76,8 +87,11 @@ uv run scripts/nemesys_eval.py deviation-plot [options] <trace.pcap>
 | `scripts/transform_combine-nemesys-fms.py` | `uv run batch/combine-reports.py nemesys-fms <report-dir>` |
 | `scripts/transform_combine-stats.py` | `uv run batch/combine-reports.py pca-stats <report-dir>` |
 | `scripts/transform_combine-nemetyl-results.py` | `uv run batch/combine-reports.py nemetyl <report-dir>` |
+| `scripts/research_nemetyl_align-segments.py` | `uv run scripts/nemetyl_eval.py full <trace.pcap>` |
+| `scripts/exploratory_nemetyl_cluster_merging.py` | `uv run scripts/nemetyl_eval.py meta-merge <trace.pcap>` |
+| `batch/eval-nemetyl-messagetype.sh` | `batch/eval-nemetyl.sh [config.env]` |
 
-Remaining `scripts/research_*.py` and `scripts/exploratory_*.py` scripts (such as NEMETYL and NEMEFTR benchmarks) remain available for targeted experiments.
+Remaining `scripts/research_*.py` and `scripts/exploratory_*.py` scripts (such as NEMEFTR benchmarks) remain available for targeted experiments.
 
 ### 3. Trace Preparation & Filtering (`scripts/prep_filter-maxdiff-trace.py`)
 
@@ -98,13 +112,15 @@ uv run scripts/prep_filter-maxdiff-trace.py [options] <trace.pcap>
 
 When working with unknown, proprietary, or custom protocols where Wireshark / `tshark` lacks a dissector:
 
-1. Use the production CLI (`scripts/nemesys.py`), which never invokes `tshark`:
+1. Use the production CLIs (`scripts/nemesys.py` or `scripts/nemetyl.py`), which never invoke `tshark`:
    ```bash
    uv run scripts/nemesys.py data/unknown_proto.pcap
+   uv run scripts/nemetyl.py data/unknown_proto.pcap
    ```
-   Or pass `-r` / `--no-groundtruth` to `scripts/nemesys_eval.py full`:
+   Or pass `-r` / `--no-groundtruth` to `scripts/nemesys_eval.py full` or `scripts/nemetyl_eval.py full`:
    ```bash
    uv run scripts/nemesys_eval.py full -r data/unknown_proto.pcap
+   uv run scripts/nemetyl_eval.py full -r data/unknown_proto.pcap
    ```
 2. In Python code, use `CachedDistances`:
    ```python

@@ -204,13 +204,16 @@ def consolidateLabels(labels: numpy.ndarray, trigger = "$d_{max}$=0.000", maxLab
 
 def writePerformanceStatistics(specimens, clusterer, algos,
                                segmentationTime, dist_calc_segmentsTime, dist_calc_messagesTime,
-                               cluster_params_autoconfTime, cluster_messagesTime, align_messagesTime):
+                               cluster_params_autoconfTime, cluster_messagesTime, align_messagesTime,
+                               report_folder: Optional[str] = None, script_name: Optional[str] = None):
     fileNameS = "NEMETYL-performance-statistics"
-    csvpath = os.path.join(reportFolder, fileNameS + '.csv')
+    target_dir = report_folder if report_folder is not None else reportFolder
+    os.makedirs(target_dir, exist_ok=True)
+    csvpath = os.path.join(target_dir, fileNameS + '.csv')
     csvWriteHead = False if os.path.exists(csvpath) else True
 
     print('Write performance statistics to {}...'.format(csvpath))
-    with open(csvpath, 'a') as csvfile:
+    with open(csvpath, 'a', newline='') as csvfile:
         statisticscsv = csv.writer(csvfile)
         if csvWriteHead:
             statisticscsv.writerow([
@@ -221,8 +224,11 @@ def writePerformanceStatistics(specimens, clusterer, algos,
         from sklearn.cluster import DBSCAN
         # noinspection PyUnresolvedReferences,PyPackageRequirements
         import __main__ as main
+        resolved_script = script_name or (
+            os.path.basename(main.__file__) if hasattr(main, '__file__') and main.__file__ else 'nemetyl'
+        )
         statisticscsv.writerow([
-            os.path.basename(main.__file__), os.path.basename(specimens.pcapFileName),
+            resolved_script, os.path.basename(specimens.pcapFileName),
             "{} eps {:.3f} ms {}".format(type(clusterer).__name__, clusterer.eps, clusterer.min_samples)
                 if isinstance(clusterer, DBSCAN)
                 else "{} mcs {} ms {}".format(type(clusterer).__name__, clusterer.min_cluster_size, clusterer.min_samples),

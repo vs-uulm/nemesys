@@ -1,0 +1,408 @@
+"""
+Shared message-type identification (NEMETYL) pipeline orchestration, reporting,
+and CLI helpers for production and evaluation entry points.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import os
+from dataclasses import dataclass
+from math import log
+from os.path import exists, join
+from typing import Any, Dict, Hashable, List, Optional, Sequence, Tuple
+
+import numpy
+
+from nemere.alignment.alignMessages import TypeIdentificationByAlignment
+from nemere.core.cli import add_merging_arguments
+from nemere.core.evaluationHelpers import (
+    CachedDistances,
+    StartupFilecheck,
+    TitleBuilder,
+)
+from nemere.core.loader import SpecimenLoader
+from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.reportWriter import CombinatorialClustersReport, IndividualClusterReport
+from nemere.inference.pipeline import (
+    REFINEMENT_METHODS,
+    configure_refinement,
+    resolve_sigma,
+    resolve_tokenizer,
+)
+from nemere.inference.segments import MessageSegment
+from nemere.inference.templates import DistanceCalculator
+from nemere.validation.dissectorMatcher import BaseComparator
+
+
+NEMETYL_PRODUCTION_TOKENIZERS: Tuple[str, ...] = ("nemesys", "zeros", "4bytesfixed")
+NEMETYL_EVAL_TOKENIZERS: Tuple[str, ...] = ("tshark", "4bytesfixed", "nemesys", "zeros")
+DEFAULT_NEMETYL_REFINEMENT: str = "zerocharPCAmocoSF"
+ANALYSIS_METHOD: str = "value"
+
+
+@dataclass
+class NemetylSegmentsResult:
+    """Segmented messages and cached distance calculator prepared for NEMETYL."""
+
+    specimens: SpecimenLoader
+    comparator: BaseComparator
+    dc: DistanceCalculator
+    segmented_messages: Sequence[Tuple[MessageSegment, ...]]
+    resolved_tokenizer: str
+    sigma: Optional[float]
+    refinement: Optional[str]
+    segmentation_time: Optional[float]
+    dist_calc_segments_time: Optional[float]
+    from_cache: CachedDistances
+
+
+def add_nemetyl_common_args(
+    parser: argparse.ArgumentParser,
+    *,
+    tokenizers: Sequence[str] = NEMETYL_EVAL_TOKENIZERS,
+    default_tokenizer: str = "nemesys",
+    default_refinement: str = DEFAULT_NEMETYL_REFINEMENT,
+    default_sigma: float = 0.9,
+    include_plots: bool = True,
+    interactive_help: str = "Open an IPython prompt after finishing the analysis.",
+) -> None:
+    """Register common CLI arguments shared across NEMETYL entry points."""
+    parser.add_argument("pcapfilename", help="Filename of the PCAP/PCAPNG trace to analyze.")
+    parser.add_argument(
+        "-i", "--interactive",
+        action="store_true",
+        help=interactive_help,
+    )
+    parser.add_argument(
+        "-l", "--layer",
+        type=int,
+        default=TOP_LAYER,
+        help="Protocol layer to extract (default: top layer -1).",
+    )
+    parser.add_argument(
+        "-e", "--littleendian",
+        action="store_true",
+        help="Toggle presumed endianness to little-endian.",
+    )
+    parser.add_argument(
+        "-t", "--tokenizer",
+        choices=tuple(tokenizers),
+        default=default_tokenizer,
+        help=f"Segmentation tokenizer to use (default: {default_tokenizer}).",
+    )
+    parser.add_argument(
+        "-s", "--sigma",
+        type=float,
+        default=default_sigma,
+        help=f"Sigma for Gaussian smoothing in NEMESYS segmentation (default: {default_sigma}).",
+    )
+    parser.add_argument(
+        "-f", "--refinement",
+        choices=REFINEMENT_METHODS,
+        default=default_refinement,
+        help=f"Segment refinement method (default: {default_refinement}).",
+    )
+    if include_plots:
+        parser.add_argument(
+            "-p", "--with-plots",
+            dest="with_plots",
+            action="store_true",
+            help="Generate message-distance manifold and diagnostic plots.",
+        )
+    parser.add_argument(
+        "--no-cache", "-c", "--disable-cache",
+        dest="no_cache",
+        action="store_true",
+        help="Disable DistanceCalculator filesystem caching.",
+    )
+    parser.add_argument(
+        "-o", "--output-dir",
+        default=None,
+        help="Optional output directory for reports and CSVs (default: reports/<trace>).",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Enable verbose debug output.",
+    )
+    add_merging_arguments(parser)
+
+
+def extract_merging_params(args: argparse.Namespace) -> Dict[str, float]:
+    """Extract TypeIdentificationByAlignment merging heuristic kwargs from parsed CLI args."""
+    return {
+        "mismatchGrace": getattr(args, "mismatch_grace", 0.2),
+        "chainMergeRatio": getattr(args, "chain_merge_ratio", 0.66),
+        "maxGapRatio": getattr(args, "max_gap_ratio", 0.4),
+        "dynStaDistThreshold": getattr(args, "dyn_sta_dist", 0.7),
+        "staMismatchDistThreshold": getattr(args, "sta_mismatch_dist", 0.1),
+    }
+
+
+def build_nemetyl_run_title(
+    resolved_tokenizer: str,
+    sigma: Optional[float],
+    refinement: Optional[str],
+) -> str:
+    """Build a compact filesystem-safe run title for timestamped NEMETYL report folders."""
+    if resolved_tokenizer.startswith("nemesys") and sigma is not None:
+        base = f"{resolved_tokenizer}-s{sigma:.1f}"
+    else:
+        base = resolved_tokenizer
+    if resolved_tokenizer.startswith(("nemesys", "zeros")):
+        ref_label = refinement if refinement else "none"
+        return f"{base}_{ref_label}"
+    return base
+
+
+def load_nemetyl_segments(
+    pcap_filename: str,
+    filechecker: StartupFilecheck,
+    *,
+    tokenizer: str = "nemesys",
+    sigma: Optional[float] = 0.9,
+    layer: int = TOP_LAYER,
+    refinement: Optional[str] = DEFAULT_NEMETYL_REFINEMENT,
+    little_endian: bool = False,
+    dissect_groundtruth: bool = True,
+    disable_cache: bool = False,
+    debug: bool = False,
+    report_folder: Optional[str] = None,
+) -> NemetylSegmentsResult:
+    """Load/cache segmented messages and segment DistanceCalculator for NEMETYL."""
+    resolved_tok = resolve_tokenizer(tokenizer, little_endian)
+    resolved_sig = resolve_sigma(pcap_filename, sigma, default=0.9)
+
+    from_cache = CachedDistances(pcap_filename, ANALYSIS_METHOD, layer)
+    from_cache.dissectGroundtruth = dissect_groundtruth
+    from_cache.disableCache = disable_cache
+    from_cache.debug = debug
+    from_cache.configureTokenizer(resolved_tok, resolved_sig)
+
+    effective_refinement = refinement if tokenizer in ("nemesys", "zeros") else None
+    if effective_refinement is not None:
+        configure_refinement(
+            from_cache,
+            effective_refinement,
+            little_endian=little_endian,
+            forward_comparator=False,
+            report_folder=report_folder,
+            trace=filechecker.pcapstrippedname,
+        )
+
+    from_cache.get()
+
+    assert from_cache.specimens is not None
+    assert from_cache.comparator is not None
+    assert from_cache.dc is not None
+    assert from_cache.segmentedMessages is not None
+
+    return NemetylSegmentsResult(
+        specimens=from_cache.specimens,
+        comparator=from_cache.comparator,
+        dc=from_cache.dc,
+        segmented_messages=from_cache.segmentedMessages,
+        resolved_tokenizer=resolved_tok,
+        sigma=from_cache.sigma,
+        refinement=effective_refinement,
+        segmentation_time=from_cache.segmentationTime,
+        dist_calc_segments_time=from_cache.dist_calc_segmentsTime,
+        from_cache=from_cache,
+    )
+
+
+def extract_groundtruth(comparator: BaseComparator, *, enabled: bool = True) -> Optional[Dict[Any, str]]:
+    """Build a mapping of RawMessage -> true message type string if dissector ground truth is available."""
+    if not enabled or not hasattr(comparator, "parsedMessages") or not comparator.parsedMessages:
+        return None
+    groundtruth = {msg: pm.messagetype for msg, pm in comparator.parsedMessages.items()}
+    for msg, mtype in groundtruth.items():
+        msg.messageType = mtype
+    return groundtruth
+
+
+def filter_min_cluster_size(
+    clusters: Dict[Hashable, List[Any]],
+    min_csize: float,
+) -> Dict[Hashable, List[Any]]:
+    """Reassign messages from clusters smaller than ``min_csize`` into the noise bucket."""
+    noisekey: Hashable = "Noise" if "Noise" in clusters else -1
+    filtered: Dict[Hashable, List[Any]] = {
+        k: list(v) for k, v in clusters.items() if k == noisekey or len(v) >= min_csize
+    }
+    filtered.setdefault(noisekey, [])
+    for k, v in clusters.items():
+        if k != noisekey and len(v) < min_csize:
+            filtered[noisekey].extend(v)
+    return filtered
+
+
+def write_stage_cluster_reports(
+    groundtruth: Dict[Any, str],
+    filechecker: StartupFilecheck,
+    clusters: Dict[Hashable, List[Any]],
+    inference_params: TitleBuilder,
+    report_dir: str,
+    *,
+    min_csize: Optional[float] = None,
+    write_individual: bool = True,
+) -> Optional[IndividualClusterReport]:
+    """
+    Write IndividualClusterReport and CombinatorialClustersReport (plus optional
+    ``minCsize``-filtered combinatorial report) for one NEMETYL clustering stage into ``report_dir``.
+    """
+    indiv_report: Optional[IndividualClusterReport] = None
+    if write_individual:
+        indiv_report = IndividualClusterReport(groundtruth, filechecker, reportPath=report_dir)
+        indiv_report.write(clusters, inference_params.dict)
+
+    combin_report = CombinatorialClustersReport(groundtruth, filechecker, reportPath=report_dir)
+    combin_report.write(clusters, inference_params.dict)
+
+    if min_csize is not None:
+        orig_post = inference_params.postProcess
+        inference_params.postProcess = f"{orig_post}-minCsize" if orig_post else "minCsize"
+        try:
+            filtered_clusters = filter_min_cluster_size(clusters, min_csize)
+            filtered_report = CombinatorialClustersReport(groundtruth, filechecker, reportPath=report_dir)
+            filtered_report.write(filtered_clusters, inference_params.dict)
+        finally:
+            inference_params.postProcess = orig_post
+
+    return indiv_report
+
+
+def plot_message_distances(
+    specimens: SpecimenLoader,
+    segmented_messages: Sequence[Tuple[MessageSegment, ...]],
+    tyl: TypeIdentificationByAlignment,
+    plot_title: str,
+    output_dir: str,
+) -> None:
+    """Plot manifold message distances colored by current NEMETYL cluster labels."""
+    print("Plot distances...")
+    from nemere.visualization.distancesPlotter import DistancesPlotter
+
+    os.makedirs(output_dir, exist_ok=True)
+    dp = DistancesPlotter(specimens, "message-distances_" + plot_title, False)
+    dp.plotManifoldDistances(
+        [specimens.messagePool[seglist[0].message] for seglist in segmented_messages],
+        tyl.sm.distances,
+        tyl.labels,
+    )
+    dp.writeOrShowFigure(output_dir)
+
+
+def plot_eps_autoconf_eval(
+    epsilon: float,
+    plot_title: str,
+    tyl: TypeIdentificationByAlignment,
+    specimens: SpecimenLoader,
+    output_dir: str,
+) -> float:
+    """
+    Plot k-nearest-neighbor distance distributions and second-derivative curvature knee
+    for DBSCAN epsilon autoconfiguration diagnostics.
+    """
+    from scipy.ndimage import gaussian_filter1d
+    from nemere.visualization.multiPlotter import MultiMessagePlotter
+
+    neighbors = tyl.sm.neighbors()
+    os.makedirs(output_dir, exist_ok=True)
+
+    mmp = MultiMessagePlotter(
+        specimens, "knn-distance-funtion_" + plot_title, 1, 2, isInteractive=False
+    )
+    mmp.axes[0].axhline(epsilon, label="manually determined eps={:0.2f}".format(epsilon), c="red")
+    mmp.axes[1].axhline(epsilon, label="manually determined eps={:0.2f}".format(epsilon), c="red")
+
+    max_k_plot = min(16, len(neighbors[0])) if neighbors else 0
+    for k in range(0, max_k_plot):
+        knearest = sorted([nfori[k][1] for nfori in neighbors])
+        mmp.plotToSubfig(1, knearest, alpha=0.4, label="k={}".format(k))
+
+    sigma = log(len(neighbors)) if len(neighbors) > 1 else 1.0
+    knearest_map: Dict[int, List[float]] = {}
+    smoothknearest: Dict[int, numpy.ndarray] = {}
+    seconddiff: Dict[int, numpy.ndarray] = {}
+    seconddiff_max = (0, 0, 0.0)
+
+    max_k = max(1, len(neighbors) // 10)
+    for k in range(0, min(max_k, len(neighbors[0]) if neighbors else 0)):
+        knearest_map[k] = sorted([nfori[k][1] for nfori in neighbors])
+        smoothknearest[k] = gaussian_filter1d(knearest_map[k], sigma)
+        seconddiff[k] = numpy.diff(smoothknearest[k], 2)
+        if seconddiff[k].size == 0:
+            continue
+        seconddiffargmax = int(seconddiff[k].argmax())
+        denom = smoothknearest[k][seconddiffargmax]
+        diffrelmax = float(seconddiff[k].max() / denom) if denom != 0 else 0.0
+        if 2 * sigma < seconddiffargmax < len(neighbors) - 2 * sigma and diffrelmax > seconddiff_max[2]:
+            seconddiff_max = (k, seconddiffargmax, diffrelmax)
+
+    k = seconddiff_max[0]
+    x = seconddiff_max[1] + 1
+    if k in smoothknearest and x < len(smoothknearest[k]):
+        mmp.plotToSubfig(0, smoothknearest[k], label="smooth k={}, sigma={:.2f}".format(k, sigma), alpha=0.4)
+        mmp.plotToSubfig(
+            1, smoothknearest[k], label="smooth k={}, sigma={:.2f}".format(k, sigma), alpha=1, color="blue"
+        )
+        mmp.plotToSubfig(0, knearest_map[k], alpha=0.4)
+
+        ax0twin = mmp.axes[0].twinx()
+        mmp.plotToSubfig(
+            ax0twin, [None] + seconddiff[k].tolist(), linestyle="dotted", color="magenta", alpha=0.4
+        )
+
+        epsilon = float(smoothknearest[k][x])
+        mmp.axes[0].axhline(
+            epsilon,
+            linestyle="dashed",
+            color="blue",
+            alpha=0.4,
+            label="curvature max {:.2f} of k={}".format(epsilon, k),
+        )
+        mmp.axes[0].axvline(x, linestyle="dashed", color="blue", alpha=0.4)
+
+    mmp.writeOrShowFigure(output_dir)
+    del mmp
+    return epsilon
+
+
+def write_alignments_csv(
+    tyl: TypeIdentificationByAlignment,
+    output_dir: str,
+    plot_title: str,
+    trace_name: str,
+    *,
+    groundtruth: Optional[Dict[Any, str]] = None,
+    comparator: Optional[BaseComparator] = None,
+    overwrite: bool = False,
+) -> str:
+    """Write aligned message clusters to ``NEMETYL-symbols-<plotTitle>-<trace>.csv``."""
+    os.makedirs(output_dir, exist_ok=True)
+    csvpath = join(output_dir, f"NEMETYL-symbols-{plot_title}-{trace_name}.csv")
+    if exists(csvpath) and not overwrite:
+        print(f"Symbols not saved. File {csvpath} already exists.")
+        return csvpath
+
+    print(f"Write alignments to {csvpath}...")
+    with open(csvpath, "w", newline="", encoding="utf-8") as csvfile:
+        symbolcsv = csv.writer(csvfile)
+        symbolcsv.writerow(["Cluster", "Type", "frame.time_epoch", "Field", "Alignment"])
+        for clunu, clusg in tyl.alignedClusters.items():
+            rows = []
+            for msg in clusg:
+                first_seg = next(seg for seg in msg if seg is not None)
+                msg_type = "unknown"
+                if groundtruth is not None and comparator is not None and hasattr(comparator, "messages"):
+                    raw_msg = comparator.messages.get(first_seg.message)
+                    if raw_msg in groundtruth:
+                        msg_type = groundtruth[raw_msg]
+                rows.append(
+                    [clunu, msg_type, first_seg.message.date]
+                    + [sg.bytes.hex() if sg is not None else "" for sg in msg]
+                )
+            symbolcsv.writerows(rows)
+    return csvpath

@@ -14,6 +14,7 @@ from os.path import exists, join
 from nemere.core.reportCombiner import (
     combine_fms_reports,
     combine_nemetyl_results,
+    combine_nemetyl_statistics,
     combine_condition_statistics,
     runtitle_split,
     extract_sigma_refinement,
@@ -113,6 +114,87 @@ class TestReportCombiner(unittest.TestCase):
         self.assertEqual(row[5], "1.2")
         self.assertEqual(row[6], "PCAmocoSF")
         self.assertEqual(row[7], "trace_dns")
+
+    def test_combine_nemetyl_results_modern_tokenrefine_format(self):
+        run1 = join(self.base_dir, "ntp_trace", "nemesys-s0.9_zerocharPCAmocoSF_20261124-120000")
+        run2 = join(self.base_dir, "dns_trace", "zeros_PCAmocoSF_20261124-120001")
+        run3 = join(self.base_dir, "dhcp_trace", "tshark_20261124-120002")
+        for d in (run1, run2, run3):
+            os.makedirs(d, exist_ok=True)
+
+        modern_header = [
+            "tokenrefine", "clustering", "postProcess", "trace",
+            "true positives", "false positives", "false negatives", "true negatives",
+            "precision", "recall", "noise", "unknown", "total segs", "unique segs",
+        ]
+        with open(join(run1, "messagetype-combined-cluster-statistics.csv"), "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(modern_header)
+            w.writerow([
+                "nemesysle-sigma 1.2-emzcPCAmocoSF", "DBSCAN-eps 0.150 ms 3", "split+merged-minCsize",
+                "ntp_trace", "100", "5", "10", "885", "0.95", "0.91", "2", "0", "100", "100",
+            ])
+        with open(join(run2, "messagetype-combined-cluster-statistics.csv"), "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(modern_header)
+            w.writerow([
+                "zeros-PCAmocoSF", "DBSCAN-eps 0.200 ms 4", "split",
+                "dns_trace", "80", "10", "5", "905", "0.89", "0.94", "1", "0", "100", "100",
+            ])
+        with open(join(run3, "messagetype-combined-cluster-statistics.csv"), "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(modern_header)
+            w.writerow([
+                "tshark", "DBSCAN-eps 0.100 ms 2", "",
+                "dhcp_trace", "90", "0", "0", "910", "1.0", "1.0", "0", "0", "100", "100",
+            ])
+
+        headers, rows, out_file = combine_nemetyl_results(self.base_dir)
+        self.assertIsNotNone(out_file)
+        self.assertTrue(exists(out_file))
+        self.assertEqual(
+            headers[:8],
+            ["segmenter", "clusterer", "eps", "min_samples", "postpro", "sigma", "refinement", "trace"],
+        )
+        self.assertEqual(len(rows), 3)
+        by_trace = {r[7]: r for r in rows}
+        self.assertEqual(
+            by_trace["ntp_trace"][:8],
+            ["nemesysle", "DBSCAN", "0.150", "3", "split+merged-minCsize", "1.2", "emzcPCAmocoSF", "ntp_trace"],
+        )
+        self.assertEqual(
+            by_trace["dns_trace"][:8],
+            ["zeros", "DBSCAN", "0.200", "4", "split", "", "PCAmocoSF", "dns_trace"],
+        )
+        self.assertEqual(
+            by_trace["dhcp_trace"][:8],
+            ["tshark", "DBSCAN", "0.100", "2", "", "", "", "dhcp_trace"],
+        )
+
+    def test_combine_nemetyl_statistics(self):
+        run1 = join(self.base_dir, "ntp_trace", "run1")
+        run2 = join(self.base_dir, "dns_trace", "run2")
+        os.makedirs(run1, exist_ok=True)
+        os.makedirs(run2, exist_ok=True)
+
+        for d, trace in [(run1, "ntp"), (run2, "dns")]:
+            with open(join(d, "messagetype-cluster-statistics.csv"), "w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["tokenrefine", "clustering", "postProcess", "trace", "conciseness"])
+                w.writerow(["nemesys-sigma 0.9", "DBSCAN-eps 0.150 ms 3", "split", trace, "1.0"])
+            with open(join(d, "NEMETYL-performance-statistics.csv"), "w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["script", "pcap", "segmentation"])
+                w.writerow(["nemetyl_eval.py", trace, "0.42"])
+
+        res = combine_nemetyl_statistics(self.base_dir)
+        self.assertIn("messagetype-cluster-statistics", res)
+        self.assertIn("NEMETYL-performance-statistics", res)
+        self.assertNotIn("exotic-values-statistics", res)
+        with open(res["NEMETYL-performance-statistics"], "r") as f:
+            lines = [line.strip() for line in f if line.strip()]
+        self.assertEqual(lines[0], "script,pcap,segmentation")
+        self.assertEqual(len(lines), 3)
 
     def test_combine_condition_statistics(self):
         # Create subfolders with condition csv files

@@ -1,181 +1,170 @@
+#!/usr/bin/env python3
 """
-Reference implementation for calling NEMETYL, the NEtwork MEssage TYpe identification by aLignment
-with an unknown protocol.
-INFOCOM 2020.
+Production CLI for running NEMETYL (NEtwork MEssage TYpe identification by aLignment,
+INFOCOM 2020) on unknown protocols without ground truth.
 
 Use different segmenters to tokenize messages and align segments on the similarity of their "personality"
 derived from the segments' features. The selected segmenter yields segments from each message. These segments are
 analyzed by the given analysis method which is used as feature to determine their similarity.
 Similar fields are then aligned to determine a score that is used as affinity value (dissimilarities) of messages
 for clustering. The clusters are refined by splitting and merging on heuristics.
+
+For evaluation runs against tshark dissectors and meta-clustering experiments, see
+``scripts/nemetyl_eval.py``.
 """
+from __future__ import annotations
 
-import csv
+import argparse
 import os
-from os.path import exists, join
-import time
-from typing import List, Dict, Tuple
-
-import IPython
-import numpy
+from os.path import isfile
+import sys
+from typing import Optional, Sequence
 
 from nemere.alignment.alignMessages import TypeIdentificationByAlignment
-from nemere.core.cli import (
-    build_argument_parser,
-    bootstrap_runner,
-    ALL_TOKENIZERS,
-    DEFAULT_REFINEMENT_METHODS,
+from nemere.alignment.pipeline import (
+    DEFAULT_NEMETYL_REFINEMENT,
+    NEMETYL_PRODUCTION_TOKENIZERS,
+    add_nemetyl_common_args,
+    build_nemetyl_run_title,
+    extract_merging_params,
+    load_nemetyl_segments,
+    plot_message_distances,
+    write_alignments_csv,
 )
 from nemere.core.evaluationHelpers import (
     StartupFilecheck,
-    CachedDistances,
     TitleBuilder,
     writePerformanceStatistics,
 )
-from nemere.core.pcap_importer import TOP_LAYER
-from nemere.inference.segments import MessageSegment
-from nemere.inference.templates import (
-    DistanceCalculator,
-    Template,
-    ClusterAutoconfException,
-)
-
-debug = False
-
-# fix the analysis method to VALUE
-analysis_method = 'value'
-# fix the distance method to canberra
-distance_method = 'canberra'
-roundingprecision = 10**8
+from nemere.inference.pipeline import resolve_sigma, resolve_tokenizer
+from nemere.inference.templates import ClusterAutoconfException
 
 
-if __name__ == '__main__':
-    parser = build_argument_parser(
-        description='Analyze fields as segments of messages and align on the similarity of their "personality" '
-                    'derived from the segments\' features.',
-        pcap=True,
-        interactive=True,
-        layer=True,
-        endian=True,
-        tokenizer=ALL_TOKENIZERS,
-        tokenizer_default="nemesys",
-        sigma=True,
-        sigma_default=0.9,
-        refinement=DEFAULT_REFINEMENT_METHODS,
-        refinement_default=DEFAULT_REFINEMENT_METHODS[-2],
-        plots=True,
-        merging=True,
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=(
+            'Analyze fields as segments of messages and align on the similarity of their "personality" '
+            "derived from the segments' features (unknown protocol, no ground truth)."
+        )
     )
-    args = parser.parse_args()
-
-    ctx = bootstrap_runner(
-        args,
-        analysis_title=analysis_method,
-        sigma_default=0.9,
-        dissect_groundtruth=False,
-        debug=debug,
-        init_cached_distances=True,
+    add_nemetyl_common_args(
+        parser,
+        tokenizers=NEMETYL_PRODUCTION_TOKENIZERS,
+        default_tokenizer="nemesys",
+        default_refinement=DEFAULT_NEMETYL_REFINEMENT,
+        default_sigma=0.9,
+        include_plots=True,
     )
-    filechecker = ctx.filechecker
-    withplots = ctx.with_plots
-    littleendian = ctx.little_endian
-    tokenizer = ctx.tokenizer
-    fromCache = ctx.from_cache
+    return parser
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
+
+    if args.output_dir is not None:
+        os.makedirs(args.output_dir, exist_ok=True)
+
+    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
+    resolved_tok = resolve_tokenizer(args.tokenizer, args.littleendian)
+    resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9)
+    effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
+    run_dir = filechecker.reportWithTimestamp(
+        build_nemetyl_run_title(resolved_tok, resolved_sig, effective_ref)
+    )
 
     try:
-        fromCache.get()
-    except ClusterAutoconfException as e:
-        print("Initial clustering of the segments in the trace failed. The protocol in this trace cannot be inferred. "
-              "The original exception message was:\n", e)
-        exit(10)
-    segmentedMessages = fromCache.segmentedMessages
-    specimens, _, dc = fromCache.specimens, fromCache.comparator, fromCache.dc
-    segmentationTime, dist_calc_segmentsTime = fromCache.segmentationTime, fromCache.dist_calc_segmentsTime
+        seg_res = load_nemetyl_segments(
+            args.pcapfilename,
+            filechecker,
+            tokenizer=args.tokenizer,
+            sigma=args.sigma,
+            layer=args.layer,
+            refinement=args.refinement,
+            little_endian=args.littleendian,
+            dissect_groundtruth=False,
+            disable_cache=args.no_cache,
+            debug=args.debug,
+            report_folder=run_dir,
+        )
+    except ClusterAutoconfException as exc:
+        print(
+            "Initial clustering of the segments in the trace failed. "
+            "The protocol in this trace cannot be inferred. "
+            "The original exception message was:\n",
+            exc,
+            file=sys.stderr,
+        )
+        return 10
 
-    # # # # # # # # # # # # # # # # # # # # # # # #
+    specimens = seg_res.specimens
+    dc = seg_res.dc
+    segmentedMessages = seg_res.segmented_messages
+    tokenizer = seg_res.resolved_tokenizer
+
     # Start the NEMETYL inference process
-    tyl_kwargs = ctx.merging_params if ctx.merging_params is not None else {}
-    tyl = TypeIdentificationByAlignment(dc, segmentedMessages, tokenizer, specimens.messagePool, **tyl_kwargs)
-    # # # # # # # # # # # # # # # # # # # # # # # #
+    tyl = TypeIdentificationByAlignment(
+        dc,
+        segmentedMessages,
+        tokenizer,
+        specimens.messagePool,
+        **extract_merging_params(args),
+    )
 
-    # # # # # # # # # # # # # # # # # # # # # # # #
     # Calculate Alignment-Score and CLUSTER messages
     tyl.clusterMessages()
-    # Prepare basic information about the inference run for the report
-    inferenceParams = TitleBuilder(tokenizer, args.refinement, args.sigma, tyl.clusterer)
-    # # # # # # # # # # # # # # # # # # # # # # # #
-    if withplots:
-        # plot message distances and clusters
-        print("Plot distances...")
-        from nemere.visualization.distancesPlotter import DistancesPlotter
-        dp = DistancesPlotter(specimens, 'message-distances_' + inferenceParams.plotTitle, False)
-        dp.plotManifoldDistances(
-            [specimens.messagePool[seglist[0].message] for seglist in segmentedMessages],
-            tyl.sm.distances, tyl.labels)
-        dp.writeOrShowFigure(filechecker.reportFullPath)
+    inferenceParams = TitleBuilder(tokenizer, seg_res.refinement, seg_res.sigma, tyl.clusterer)
+    if args.with_plots:
+        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plotTitle, run_dir)
 
-    # # # # # # # # # # # # # # # # # # # # # # # #
     # ALIGN cluster members
     tyl.alignClusterMembers()
-    # # # # # # # # # # # # # # # # # # # # # # # #
 
-    # # # # # # # # # # # # # # # # # # # # # # # #
     # SPLIT clusters based on fields without rare values
     inferenceParams.postProcess = tyl.splitClusters()
-    # # # # # # # # # # # # # # # # # # # # # # # #
-    if withplots:
-        print("Plot distances...")
-        from nemere.visualization.distancesPlotter import DistancesPlotter
-        dp = DistancesPlotter(specimens, 'message-distances_' + inferenceParams.plotTitle, False)
-        dp.plotManifoldDistances(
-            [specimens.messagePool[seglist[0].message] for seglist in segmentedMessages],
-            tyl.sm.distances, tyl.labels)
-        dp.writeOrShowFigure(filechecker.reportFullPath)
+    if args.with_plots:
+        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plotTitle, run_dir)
 
-    # # # # # # # # # # # # # # # # # # # # # # # #
     # Check for cluster MERGE candidates
     inferenceParams.postProcess = tyl.mergeClusters()
-    # # # # # # # # # # # # # # # # # # # # # # # #
-    if withplots:
-        print("Plot distances...")
-        from nemere.visualization.distancesPlotter import DistancesPlotter
-        dp = DistancesPlotter(specimens, 'message-distances_' + inferenceParams.plotTitle, False)
-        dp.plotManifoldDistances(
-            [specimens.messagePool[seglist[0].message] for seglist in segmentedMessages],
-            tyl.sm.distances, tyl.labels)
-        dp.writeOrShowFigure(filechecker.reportFullPath)
+    if args.with_plots:
+        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plotTitle, run_dir)
 
-    # # # # # # # # # # # # # # # # # # # # # # # #
     # Write results to report
-    # # # # # # # # # # # # # # # # # # # # # # # #
     writePerformanceStatistics(
-        specimens, tyl.clusterer, inferenceParams.plotTitle,
-        segmentationTime, dist_calc_segmentsTime,
-        tyl.dist_calc_messagesTime, tyl.cluster_params_autoconfTime, tyl.cluster_messagesTime, tyl.align_messagesTime
+        specimens,
+        tyl.clusterer,
+        inferenceParams.plotTitle,
+        seg_res.segmentation_time,
+        seg_res.dist_calc_segments_time,
+        tyl.dist_calc_messagesTime,
+        tyl.cluster_params_autoconfTime,
+        tyl.cluster_messagesTime,
+        tyl.align_messagesTime,
+        report_folder=run_dir,
+        script_name="nemetyl.py",
     )
-    filechecker.writeReportMetadata(fromCache.dccachefn if fromCache.isLoaded else None)
-
-    # # # # # # # # # # # # # # # # # # # # # # # #
-    # write alignments to csv
-    # # # # # # # # # # # # # # # # # # # # # # # #
-    csvpath = join(filechecker.reportFullPath,
-                   f"NEMETYL-symbols-{inferenceParams.plotTitle}-{filechecker.pcapstrippedname}.csv")
-    if not exists(csvpath):
-        print('Write alignments to {}...'.format(csvpath))
-        with open(csvpath, 'w', newline='') as csvfile:
-            symbolcsv = csv.writer(csvfile)
-            symbolcsv.writerow(["Cluster", "Type", "frame.time_epoch", "Field", "Alignment"])
-            for clunu, clusg in tyl.alignedClusters.items():
-                symbolcsv.writerows(
-                    [clunu, "unknown"]
-                    + [next(seg for seg in msg if seg is not None).message.date]
-                    + [sg.bytes.hex() if sg is not None else '' for sg in msg] for msg in clusg
-                )
-    else:
-        print("Symbols not saved. File {} already exists.".format(csvpath))
-        if not args.interactive:
-            IPython.embed()
+    write_alignments_csv(
+        tyl,
+        run_dir,
+        inferenceParams.plotTitle,
+        filechecker.pcapstrippedname,
+        overwrite=False,
+    )
+    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
 
     if args.interactive:
+        import IPython
+
         print("\nAccess inferred alignments via variables: tyl, dc.rawSegments, segmentedMessages\n")
         IPython.embed()
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

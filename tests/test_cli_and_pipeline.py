@@ -285,3 +285,78 @@ def test_single_message_plotter_legacy_methods(synthetic_unknown_pcap, tmp_path)
     smp.histogram([1, 2, 2, 3])
     smp.writeOrShowFigure(plotfolder=str(tmp_path))
     assert (tmp_path / "test_raw_hist_synthetic_unknown.pdf").is_file()
+
+
+def test_nemetyl_pipeline_helpers():
+    from nemere.alignment.pipeline import (
+        NEMETYL_EVAL_TOKENIZERS,
+        NEMETYL_PRODUCTION_TOKENIZERS,
+        build_nemetyl_run_title,
+        filter_min_cluster_size,
+    )
+
+    assert "tshark" not in NEMETYL_PRODUCTION_TOKENIZERS
+    assert "tshark" in NEMETYL_EVAL_TOKENIZERS
+    assert build_nemetyl_run_title("nemesys", 0.9, "zerocharPCAmocoSF") == "nemesys-s0.9_zerocharPCAmocoSF"
+    assert build_nemetyl_run_title("zeros", None, "PCAmocoSF") == "zeros_PCAmocoSF"
+    assert build_nemetyl_run_title("tshark", None, None) == "tshark"
+
+    clusters = {0: ["a", "b", "c", "d"], 1: ["e"], "Noise": ["n"]}
+    filtered = filter_min_cluster_size(clusters, 2)
+    assert filtered == {0: ["a", "b", "c", "d"], "Noise": ["n", "e"]}
+
+
+def test_nemetyl_production_and_eval_cli_flags():
+    prod_mod = _load_script_module("nemetyl.py")
+    prod_help = prod_mod.build_parser().format_help()
+    assert "--tokenizer" in prod_help
+    assert "--output-dir" in prod_help
+    assert "--no-groundtruth" not in prod_help
+    assert "tshark" not in prod_help
+
+    eval_mod = _load_script_module("nemetyl_eval.py")
+    eval_parser = eval_mod.build_parser()
+    parsed_full = eval_parser.parse_args(["full", "-t", "tshark", "--no-groundtruth", "dummy.pcap"])
+    assert parsed_full.command == "full"
+    assert parsed_full.tokenizer == "tshark"
+    assert parsed_full.no_groundtruth is True
+
+    parsed_meta = eval_parser.parse_args(["meta-merge", "-t", "nemesys", "-s", "1.2", "dummy.pcap"])
+    assert parsed_meta.command == "meta-merge"
+    assert parsed_meta.sigma == pytest.approx(1.2)
+
+
+def test_nemetyl_eval_rejects_tshark_without_groundtruth(small_dns_pcap, tmp_path):
+    eval_mod = _load_script_module("nemetyl_eval.py")
+    rc = eval_mod.main(["full", "-t", "tshark", "--no-groundtruth", "-o", str(tmp_path), str(small_dns_pcap)])
+    assert rc == 1
+
+
+def test_nemetyl_production_and_eval_isolated_outputs(tmp_path):
+    ntp_pcap = PROJECT_ROOT / "data" / "deduped-orig" / "ntp_SMIA-20111010_deduped-100.pcap"
+    if not ntp_pcap.is_file():
+        pytest.skip(f"Test PCAP not available: {ntp_pcap}")
+
+    prod_mod = _load_script_module("nemetyl.py")
+    prod_out = tmp_path / "nemetyl_prod"
+    rc_prod = prod_mod.main(["-t", "4bytesfixed", "-o", str(prod_out), str(ntp_pcap)])
+    assert rc_prod == 0
+    assert (prod_out / "run-metadata.md").is_file()
+    assert list(prod_out.rglob("NEMETYL-symbols-*.csv"))
+    assert list(prod_out.rglob("NEMETYL-performance-statistics.csv"))
+
+    eval_mod = _load_script_module("nemetyl_eval.py")
+    eval_out = tmp_path / "nemetyl_eval_full"
+    rc_eval = eval_mod.main(["full", "-t", "4bytesfixed", "-o", str(eval_out), str(ntp_pcap)])
+    assert rc_eval == 0
+    assert (eval_out / "run-metadata.md").is_file()
+    assert list(eval_out.rglob("messagetype-combined-cluster-statistics.csv"))
+    assert list(eval_out.rglob("messagetype-cluster-statistics.csv"))
+    assert list(eval_out.rglob("NEMETYL-symbols-*.csv"))
+    assert list(eval_out.rglob("NEMETYL-performance-statistics.csv"))
+
+    eval_nogt_out = tmp_path / "nemetyl_eval_nogt"
+    rc_nogt = eval_mod.main(["full", "-r", "-t", "4bytesfixed", "-o", str(eval_nogt_out), str(ntp_pcap)])
+    assert rc_nogt == 0
+    assert list(eval_nogt_out.rglob("NEMETYL-symbols-*.csv"))
+    assert not list(eval_nogt_out.rglob("messagetype-combined-cluster-statistics.csv"))

@@ -40,6 +40,9 @@ SUBCLUSTER_OVERVIEW_FILENAME = "subcluster-overview.csv"
 DATA_TYPE_OVERLAYS_FILENAME = "TrueDataTypeOverlays.csv"
 FIELD_NAME_OVERLAYS_FILENAME = "TrueFieldNameOverlays.csv"
 FORMAT_MATCH_METRICS_FILENAME = "FormatMatchMetrics.csv"
+NEMETYL_COMBINED_STATS_FILENAME = "messagetype-combined-cluster-statistics.csv"
+NEMETYL_CLUSTER_STATS_FILENAME = "messagetype-cluster-statistics.csv"
+NEMETYL_PERF_STATS_FILENAME = "NEMETYL-performance-statistics.csv"
 
 _BATCH_NAME_RE = re.compile(
     r"^(?P<prefix>[A-Za-z0-9_]+)-(?P<seq>\d+)-(?P<kind>[A-Za-z0-9_-]+?)-(?P<commit>[0-9a-f]{6,40}|unknown)$"
@@ -59,7 +62,10 @@ _DIRECT_VV_RE = re.compile(
 _ZEROS_RE = re.compile(
     r"^(?P<tokenizer>zeros(?:le)?)(?:_(?P<refinement>.+?)(?P<le>le)?-refined)?$"
 )
-_LOG_NEW_RE = re.compile(r"^(?P<trace>.+)_(?P<refinement>[A-Za-z0-9-]+)_s(?P<sigma>[0-9]+(?:\.[0-9]+)?)\.log$")
+_LOG_NEMETYL_RE = re.compile(
+    r"^(?P<trace>.+)_(?P<segmenter>nemesys|zeros|tshark|4bytesfixed)_(?P<refinement>[A-Za-z0-9-]+)_s(?P<sigma>[0-9]+(?:\.[0-9]+)?|na)\.log$"
+)
+_LOG_NEW_RE = re.compile(r"^(?P<trace>.+)_(?P<refinement>[A-Za-z0-9-]+)_s(?P<sigma>[0-9]+(?:\.[0-9]+)?|na)\.log$")
 _TRACE_SIZE_RE = re.compile(r"-(?P<size>\d+)$")
 _RUNTIME_SEC_RE = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*s\b")
 _ERROR_LINE_RE = re.compile(
@@ -273,6 +279,7 @@ def parse_experiment_env(path: Path) -> Dict[str, Any]:
         "comments": comments,
         "description": description,
         "input": arrays.get("input", []),
+        "segmenters": arrays.get("segmenters", []),
         "sigmas": arrays.get("sigmas", []),
         "refines": arrays.get("refines", []),
         "scalars": scalars,
@@ -470,6 +477,52 @@ def parse_data_type_overlays(path: Path) -> Optional[List[Dict[str, Any]]]:
     return items or None
 
 
+def parse_nemetyl_combined_statistics(path: Path) -> List[Dict[str, Any]]:
+    """Parse rows from a NEMETYL ``messagetype-combined-cluster-statistics.csv`` file."""
+    rows: List[Dict[str, Any]] = []
+    if not path.is_file():
+        return rows
+    with path.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+        reader = csv.DictReader(fh)
+        if not reader.fieldnames:
+            return rows
+        for raw_row in reader:
+            if not raw_row:
+                continue
+            tokenrefine = (raw_row.get("tokenrefine") or raw_row.get("run_title") or "").strip()
+            if not tokenrefine or tokenrefine in ("tokenrefine", "run_title"):
+                continue
+            rows.append(
+                {
+                    "tokenrefine": tokenrefine,
+                    "clustering": (raw_row.get("clustering") or "").strip(),
+                    "postProcess": (raw_row.get("postProcess") or "").strip(),
+                    "trace": (raw_row.get("trace") or "").strip(),
+                    "truePositives": _safe_float(raw_row.get("true positives")),
+                    "falsePositives": _safe_float(raw_row.get("false positives")),
+                    "falseNegatives": _safe_float(raw_row.get("false negatives")),
+                    "trueNegatives": _safe_float(raw_row.get("true negatives")),
+                    "precision": _safe_float(raw_row.get("precision")),
+                    "recall": _safe_float(raw_row.get("recall")),
+                    "noise": _safe_int(raw_row.get("noise")),
+                    "unknown": _safe_int(raw_row.get("unknown")),
+                    "totalSegs": _safe_int(raw_row.get("total segs")),
+                    "uniqueSegs": _safe_int(raw_row.get("unique segs")),
+                }
+            )
+    return rows
+
+
+def _is_nemetyl_run_dir(run_dir: Path) -> bool:
+    """Return True if ``run_dir`` contains NEMETYL clustering or symbol outputs."""
+    return (
+        (run_dir / NEMETYL_COMBINED_STATS_FILENAME).is_file()
+        or (run_dir / NEMETYL_CLUSTER_STATS_FILENAME).is_file()
+        or (run_dir / NEMETYL_PERF_STATS_FILENAME).is_file()
+        or any(run_dir.glob("NEMETYL-symbols-*.csv"))
+    )
+
+
 def _count_csv_data_rows(path: Path) -> Optional[int]:
     if not path.is_file():
         return None
@@ -486,16 +539,26 @@ def parse_log_file(path: Path, rel_href: str) -> Dict[str, Any]:
     size_bytes = path.stat().st_size
     name = path.name
     trace_from_name: Optional[str] = None
+    segmenter: Optional[str] = None
     refinement: Optional[str] = None
     sigma: Optional[float] = None
 
-    m = _LOG_NEW_RE.match(name)
-    if m:
-        trace_from_name = m.group("trace")
-        refinement = m.group("refinement")
-        sigma = _safe_float(m.group("sigma"))
+    m_nemetyl = _LOG_NEMETYL_RE.match(name)
+    if m_nemetyl:
+        trace_from_name = m_nemetyl.group("trace")
+        segmenter = m_nemetyl.group("segmenter")
+        refinement = m_nemetyl.group("refinement")
+        sig_raw = m_nemetyl.group("sigma")
+        sigma = None if sig_raw == "na" else _safe_float(sig_raw)
     elif name.endswith(".log"):
-        trace_from_name = name[:-4]
+        m = _LOG_NEW_RE.match(name)
+        if m:
+            trace_from_name = m.group("trace")
+            refinement = m.group("refinement")
+            sig_raw = m.group("sigma")
+            sigma = None if sig_raw == "na" else _safe_float(sig_raw)
+        else:
+            trace_from_name = name[:-4]
 
     header_fields: Dict[str, str] = {}
     written_folders: List[str] = []
@@ -527,6 +590,20 @@ def parse_log_file(path: Path, rel_href: str) -> Dict[str, Any]:
                     written_folders.append(Path(target).name)
             if "Format Match Scores" in line:
                 has_completion_marker = True
+            for marker in (
+                "Write message cluster statistics to ",
+                "Write alignments to ",
+                "Write performance statistics to ",
+            ):
+                if marker in line:
+                    has_completion_marker = True
+                    target = line.split(marker, 1)[1].strip().rstrip(".")
+                    if target:
+                        parent_name = Path(target).parent.name
+                        if parent_name and parent_name not in written_folders:
+                            written_folders.append(parent_name)
+            if "Clustered cluster evaluation report written." in line:
+                has_completion_marker = True
             if status == "ok" and _ERROR_LINE_RE.search(line):
                 status = "error"
                 error_excerpt = line[:240]
@@ -546,6 +623,7 @@ def parse_log_file(path: Path, rel_href: str) -> Dict[str, Any]:
         "href": rel_href,
         "trace": trace_stem,
         "tracePath": header_trace,
+        "segmenter": header_fields.get("segmenter") or segmenter,
         "refinement": header_fields.get("refinement") or refinement,
         "sigma": _safe_float(header_fields.get("sigma")) if "sigma" in header_fields else sigma,
         "layer": header_fields.get("layer"),
@@ -649,10 +727,41 @@ def _collect_runs_in_trace(
     meta_href = _to_href(meta_path, output_dir) if meta_path.is_file() else None
 
     run_records: List[Dict[str, Any]] = []
+    clustering_runs: List[Dict[str, Any]] = []
     incomplete_run_folders: List[Dict[str, Any]] = []
     for run_dir in sorted((p for p in trace_dir.iterdir() if p.is_dir()), key=lambda p: p.name):
         score_path = run_dir / SCORE_STATS_FILENAME
         if not score_path.is_file():
+            if _is_nemetyl_run_dir(run_dir):
+                ts_match = _RUN_DIR_TS_RE.match(run_dir.name)
+                ts_raw = ts_match.group("ts") if ts_match else None
+                ts_iso = _parse_timestamp_compact(ts_raw)
+                combined_path = run_dir / NEMETYL_COMBINED_STATS_FILENAME
+                cluster_path = run_dir / NEMETYL_CLUSTER_STATS_FILENAME
+                combined_rows = parse_nemetyl_combined_statistics(combined_path)
+                precisions = [r["precision"] for r in combined_rows if r["precision"] is not None]
+                recalls = [r["recall"] for r in combined_rows if r["recall"] is not None]
+                clustering_runs.append(
+                    {
+                        "id": f"{batch_id}/{trace_name}/{run_dir.name}",
+                        "batchId": batch_id,
+                        "trace": trace_name,
+                        "protocol": trace_info["protocol"],
+                        "traceSize": trace_info["traceSize"],
+                        "folderName": run_dir.name,
+                        "href": _to_href(run_dir, output_dir, is_dir=True),
+                        "timestamp": ts_iso,
+                        "timestampRaw": ts_raw,
+                        "combinedStatsHref": _to_href(combined_path, output_dir) if combined_path.is_file() else None,
+                        "clusterStatsHref": _to_href(cluster_path, output_dir) if cluster_path.is_file() else None,
+                        "stageCount": len(combined_rows),
+                        "bestPrecision": max(precisions) if precisions else None,
+                        "bestRecall": max(recalls) if recalls else None,
+                        "rows": combined_rows,
+                        "files": _list_files_in_dir(run_dir, output_dir),
+                    }
+                )
+                continue
             incomplete_run_folders.append(
                 {
                     "name": run_dir.name,
@@ -816,6 +925,8 @@ def _collect_runs_in_trace(
         "runCount": len(run_records),
         "refinedRunCount": sum(1 for r in run_records if r["stage"] == "refined"),
         "rawRunCount": sum(1 for r in run_records if r["stage"] == "raw"),
+        "clusteringRunCount": len(clustering_runs),
+        "clusteringRuns": clustering_runs,
         "incompleteRunFolders": incomplete_run_folders,
         "bestRefinedMeanFms": max(refined_means) if refined_means else None,
         "bestRefinedInference": best_refined_run["inference"] if best_refined_run else None,
@@ -829,11 +940,11 @@ def _collect_runs_in_trace(
 
 def _is_direct_trace_dir(directory: Path) -> bool:
     """Return True if ``directory`` directly contains run subdirectories with ``ScoreStatistics.csv``
-    rather than being a batch directory containing per-trace subdirectories."""
+    or NEMETYL clustering outputs rather than being a batch directory containing per-trace subdirectories."""
     if (directory / EXPERIMENT_ENV_FILENAME).is_file():
         return False
     for child in directory.iterdir():
-        if child.is_dir() and (child / SCORE_STATS_FILENAME).is_file():
+        if child.is_dir() and ((child / SCORE_STATS_FILENAME).is_file() or _is_nemetyl_run_dir(child)):
             return True
     if (directory / RUN_METADATA_FILENAME).is_file():
         has_nested_trace = any(
@@ -841,7 +952,11 @@ def _is_direct_trace_dir(directory: Path) -> bool:
             and (
                 (child / RUN_METADATA_FILENAME).is_file()
                 or any(
-                    grandchild.is_dir() and (grandchild / SCORE_STATS_FILENAME).is_file()
+                    grandchild.is_dir()
+                    and (
+                        (grandchild / SCORE_STATS_FILENAME).is_file()
+                        or _is_nemetyl_run_dir(grandchild)
+                    )
                     for grandchild in child.iterdir()
                 )
             )
@@ -876,7 +991,7 @@ def scan_reports(reports_dir: Path, output_dir: Optional[Path] = None) -> Dict[s
             # Ad-hoc trace folder directly inside reports/
             batch_logs: List[Dict[str, Any]] = []
             trace_summary, trace_runs = _collect_runs_in_trace(top_dir.name, top_dir, base_dir, batch_logs)
-            if not trace_runs and not trace_summary["metadataEntries"]:
+            if not trace_runs and not trace_summary["clusteringRuns"] and not trace_summary["metadataEntries"]:
                 continue
             traces = [trace_summary]
             batch_runs = trace_runs
@@ -905,7 +1020,12 @@ def scan_reports(reports_dir: Path, output_dir: Optional[Path] = None) -> Dict[s
             batch_runs = []
             for child in sorted((p for p in top_dir.iterdir() if p.is_dir()), key=lambda p: p.name):
                 trace_summary, trace_runs = _collect_runs_in_trace(top_dir.name, child, base_dir, batch_logs)
-                if trace_runs or trace_summary["metadataEntries"] or trace_summary["incompleteRunFolders"]:
+                if (
+                    trace_runs
+                    or trace_summary["clusteringRuns"]
+                    or trace_summary["metadataEntries"]
+                    or trace_summary["incompleteRunFolders"]
+                ):
                     traces.append(trace_summary)
                     batch_runs.extend(trace_runs)
 
@@ -917,7 +1037,11 @@ def scan_reports(reports_dir: Path, output_dir: Optional[Path] = None) -> Dict[s
         all_runs.extend(batch_runs)
 
         # Aggregate batch-level metadata and KPIs
-        timestamps = sorted(r["timestamp"] for r in batch_runs if r["timestamp"])
+        batch_clustering_runs = [cr for t in traces for cr in t["clusteringRuns"]]
+        timestamps = sorted(
+            [r["timestamp"] for r in batch_runs if r["timestamp"]]
+            + [cr["timestamp"] for cr in batch_clustering_runs if cr["timestamp"]]
+        )
         log_starts = sorted(l["started"] for l in batch_logs if l.get("started"))
         all_ts = sorted(set(timestamps + log_starts))
 
@@ -997,6 +1121,7 @@ def scan_reports(reports_dir: Path, output_dir: Optional[Path] = None) -> Dict[s
                 "stats": {
                     "traceCount": len(traces),
                     "runCount": len(batch_runs),
+                    "clusteringRunCount": len(batch_clustering_runs),
                     "refinedRunCount": len(refined_runs),
                     "rawRunCount": len(raw_runs),
                     "logCount": len(batch_logs),
@@ -1054,6 +1179,7 @@ def scan_reports(reports_dir: Path, output_dir: Optional[Path] = None) -> Dict[s
         "traceCount": sum(b["stats"]["traceCount"] for b in batches),
         "uniqueTraces": len({r["trace"] for r in all_runs}),
         "runCount": len(all_runs),
+        "clusteringRunCount": sum(b["stats"]["clusteringRunCount"] for b in batches),
         "refinedRunCount": len(all_refined),
         "rawRunCount": sum(1 for r in all_runs if r["stage"] == "raw"),
         "logCount": sum(b["stats"]["logCount"] for b in batches),

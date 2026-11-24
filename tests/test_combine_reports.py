@@ -154,5 +154,27 @@ class TestNemetylResults:
     def test_no_nemetyl_csvs_returns_2(self, tmp_path):
         assert combine_reports.main(["nemetyl", str(tmp_path)]) == 2
 
+    def test_nemetyl_modern_and_stats_subcommand(self, tmp_path):
+        run_dir = tmp_path / "ntp_trace" / "nemesys-s0.9_zerocharPCAmocoSF_20261124-120000"
+        run_dir.mkdir(parents=True)
+        (run_dir / "messagetype-combined-cluster-statistics.csv").write_text(
+            "tokenrefine,clustering,postProcess,trace,precision,recall\n"
+            "nemesys-sigma 0.9-zerocharPCAmocoSF,DBSCAN-eps 0.150 ms 3,split+merged,ntp_trace,0.92,0.88\n"
+        )
+        (run_dir / "messagetype-cluster-statistics.csv").write_text(
+            "tokenrefine,clustering,postProcess,trace,conciseness\n"
+            "nemesys-sigma 0.9-zerocharPCAmocoSF,DBSCAN-eps 0.150 ms 3,split+merged,ntp_trace,1.0\n"
+        )
+        (run_dir / "NEMETYL-performance-statistics.csv").write_text(
+            "script,pcap,segmentation\nnemetyl_eval.py,ntp_trace,0.5\n"
+        )
+
+        assert combine_reports.main(["nemetyl-stats", "-q", str(tmp_path)]) == 0
+        assert (tmp_path / "messagetype-cluster-statistics-combined.csv").is_file()
+        assert (tmp_path / "NEMETYL-performance-statistics-combined.csv").is_file()
+
+        assert combine_reports.main(["nemetyl", "-q", str(tmp_path)]) == 0
+        assert (tmp_path / "messagetype-overall-cluster-statistics.xls").is_file()
+
     def test_nonexistent_basefolder_returns_1(self, tmp_path):
         assert combine_reports.main(["nemesys", str(tmp_path / "missing")]) == 1

@@ -69,11 +69,13 @@ class TestCoreScriptsE2E:
         stdout = res.stdout.decode()
         assert "clusters generated" in stdout
 
-    def test_nemetyl(self):
-        res = run_script("nemetyl.py", [str(PCAP_NTP_100)])
+    def test_nemetyl(self, tmp_path):
+        res = run_script("nemetyl.py", ["-o", str(tmp_path), str(PCAP_NTP_100)])
         assert res.returncode == 0, f"nemetyl.py failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "Clusters found" in stdout or "Align each cluster" in stdout
+        assert list(tmp_path.rglob("NEMETYL-symbols-*.csv"))
+        assert list(tmp_path.rglob("NEMETYL-performance-statistics.csv"))
 
 
 class TestCheckAndExploratoryScriptsE2E:
@@ -100,12 +102,6 @@ class TestCheckAndExploratoryScriptsE2E:
         assert res.returncode == 0, f"debug_parsing.py failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "Parsed messages in: dissectedMessages" in stdout or "Dissection ran in" in stdout
-
-    def test_exploratory_nemetyl_cluster_merging(self):
-        res = run_script("exploratory_nemetyl_cluster_merging.py", [str(PCAP_NTP_100)])
-        assert res.returncode == 0, f"exploratory_nemetyl_cluster_merging.py failed: {res.stderr.decode()}"
-        stdout = res.stdout.decode()
-        assert "Clusters found" in stdout
 
     def test_exploratory_pca_investigations(self):
         res = run_script("exploratory_pca_investigations.py", [str(PCAP_DNS_2)])
@@ -229,11 +225,21 @@ class TestResearchScriptsE2E:
         stdout = res.stdout.decode()
         assert "Format Match Scores" in stdout
 
-    def test_research_nemetyl_align_segments(self):
-        res = run_script("research_nemetyl_align-segments.py", [str(PCAP_NTP_100)])
-        assert res.returncode == 0, f"research_nemetyl_align-segments.py failed: {res.stderr.decode()}"
+    def test_nemetyl_eval_full(self, tmp_path):
+        res = run_script("nemetyl_eval.py", ["full", "-o", str(tmp_path), str(PCAP_NTP_100)])
+        assert res.returncode == 0, f"nemetyl_eval.py full failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "Align each cluster" in stdout
+        assert list(tmp_path.rglob("messagetype-combined-cluster-statistics.csv"))
+        assert list(tmp_path.rglob("messagetype-cluster-statistics.csv"))
+        assert list(tmp_path.rglob("NEMETYL-symbols-*.csv"))
+
+    def test_nemetyl_eval_meta_merge(self, tmp_path):
+        res = run_script("nemetyl_eval.py", ["meta-merge", "-o", str(tmp_path), str(PCAP_NTP_100)])
+        assert res.returncode == 0, f"nemetyl_eval.py meta-merge failed: {res.stderr.decode()}"
+        stdout = res.stdout.decode()
+        assert "Clusters found" in stdout
+        assert list(tmp_path.rglob("messagetype-cluster-statistics.csv"))
 
     def test_research_visualize_fieldtype_separation(self):
         res = run_script("research_visualize_fieldtype_separation.py", [str(PCAP_DNS_2)])

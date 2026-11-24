@@ -350,3 +350,53 @@ class TestScanAndRender:
         assert batch["traces"][0]["name"] == "ntp_trace-100"
         assert len(data["runs"]) == 1
         assert data["runs"][0]["metrics"]["trueBoundCount"] == 100
+
+    def test_nemetyl_batch_logs_and_clustering_runs(self, tmp_path):
+        reports_dir = tmp_path / "reports"
+        batch_dir = reports_dir / "nemetyl-414-clustering-abc1234"
+        run_dir = batch_dir / "ntp_SMIA-20111010_maxdiff-100" / "nemesys-s0.9_zerocharPCAmocoSF_20261124-120000"
+        run_dir.mkdir(parents=True)
+
+        (batch_dir / "experiment.env").write_text(
+            'DESCRIPTION="NEMETYL test batch"\n'
+            'MODE="full"\n'
+            'segmenters=( nemesys tshark )\n'
+            'input=( data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap )\n'
+            'sigmas=( 0.9 )\n'
+            'refines=( zerocharPCAmocoSF )\n',
+            encoding="utf-8",
+        )
+        (batch_dir / "ntp_SMIA-20111010_maxdiff-100_nemesys_zerocharPCAmocoSF_s0.9.log").write_text(
+            "=== NEMETYL Message Type Evaluation Run ===\n"
+            "Mode:        full\n"
+            "Trace:       data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap\n"
+            "Segmenter:   nemesys\n"
+            "Refinement:  zerocharPCAmocoSF\n"
+            "Sigma:       0.9\n"
+            "Started:     2026-11-24T12:00:00Z\n"
+            "==================================================\n"
+            "Write message cluster statistics to reports/nemetyl-414-clustering-abc1234/ntp_SMIA-20111010_maxdiff-100/nemesys-s0.9_zerocharPCAmocoSF_20261124-120000/messagetype-combined-cluster-statistics.csv...\n",
+            encoding="utf-8",
+        )
+        (run_dir / "messagetype-combined-cluster-statistics.csv").write_text(
+            "tokenrefine,clustering,postProcess,trace,true positives,false positives,false negatives,true negatives,precision,recall,noise,unknown,total segs,unique segs\n"
+            "nemesys-sigma 0.9-zerocharPCAmocoSF,DBSCAN-eps 0.150 ms 3,split+merged,ntp_SMIA-20111010_maxdiff-100,100,5,10,885,0.95,0.91,2,0,100,100\n",
+            encoding="utf-8",
+        )
+
+        data = overview.scan_reports(reports_dir)
+        assert data["summary"]["batchCount"] == 1
+        assert data["summary"]["runCount"] == 0
+        assert data["summary"]["clusteringRunCount"] == 1
+        assert data["summary"]["incompleteLogCount"] == 0
+        batch = data["batches"][0]
+        assert batch["kind"] == "batch"
+        assert batch["experimentEnv"]["segmenters"] == ["nemesys", "tshark"]
+        assert batch["logs"][0]["status"] == "ok"
+        assert batch["logs"][0]["segmenter"] == "nemesys"
+        assert batch["logs"][0]["sigma"] == pytest.approx(0.9)
+        trace = batch["traces"][0]
+        assert trace["incompleteRunFolders"] == []
+        assert trace["clusteringRunCount"] == 1
+        assert trace["clusteringRuns"][0]["bestPrecision"] == pytest.approx(0.95)
+        assert trace["clusteringRuns"][0]["bestRecall"] == pytest.approx(0.91)

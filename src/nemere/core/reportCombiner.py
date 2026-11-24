@@ -34,6 +34,12 @@ DEFAULT_CONDITION_STATS_FILES = [
     "padded-range-cutting",
 ]
 
+DEFAULT_NEMETYL_STATS_FILES = [
+    "messagetype-cluster-statistics",
+    "exotic-values-statistics",
+    "NEMETYL-performance-statistics",
+]
+
 
 def write_spreadsheet_sheet(
     workbook: xlwt.Workbook,
@@ -126,6 +132,46 @@ def runtitle_split(runtitle: str) -> List[str]:
     clusterer = non_postpro[1] if len(non_postpro) > 1 else ""
 
     return [segmenter, clusterer, eps, min_samples, postpro]
+
+
+def _parse_tokenrefine_clustering(tokenrefine: str, clustering: str) -> Tuple[str, str, str, str, str, str]:
+    """
+    Parse modern ``CombinatorialClustersReport`` ``tokenrefine`` and ``clustering`` columns
+    into ``(segmenter, clusterer, eps, min_samples, sigma, refinement)``.
+
+    Examples of ``tokenrefine``:
+      - ``nemesys-sigma 0.9-zerocharPCAmocoSF`` -> (``nemesys``, ``0.9``, ``zerocharPCAmocoSF``)
+      - ``nemesysle-sigma 1.2-emzcPCAmocoSF``   -> (``nemesysle``, ``1.2``, ``emzcPCAmocoSF``)
+      - ``nemesys-sigma 0.9``                   -> (``nemesys``, ``0.9``, ``""``)
+      - ``zeros-PCAmocoSF``                     -> (``zeros``, ``""``, ``PCAmocoSF``)
+      - ``tshark`` / ``4bytesfixed``            -> (``tshark``, ``""``, ``""``)
+
+    Examples of ``clustering``:
+      - ``DBSCAN-eps 0.150 ms 3``               -> (``DBSCAN``, ``0.150``, ``3``)
+      - ``HDBSCAN-mcs 2 ms 2``                  -> (``HDBSCAN``, ``""``, ``2``)
+      - ``OPTICS-ms 3 maxeps 0.5``              -> (``OPTICS``, ``0.5``, ``3``)
+    """
+    sigma_match = re.search(r"-sigma\s+([0-9.]+)", tokenrefine)
+    if sigma_match:
+        segmenter = tokenrefine[:sigma_match.start()]
+        sigma = sigma_match.group(1)
+        rest = tokenrefine[sigma_match.end():]
+        refinement = rest[1:] if rest.startswith("-") else rest
+    elif "-" in tokenrefine:
+        segmenter, refinement = tokenrefine.split("-", 1)
+        sigma = ""
+    else:
+        segmenter = tokenrefine
+        sigma = ""
+        refinement = ""
+
+    clusterer = clustering.split("-", 1)[0] if clustering else ""
+    eps_match = re.search(r"(?:eps[ =]|maxeps[ =])([0-9.]+)", clustering)
+    eps = eps_match.group(1) if eps_match else ""
+    ms_match = re.search(r"(?:min_samples[ =]|ms[ =])([0-9]+)", clustering)
+    min_samples = ms_match.group(1) if ms_match else ""
+
+    return segmenter, clusterer, eps, min_samples, sigma, refinement
 
 
 def extract_sigma_refinement(folder_name: Optional[str]) -> Tuple[str, str]:
@@ -270,7 +316,14 @@ def combine_nemetyl_results(
                     continue
 
                 start_idx = 0
-                if rows[0][0] in ("run_title", "segmenter"):
+                is_modern = False
+                if len(rows[0]) >= 3 and rows[0][:3] == ["tokenrefine", "clustering", "postProcess"]:
+                    file_header = [
+                        "segmenter", "clusterer", "eps", "min_samples", "postpro", "sigma", "refinement"
+                    ] + rows[0][3:]
+                    start_idx = 1
+                    is_modern = True
+                elif rows[0][0] in ("run_title", "segmenter"):
                     file_header = [
                         "segmenter", "clusterer", "eps", "min_samples", "postpro", "sigma", "refinement"
                     ] + rows[0][1:]
@@ -293,8 +346,22 @@ def combine_nemetyl_results(
                 for row in data_rows:
                     if not row:
                         continue
-                    runtitle_parts = runtitle_split(row[0])
-                    combined_data.append(runtitle_parts + [sigma, refinement] + row[1:])
+                    if is_modern:
+                        if len(row) >= 3 and row[:3] == ["tokenrefine", "clustering", "postProcess"]:
+                            continue
+                        segmenter, clusterer, eps, min_samples, row_sigma, row_refinement = (
+                            _parse_tokenrefine_clustering(row[0], row[1] if len(row) > 1 else "")
+                        )
+                        postpro = row[2] if len(row) > 2 else ""
+                        combined_data.append(
+                            [segmenter, clusterer, eps, min_samples, postpro, row_sigma, row_refinement]
+                            + row[3:]
+                        )
+                    else:
+                        if row[0] in ("run_title", "segmenter"):
+                            continue
+                        runtitle_parts = runtitle_split(row[0])
+                        combined_data.append(runtitle_parts + [sigma, refinement] + row[1:])
 
     if not combined_data:
         return (header or ["segmenter", "clusterer", "eps", "min_samples", "postpro", "sigma", "refinement"]), [], None
@@ -361,6 +428,67 @@ def combine_condition_statistics(
 
         if data_rows:
             # Sort data rows deterministically
+            data_rows = sorted(data_rows, key=lambda r: [str(c) for c in r])
+            with open(out_path, "w", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f)
+                if header:
+                    writer.writerow(header)
+                writer.writerows(data_rows)
+            results[stem] = out_path
+
+    return results
+
+
+def combine_nemetyl_statistics(
+    base_folder: str,
+    csv_file_stems: Optional[Sequence[str]] = None,
+) -> Dict[str, str]:
+    """
+    Recursively find auxiliary NEMETYL CSV statistics files (per-cluster statistics,
+    exotic value splitting statistics, and runtime performance statistics) and combine
+    each type into a single consolidated ``<stem>-combined.csv`` in ``base_folder``.
+
+    :param base_folder: Target report directory to search and write combined files.
+    :param csv_file_stems: Stems of CSV files to combine (without .csv extension).
+    :return: Mapping of file stem to output combined CSV path for files that were generated.
+    """
+    if not isdir(base_folder):
+        raise NotADirectoryError(f"Base folder '{base_folder}' is not a directory.")
+
+    stems = list(csv_file_stems or DEFAULT_NEMETYL_STATS_FILES)
+    target_map = {f"{stem}.csv": stem for stem in stems}
+    matching_files: Dict[str, List[str]] = {stem: [] for stem in stems}
+
+    for dirpath, dirnames, filenames in os.walk(base_folder):
+        dirnames.sort()
+        for fname in filenames:
+            stem = target_map.get(fname)
+            if stem is not None:
+                matching_files[stem].append(join(dirpath, fname))
+
+    header_markers = ("tokenrefine", "run_title", "script", "trace")
+    results: Dict[str, str] = {}
+
+    for stem in stems:
+        out_filename = f"{stem}-combined.csv"
+        out_path = join(base_folder, out_filename)
+
+        header: Optional[List[str]] = None
+        data_rows: List[List[str]] = []
+
+        for file_path in sorted(matching_files[stem]):
+            with open(file_path, "r", newline="", encoding="utf-8", errors="replace") as f:
+                reader = csv.reader(f)
+                for row in reader:
+                    if not row:
+                        continue
+                    if row[0] in header_markers:
+                        if header is None:
+                            header = row
+                    else:
+                        data_rows.append(row)
+
+        if data_rows:
             data_rows = sorted(data_rows, key=lambda r: [str(c) for c in r])
             with open(out_path, "w", newline="", encoding="utf-8") as f:
                 writer = csv.writer(f)

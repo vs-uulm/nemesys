@@ -2,8 +2,9 @@
 Module to split clusters based on fields with high frequency values.
 """
 
+import os
 from os.path import exists, join
-from typing import List, Union, Tuple, Dict, Hashable
+from typing import List, Optional, Union, Tuple, Dict, Hashable
 import numpy, csv
 from collections import Counter
 from tabulate import tabulate
@@ -51,9 +52,16 @@ class ClusterSplitter(object):
         self.__runtitle = None
         self.__trace = None
         self.__clusterPrecisions = None
+        self.__exoticValueStatsPath = None
 
 
-    def activateCVSout(self, runtitle: Union[str, Dict], trace: str, clusterPrecisions: Dict[Hashable, float]):
+    def activateCVSout(
+        self,
+        runtitle: Union[str, Dict],
+        trace: str,
+        clusterPrecisions: Dict[Hashable, float],
+        output_dir: Optional[str] = None,
+    ):
         """
         Activate writing of exotic field statistics to CSV for evaluation.
 
@@ -64,11 +72,15 @@ class ClusterSplitter(object):
         :param clusterPrecisions:
         :param runtitle:
         :param trace:
+        :param output_dir: Optional output directory for exotic-values-statistics.csv.
         :return:
         """
         self.__runtitle = runtitle
         self.__trace = trace
         self.__clusterPrecisions = clusterPrecisions
+        self.__exoticValueStatsPath = (
+            join(output_dir, "exotic-values-statistics.csv") if output_dir is not None else None
+        )
 
 
     def _writeCSVline(self, aNum: Hashable, clusterSize, exotic, valCounts4fields: Dict[int, Counter]):
@@ -99,11 +111,15 @@ class ClusterSplitter(object):
                 headers = ['run_title'] + headers
                 infParams = [self.__runtitle]
 
+            stats_path = self.__exoticValueStatsPath or ClusterSplitter.exoticValueStats
+            stats_dir = os.path.dirname(os.path.abspath(stats_path))
+            os.makedirs(stats_dir, exist_ok=True)
+
             for fidx in exotic:
                 scnt = sorted(valCounts4fields[fidx].values())
                 diffmax = (numpy.diff(scnt).argmax() + 1) if len(scnt) > 1 else "-"
-                csvWriteHead = False if exists(ClusterSplitter.exoticValueStats) else True
-                with open(ClusterSplitter.exoticValueStats, 'a') as csvfile:
+                csvWriteHead = False if exists(stats_path) else True
+                with open(stats_path, 'a', newline='') as csvfile:
                     exoticcsv = csv.writer(csvfile)  # type: csv.writer
                     if csvWriteHead:
                         exoticcsv.writerow(headers)

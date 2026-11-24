@@ -515,7 +515,7 @@ class IndividualClusterReport(ClusteringReport):
     def __init__(self, groundtruth: Dict[Element, str], pcap: Union[str, StartupFilecheck], reportPath: str = None):
         super().__init__(groundtruth, pcap, reportPath)
         # set filename for CSV depending on element type (message or segment)
-        ClusteringReport.statsFile = IndividualClusterReport.messagetypeStatsFile \
+        self.statsFile = IndividualClusterReport.messagetypeStatsFile \
             if isinstance(next(iter(groundtruth.keys())), AbstractMessage) \
             else IndividualClusterReport.segmenttypeStatsFile
         self.hasNoise = False
@@ -648,7 +648,7 @@ class CombinatorialClustersReport(ClusteringReport):
     def __init__(self, groundtruth: Dict[Element, str], pcap: Union[str, StartupFilecheck], reportPath: str = None):
         super().__init__(groundtruth, pcap, reportPath)
         # set filename for CSV depending on element type (message or segment)
-        ClusteringReport.statsFile = CombinatorialClustersReport.messagetypeStatsFile \
+        self.statsFile = CombinatorialClustersReport.messagetypeStatsFile \
             if isinstance(next(iter(groundtruth.keys())), AbstractMessage) \
             else CombinatorialClustersReport.segmenttypeStatsFile
         self.tp, self.tpfp, self.fn, self.tnfn = [None] * 4
