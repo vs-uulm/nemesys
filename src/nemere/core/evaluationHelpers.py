@@ -16,7 +16,7 @@ from nemere.core.loader import SpecimenLoader
 from nemere.core.message import RawMessage, AbstractMessage
 from nemere.core.pcap_importer import TOP_LAYER
 from nemere.validation.dissectorMatcher import MessageComparator, BaseComparator
-from nemere.visualization.simplePrint import inferred4segment, markSegNearMatch
+from nemere.visualization.simplePrint import inferred_for_segment, mark_seg_near_match
 from nemere.inference.analyzers import (
     BitCongruence,
     BitCongruenceGauss,
@@ -751,7 +751,7 @@ class TrueOverlays(object):
         # sort the inferred segments per true segment by type of overlapping
         for k4l in self.keys_for_longer:
             for seg in self.true_segments[k4l]:
-                inf4msg = inferred4segment(seg, self.inferred_segments)
+                inf4msg = inferred_for_segment(seg, self.inferred_segments)
                 # inferred field overlapping
                 overlapping = [i4m for i4m in inf4msg if is_overlapping(seg, i4m)]
                 # true and inferred fields match exactly
@@ -850,7 +850,7 @@ class TrueOverlays(object):
                     truncatedSegs = segs[:maxlines]
                 else:
                     truncatedSegs = segs
-                markSegNearMatch(truncatedSegs, self.inferred_segments, self.comparator, 3)
+                mark_seg_near_match(truncatedSegs, self.inferred_segments, self.comparator, 3)
             # for seg in segs:
             #     # inf4msg = inferred4segment(seg, self.inferredSegments)
             #     # overlapping = [i4m for i4m in inf4msg if isOverlapping(seg, i4m)]

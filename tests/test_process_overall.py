@@ -50,9 +50,9 @@ class BaseNemesysTest(unittest.TestCase):
 
             # output visualization of at most 100 messages on terminal
             segprint = sP.SegmentPrinter(refinedPerMsg)
-            segprint.toConsole(islice(self.specimens.message_pool.keys(), 100))
+            segprint.to_console(islice(self.specimens.message_pool.keys(), 100))
             # omit messages longer than 200 bytes (and not more than 100 messages)
-            segprint.toTikz(islice((msg for msg in self.specimens.message_pool.keys() if len(msg.data) < 200), 100))
+            segprint.to_tikz(islice((msg for msg in self.specimens.message_pool.keys() if len(msg.data) < 200), 100))
         output = out.getvalue().strip()
 
         # remove this variable line from the test output

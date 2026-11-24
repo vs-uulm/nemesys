@@ -170,10 +170,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     # Output visualization of at most 100 messages on terminal and short messages into TikZ file
     segprint = SegmentPrinter(refinedPerMsg)
-    segprint.toConsole(islice(specimens.message_pool.keys(), 100))
+    segprint.to_console(islice(specimens.message_pool.keys(), 100))
     if not args.no_tikz:
         short_msgs = islice((msg for msg in specimens.message_pool.keys() if len(msg.data) < 200), 100)
-        segprint.toTikzFile(short_msgs, folder=tikz_folder)
+        segprint.to_tikz_file(short_msgs, folder=tikz_folder)
 
     if args.interactive:
         import IPython

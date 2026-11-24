@@ -327,7 +327,7 @@ def write_report(formatmatchmetrics: Dict[AbstractMessage, FormatMatchScore],
                 and all(isinstance(seg, MessageSegment) for mmm in symsMinMeanMax for seg in mmm):
             tikzcode = "FMS values: " + ", ".join(f"{fms:0.2f}" for fms in scoreSelect) + "\n\n"
             cprinter = ComparingPrinter(comparator, symsMinMeanMax)
-            tikzcode += cprinter.toTikz()
+            tikzcode += cprinter.to_tikz()
         if tikzcode:
             # write Format Match Score and Metrics to csv
             fn = f'example-inference-minmeanmax_{inferenceTitle}.tikz' if withTitle else 'example-inference-minmeanmax.tikz'
@@ -1016,12 +1016,12 @@ def plot_multi_segment_lines(segmentGroups: List[Tuple[str, List[Tuple[str, Type
         report.write(clusters, runtitle if runtitle is not None else pagetitle)
 
     if report is not None and report.precision_recall_list:
-        mmp.textInEachAx(["precision = {:.2f}\n"  # correctness
+        mmp.text_in_each_ax(["precision = {:.2f}\n"  # correctness
                           "recall = {:.2f}".format(pr[2], pr[3]) if pr else None for pr in report.precision_recall_list])
 
     if report_folder is not None:
         os.makedirs(report_folder, exist_ok=True)
-    mmp.writeOrShowFigure(plotfolder=report_folder)
+    mmp.write_or_show_figure(plotfolder=report_folder)
     del mmp
 
 

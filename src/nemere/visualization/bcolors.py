@@ -10,7 +10,7 @@ ENDC = '\033[0m'
 BOLD = '\033[1m'
 UNDERLINE = '\033[4m'
 
-def eightBitColor(colorCode: int):
+def eight_bit_color(colorCode: int):
     """
     see https://en.wikipedia.org/wiki/ANSI_escape_code#8-bit
 
@@ -22,7 +22,7 @@ def eightBitColor(colorCode: int):
     return '\033[38:5:{:d}m'.format(colorCode)
 
 
-def colorizeStr(string: str, color: int):
+def colorize_str(string: str, color: int):
     """
     enclose a string in ANSI escape sequences for a color
 
@@ -30,4 +30,4 @@ def colorizeStr(string: str, color: int):
     :param color: 8-bit color code
     :return: string pre- and appended with the ANSI escapes
     """
-    return eightBitColor(color) + string + ENDC
+    return eight_bit_color(color) + string + ENDC

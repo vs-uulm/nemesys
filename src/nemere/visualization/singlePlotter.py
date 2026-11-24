@@ -28,7 +28,7 @@ class SingleMessagePlotter(MessagePlotter):
         self._ax = plt.gca()
         self._fig = plt.gcf()
 
-    def plotAnalysis(self, analysisResults, compareValue=None, fieldEnds=None, labels=None):
+    def plot_analysis(self, analysisResults, compareValue=None, fieldEnds=None, labels=None):
         """
         Plot analysis results (single sequence or list of sequences) into the figure.
 
@@ -49,7 +49,7 @@ class SingleMessagePlotter(MessagePlotter):
         if fieldEnds or labels:
             raise NotImplementedError("Plotting fieldEnds and labels is not implemented.")
 
-    def plotColormesh(
+    def plot_colormesh(
         self,
         analysisResults: Union[List[List[float]], numpy.ndarray],
         fieldEnds: List[List[int]] = None,
@@ -109,10 +109,10 @@ class SingleMessagePlotter(MessagePlotter):
         self.ax.tick_params(axis='both', which='major', labelsize=8)
         plt.autoscale(tight=True)
 
-    def plotWithAxOverlays(self, ax, mainData, labels=None, *overlayData):
+    def plot_with_ax_overlays(self, ax, mainData, labels=None, *overlayData):
         pass
 
-    def cumulatedFieldEnds(self, fieldEnds: List[List[int]]):
+    def cumulated_field_ends(self, fieldEnds: List[List[int]]):
         """
         Plot all distinct field ends of all messages combined to the figure.
 
@@ -128,7 +128,7 @@ class SingleMessagePlotter(MessagePlotter):
         plt.xticks(sorted(dedupFends))
         return dedupFends
 
-    def heatMapFieldComparison(self, comparator: MessageComparator, symbols: List[Symbol]):
+    def heat_map_field_comparison(self, comparator: MessageComparator, symbols: List[Symbol]):
         """
         Plot a histogram of signed inferred boundary deviations aligned to abstracted
         sequential true field ends across all messages.
@@ -232,7 +232,7 @@ class SingleMessagePlotter(MessagePlotter):
         plt.xticks(sorted(maxtrueticks))
         plt.autoscale(tight=True)
 
-    def histogramFieldEnds(self, symbols: List[Symbol]):
+    def histogram_field_ends(self, symbols: List[Symbol]):
         """
         Histogram of the absolute byte positions in all messages of all input symbols.
 

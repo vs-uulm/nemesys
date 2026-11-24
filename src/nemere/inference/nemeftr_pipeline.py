@@ -404,5 +404,5 @@ def plot_1nn_histogram(
         best_val = BEST_TRUEFIELD_EPS[filechecker.pcapbasename]
         plt.axvline(best_val, label=best_val, color="orchid", linestyle="dotted")
     plt.axvline(clusterer.eps, label=f"{clusterer.eps:.3f}", color="darkmagenta")
-    hstplt.writeOrShowFigure(output_dir)
+    hstplt.write_or_show_figure(output_dir)
     plt.clf()

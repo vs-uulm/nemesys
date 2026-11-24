@@ -46,9 +46,9 @@ from nemere.inference.segmentHandler import symbols_from_segments
 from nemere.inference.templates import ClusterAutoconfException
 from nemere.validation.dissectorMatcher import DissectorMatcher, MessageComparator
 from nemere.visualization.evalPlotter import (
-    plotComponentAnalysis,
-    plotFieldDeviationHeatmap,
-    plotMinMeanMaxSignals,
+    plot_component_analysis,
+    plot_field_deviation_heatmap,
+    plot_min_mean_max_signals,
 )
 from nemere.visualization.simplePrint import ComparingPrinter
 
@@ -114,7 +114,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
         trueSegmentedMessages = None
 
     cprinter = ComparingPrinter(comparator, refinedSM)
-    cprinter.toConsole()
+    cprinter.to_console()
 
     pca_relocators = [a for a in collectedSubclusters if isinstance(a, RelocatePCA)]
     relevantSubclusters: List[int] = []
@@ -137,7 +137,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
                     eig = getattr(sc, "eigen", None) if is_zeros_tokenizer else eigenVnV.get(cid)
                     if eig is None:
                         eig = numpy.linalg.eigh(sc.similar_segments.cov)
-                    plotComponentAnalysis(sc, eig, relocate, comparator, filechecker.report_full_path)
+                    plot_component_analysis(sc, eig, relocate, comparator, filechecker.report_full_path)
 
     if collectedSubclusters:
         reportWriter.write_subcluster_overview(
@@ -275,7 +275,7 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
 
         analyzers_mmm = [msg2analyzer[quality2messages[_closest_score(q)][0]] for q in minmeanmax]
         plot_title = "bitCongruenceDeltaGauss" if args.analyzer == "bcdg" else "valueDelta"
-        plotMinMeanMaxSignals(
+        plot_min_mean_max_signals(
             specimens,
             comparator,
             analyzers_mmm,
@@ -347,7 +347,7 @@ def _run_deviation_plot(args: argparse.Namespace) -> int:
 
     refinedSymbols = symbols_from_segments(direct.refined_messages)
 
-    plotFieldDeviationHeatmap(
+    plot_field_deviation_heatmap(
         specimens,
         comparator,
         refinedSymbols,

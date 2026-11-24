@@ -46,7 +46,7 @@ class MessagePlotter(object):
     # def figure(self):
     #     return self._figure
 
-    def writeOrShowFigure(self, plotfolder: str = None, overwrite: bool = False):
+    def write_or_show_figure(self, plotfolder: str = None, overwrite: bool = False):
         """
         :param plotfolder: Folder to place the plot in. If not set, use reportFolder from nemere.utils.evaluationHelpers
         :param overwrite: Whether to overwrite an existing plot file if not interactive.
@@ -88,7 +88,7 @@ class MessagePlotter(object):
         return None
 
     @staticmethod
-    def fillDiffToCompare(ax: plt.Axes, analysisResult: List[float], compareValue: List[float]):
+    def fill_diff_to_compare(ax: plt.Axes, analysisResult: List[float], compareValue: List[float]):
         """
         Fill the difference between analysisResults and compareValue in the plot.
 

@@ -1191,17 +1191,17 @@ class SegmentClusters(SegmentClusterContainer):
             postfix = "-fnLabeled"
         sdp = DistancesPlotter(specimens, f"distances-cluster{i}" + postfix, False)
         if comparator:
-            sdp.plotManifoldDistances(self.cluster_elements(i), dists, numpy.array(fnLabels))
+            sdp.plot_manifold_distances(self.cluster_elements(i), dists, numpy.array(fnLabels))
         else:
             idxA, idxC, segA, segC = self.remotest_segments(i)
             labels = [None]*len(self.cluster_elements(i))
             labels[idxA] = "A"
             labels[idxC] = "C"
-            sdp.plotManifoldDistances(self.cluster_elements(i), dists, numpy.array(labels))
-        sdp.axesFlat[1].set_title(self.cluster_label(i))
+            sdp.plot_manifold_distances(self.cluster_elements(i), dists, numpy.array(labels))
+        sdp.axes_flat[1].set_title(self.cluster_label(i))
         if report_folder is not None:
             os.makedirs(report_folder, exist_ok=True)
-        sdp.writeOrShowFigure(plotfolder=report_folder)
+        sdp.write_or_show_figure(plotfolder=report_folder)
 
     def plot_distributions(self, specimens: SpecimenLoader):
         """
@@ -1226,8 +1226,8 @@ class SegmentClusters(SegmentClusterContainer):
             bestfit = scipy.stats.norm.pdf(bins, mu, sigma)
             yscale = sum(cnts) / sum(bestfit)
             mmp.axes[spn].plot(bins, bestfit*yscale)
-        mmp.nameEachAx(subTitles)
-        mmp.writeOrShowFigure()
+        mmp.name_each_ax(subTitles)
+        mmp.write_or_show_figure()
 
     def plot_principal_components(self, specimens: SpecimenLoader, sampleSize=None):
         """
@@ -1256,10 +1256,10 @@ class SegmentClusters(SegmentClusterContainer):
             cov = numpy.cov(dists)
             eigenValuesAndVectors = numpy.linalg.eigh(cov)
             vals.append((cl, *eigenValuesAndVectors[0][10::-1]))
-            mmp.plotToSubfig(i, eigenValuesAndVectors[0][10::-1])
+            mmp.plot_to_subfig(i, eigenValuesAndVectors[0][10::-1])
         print(tabulate(vals))
-        mmp.nameEachAx(subTitles)
-        mmp.writeOrShowFigure()
+        mmp.name_each_ax(subTitles)
+        mmp.write_or_show_figure()
 
     def shapiro(self, i: int):
         """
@@ -1401,8 +1401,8 @@ class SegmentClusters(SegmentClusterContainer):
 
             ecdValues = self.ecdf(spn)
             mmp.axes[spn].plot(*ecdValues)
-        mmp.nameEachAx(subTitles)
-        mmp.writeOrShowFigure()
+        mmp.name_each_ax(subTitles)
+        mmp.write_or_show_figure()
 
     def triangular_distances(self, i: int):
         """

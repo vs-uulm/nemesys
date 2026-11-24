@@ -28,7 +28,7 @@ class MultiMessagePlotter(MessagePlotter):
         """
         super().__init__(specimens, analysisTitle, isInteractive)
         if ncols is None:
-            nrows, ncols = MultiMessagePlotter._autoconfRowsCols(nrows)
+            nrows, ncols = MultiMessagePlotter._autoconf_rows_cols(nrows)
         self._fig, self._axes = plt.subplots(nrows=nrows, ncols=ncols)  # type: plt.Figure, numpy.ndarray
         if not isinstance(self._axes, numpy.ndarray):
             self._axes = numpy.array(self._axes)
@@ -45,7 +45,7 @@ class MultiMessagePlotter(MessagePlotter):
         return self._fig
 
     @staticmethod
-    def _autoconfRowsCols(plotCount):
+    def _autoconf_rows_cols(plotCount):
         """
         Automatically determines sensible values for rows and cols based on
         """
@@ -59,11 +59,11 @@ class MultiMessagePlotter(MessagePlotter):
         return nrows, ncols
 
 
-    def setFigureSize(self, w, h):
+    def set_figure_size(self, w, h):
         self._fig.set_size_inches(w, h)
 
 
-    def plotInEachAx(self, valuesList: List[List], linestyle:Dict[str, Any]=MessagePlotter.STYLE_MAINLINE,
+    def plot_in_each_ax(self, valuesList: List[List], linestyle:Dict[str, Any]=MessagePlotter.STYLE_MAINLINE,
                      xshift: int=None):
         """
         Plot each value sequence in the list to a separate subplot.
@@ -81,7 +81,7 @@ class MultiMessagePlotter(MessagePlotter):
             ax.autoscale(tight=True)
 
 
-    def textInEachAx(self, textList: List[str]):
+    def text_in_each_ax(self, textList: List[str]):
         for ax, text in zip(self._axes.flat, textList):
             if text is None:
                 continue
@@ -92,7 +92,7 @@ class MultiMessagePlotter(MessagePlotter):
             ax.text(left + marginH, top + marginV, text)
 
 
-    def scatterInEachAx(self, valuesList: List[Tuple[List, List]], marker='_', color=uulmColors["uulm"]):
+    def scatter_in_each_ax(self, valuesList: List[Tuple[List, List]], marker='_', color=uulmColors["uulm"]):
         """
         Scatter plot of the given values. Each value-sequence pair is plotted into a separate subplot.
 
@@ -104,7 +104,7 @@ class MultiMessagePlotter(MessagePlotter):
             ax.scatter(values[0], values[1], marker=marker, s=5, c=color)
 
 
-    def fieldmarkersInEachAx(self, fieldEnds: List[List[int]]):
+    def fieldmarkers_in_each_ax(self, fieldEnds: List[List[int]]):
         """
         Plot vertical lines into each subplot at the given x-value.
 
@@ -117,7 +117,7 @@ class MultiMessagePlotter(MessagePlotter):
             ax.tick_params(axis='x', labelrotation=90)
 
 
-    def nameEachAx(self, labels: List[str]):
+    def name_each_ax(self, labels: List[str]):
         """
         Title for each subplot.
 
@@ -127,7 +127,7 @@ class MultiMessagePlotter(MessagePlotter):
             ax.set_title(title, fontdict={'fontsize': 'x-small'})
 
 
-    def plotSegmentsInEachAx(self, messagesInSegments: List[List[MessageSegment]]):
+    def plot_segments_in_each_ax(self, messagesInSegments: List[List[MessageSegment]]):
         """
         Plot each message to a separate subplot, while adding their constituting segments.
 
@@ -155,7 +155,7 @@ class MultiMessagePlotter(MessagePlotter):
             ax.autoscale(tight=True)
 
 
-    def plotSubfigs(self, analysisResults: List[List[float]], subfigName: List[str]=None,
+    def plot_subfigs(self, analysisResults: List[List[float]], subfigName: List[str]=None,
                     compareValue: List[List[float]]=None, fieldEnds: List[List[int]]=None,
                     markextrema: bool=False,
                     resultsLabel: str=None, compareLabel: str=None, fieldEndMarks: bool=True):
@@ -173,27 +173,27 @@ class MultiMessagePlotter(MessagePlotter):
         """
 
         # xshift=1  # shift to the right by one, since we want to see the value for x at position x+1
-        self.plotInEachAx(analysisResults,
+        self.plot_in_each_ax(analysisResults,
                           linestyle=MessagePlotter.STYLE_ALTMAINLINE \
                               if not resultsLabel else dict(MessagePlotter.STYLE_ALTMAINLINE,
                                                             label=resultsLabel)
                           )
         if markextrema:
-            self.scatterInEachAx([MessageAnalyzer.local_minima(values) for values in analysisResults])
-            self.scatterInEachAx([MessageAnalyzer.local_maxima(values) for values in analysisResults])
+            self.scatter_in_each_ax([MessageAnalyzer.local_minima(values) for values in analysisResults])
+            self.scatter_in_each_ax([MessageAnalyzer.local_maxima(values) for values in analysisResults])
 
         if compareValue:
-            self.plotInEachAx(compareValue,
+            self.plot_in_each_ax(compareValue,
                               linestyle=MessagePlotter.STYLE_COMPARELINE \
                                   if not compareLabel else dict(MessagePlotter.STYLE_COMPARELINE,
                                                                 label=compareLabel)
                               )
 
         if fieldEnds:
-            self.fieldmarkersInEachAx(fieldEnds)
+            self.fieldmarkers_in_each_ax(fieldEnds)
             if fieldEndMarks:
                 try:
-                    self.scatterInEachAx(
+                    self.scatter_in_each_ax(
                         [ (fe[:-1], [ar[endbyte] for endbyte in fe[:-1] ])
                           for fe, ar in zip(fieldEnds, analysisResults) ],
                         marker='.'
@@ -203,16 +203,16 @@ class MultiMessagePlotter(MessagePlotter):
                           'Check dissector and message.')
 
         if subfigName:
-            self.nameEachAx(subfigName)
+            self.name_each_ax(subfigName)
 
         if resultsLabel or compareLabel:
             self._fig.legend()
 
     # noinspection PyDefaultArgument
-    def printMessageBytes(self, messages: List[AbstractMessage], fontdict={'size': 2, 'family': 'monospace'}):
+    def print_message_bytes(self, messages: List[AbstractMessage], fontdict={'size': 2, 'family': 'monospace'}):
         minY, maxY = None, None
         if self._sameYscale:
-            minY, maxY = self._commonY
+            minY, maxY = self._common_y
         for ax, message in zip(self._axes.flat, messages):  # type: plt.Axes, AbstractMessage
             if self._sameYscale:
                 ymin, ymax = minY, maxY
@@ -227,13 +227,13 @@ class MultiMessagePlotter(MessagePlotter):
             ax.text(xmin + .2, yposAbove, "Message:", fontdict=fontdict)
 
 
-    def printValues(self, analysisResults: List[Tuple[List[float], List[float]]]):
+    def print_values(self, analysisResults: List[Tuple[List[float], List[float]]]):
         for ax, coord in zip(self._axes.flat, analysisResults):
             for x, y in zip(coord[0], coord[1]):
                 ax.text(x, y, "{:0.3f}".format(y), fontdict={'size': 2})
 
 
-    def plotCompareFill(self, analysisResults: List[List[float]], compareValues: List[List[float]]):
+    def plot_compare_fill(self, analysisResults: List[List[float]], compareValues: List[List[float]]):
         """
         Fill the difference between analysisResults and compareValue in each plot.
 
@@ -244,12 +244,12 @@ class MultiMessagePlotter(MessagePlotter):
         """
         for ax, analysisResult, compareValue in zip(self._axes.flat, analysisResults, compareValues):
             if analysisResult is not None and compareValue is not None:
-                MessagePlotter.fillDiffToCompare(ax, analysisResult, compareValue)
+                MessagePlotter.fill_diff_to_compare(ax, analysisResult, compareValue)
 
 
     from nemere.inference.segments import CorrelatedSegment
 
-    def plotCorrelations(self,
+    def plot_correlations(self,
             correlations: List[CorrelatedSegment]):
         """
         Plot the given correlations and their messages.
@@ -259,7 +259,7 @@ class MultiMessagePlotter(MessagePlotter):
         import humanhash
         from nemere.inference.segments import CorrelatedSegment
 
-        self.plotInEachAx([series.values for series in correlations],
+        self.plot_in_each_ax([series.values for series in correlations],
                           MessagePlotter.STYLE_CORRELATION + dict(label='Correlation'))
 
         # (segment, haystraw), conv = next(iter(convolutions.items()))
@@ -329,7 +329,7 @@ class MultiMessagePlotter(MessagePlotter):
                         alpha=0.4, label=label)
 
 
-    def plotToSubfig(self, subfigid: Union[int, plt.Axes], values: Union[List, numpy.ndarray], **plotkwArgs):
+    def plot_to_subfig(self, subfigid: Union[int, plt.Axes], values: Union[List, numpy.ndarray], **plotkwArgs):
         """
         Plot values to selected subfigure.
 
@@ -338,7 +338,7 @@ class MultiMessagePlotter(MessagePlotter):
         >>> import numpy
         >>> loader = nemere.core.loader.SpecimenLoader("data/maxdiff-fromOrig/dns_ictf2010-new_maxdiff-100.pcap")  # doctest: +SKIP
         >>> mmp = nemere.visualization.multiPlotter.MultiMessagePlotter(loader, "test", 4)  # doctest: +SKIP
-        >>> mmp.plotToSubfig(2, numpy.random.poisson(5,100))  # doctest: +SKIP
+        >>> mmp.plot_to_subfig(2, numpy.random.poisson(5,100))  # doctest: +SKIP
 
         :param subfigid: Subfigure id to plot to.
         :param values: Values to plot.
@@ -348,20 +348,20 @@ class MultiMessagePlotter(MessagePlotter):
         ax2plot2.plot(values, **plotkwArgs)
 
 
-    def histoToSubfig(self, subfigid: int, data, **kwargs):
+    def histo_to_subfig(self, subfigid: int, data, **kwargs):
         ret = self._axes.flat[subfigid].hist(data, **kwargs)
         self._axes.flat[subfigid].legend()
         return ret
 
 
     @property
-    def _commonY(self):
+    def _common_y(self):
         ylims = [sf.get_ylim() for sf in self.axes]
         minY, maxY = zip(*ylims)
         return min(minY), max(maxY)
 
 
-    def writeOrShowFigure(self, plotfolder: str = None):
+    def write_or_show_figure(self, plotfolder: str = None):
         for sf in self.axes:
             # deduplicate labels
             handles, labels = sf.get_legend_handles_labels()
@@ -372,10 +372,10 @@ class MultiMessagePlotter(MessagePlotter):
                     newHandles.append(handle)
             sf.legend(newHandles, newLabels)
         if self._sameYscale:
-            minY, maxY = self._commonY
+            minY, maxY = self._common_y
             for sf in self.axes:
                 sf.set_ylim(minY, maxY)
-        super().writeOrShowFigure(plotfolder)
+        super().write_or_show_figure(plotfolder)
 
 
 
@@ -392,7 +392,7 @@ class PlotGroups:
 
         :param canvasTitle: create a first canvas.
         """
-        self.plotGroups = list()  # type: List[Tuple[str, List[Tuple[str, List[Tuple[str, TypedSegment]]]]]]
+        self.plot_groups = list()  # type: List[Tuple[str, List[Tuple[str, List[Tuple[str, TypedSegment]]]]]]
         """:var             
         List [ of
             Tuples (
@@ -411,42 +411,42 @@ class PlotGroups:
             )
         ]"""
         if canvasTitle is not None:
-            self.plotGroups.append((canvasTitle, list()))
+            self.plot_groups.append((canvasTitle, list()))
 
     @property
-    def canvasList(self) -> List[Tuple[str, List[Tuple[str, List[Tuple[str, TypedSegment]]]]]]:
-        return self.plotGroups
+    def canvas_list(self) -> List[Tuple[str, List[Tuple[str, List[Tuple[str, TypedSegment]]]]]]:
+        return self.plot_groups
 
-    def plotsList(self, cid = 0) -> List[Tuple[str, List[Tuple[str, TypedSegment]]]]:
+    def plots_list(self, cid = 0) -> List[Tuple[str, List[Tuple[str, TypedSegment]]]]:
         """
         for one page only
 
         :param cid: Canvas ID
         :return:
         """
-        return self.plotGroups[cid][1]
+        return self.plot_groups[cid][1]
 
-    def segmentList(self, cid, pid) -> List[Tuple[str, TypedSegment]]:
+    def segment_list(self, cid, pid) -> List[Tuple[str, TypedSegment]]:
         """
         :param cid: Canvas ID
         :param pid: Plot ID
         :return:
         """
         # noinspection PyTypeChecker
-        return self.plotGroups[cid][1][pid][1]
+        return self.plot_groups[cid][1][pid][1]
 
-    def appendCanvas(self, title: str,
+    def append_canvas(self, title: str,
                      plots: List[Tuple[str, List[Tuple[str, TypedSegment]]]] = None):
         aPlots = plots if plots is not None else list()
-        self.plotGroups.append((title, aPlots))
-        return len(self.plotGroups) - 1
+        self.plot_groups.append((title, aPlots))
+        return len(self.plot_groups) - 1
 
-    def appendPlot(self, cid: int, title: str,
+    def append_plot(self, cid: int, title: str,
                    segments: List[Tuple[str, TypedSegment]] = None):
         aSegments = segments if segments is not None else list()
-        self.plotGroups[cid][1].append((title, aSegments))
-        return len(self.plotGroups[cid][1]) - 1
+        self.plot_groups[cid][1].append((title, aSegments))
+        return len(self.plot_groups[cid][1]) - 1
 
-    def appendSegment(self, cid: int, pid: int, title: str, segment: TypedSegment):
-        self.plotGroups[cid][1][pid][1].append((title, segment))
-        return len(self.plotGroups[cid][1][pid][1]) - 1
+    def append_segment(self, cid: int, pid: int, title: str, segment: TypedSegment):
+        self.plot_groups[cid][1][pid][1].append((title, segment))
+        return len(self.plot_groups[cid][1][pid][1]) - 1

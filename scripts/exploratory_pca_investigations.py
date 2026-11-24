@@ -245,8 +245,8 @@ def run_segment_distance_plot_study(
 
     os.makedirs(output_dir, exist_ok=True)
     sdp = DistancesPlotter(specimens, "distances-exploratory-nemesys-segments", False)
-    sdp.plotSegmentDistances(dc, labels)
-    sdp.writeOrShowFigure(output_dir)
+    sdp.plot_segment_distances(dc, labels)
+    sdp.write_or_show_figure(output_dir)
     duration = time.time() - start_t
     print(f"Segment distance plot generated in {duration:.2f}s -> Saved to {output_dir}")
 

@@ -258,32 +258,32 @@ def test_single_message_plotter_legacy_methods(synthetic_unknown_pcap, tmp_path)
     # plotAnalysis (single sequence + compareValue + multi sequence)
     plt.figure()
     smp = SingleMessagePlotter(specimens, "test_analysis", False)
-    smp.plotAnalysis([1.0, 2.0, 3.0], compareValue=[0.5, 1.5, 2.5])
+    smp.plot_analysis([1.0, 2.0, 3.0], compareValue=[0.5, 1.5, 2.5])
     smp.text("note")
     smp._autoLegend = False
-    smp.writeOrShowFigure(plotfolder=str(tmp_path))
+    smp.write_or_show_figure(plotfolder=str(tmp_path))
     assert (tmp_path / "test_analysis_synthetic_unknown.pdf").is_file()
 
     # plotColormesh
     plt.figure()
     smp = SingleMessagePlotter(specimens, "test_colormesh", False)
-    smp.plotColormesh([[1, 2, 3], [4, 5]], fieldEnds=[[1, 3], [2]])
-    smp.writeOrShowFigure(plotfolder=str(tmp_path))
+    smp.plot_colormesh([[1, 2, 3], [4, 5]], fieldEnds=[[1, 3], [2]])
+    smp.write_or_show_figure(plotfolder=str(tmp_path))
     assert (tmp_path / "test_colormesh_synthetic_unknown.pdf").is_file()
 
     # cumulatedFieldEnds & histogramFieldEnds & histogram
     plt.figure()
     smp = SingleMessagePlotter(specimens, "test_hist", False)
-    dedup = smp.cumulatedFieldEnds([[2, 4], [4, 8]])
+    dedup = smp.cumulated_field_ends([[2, 4], [4, 8]])
     assert dedup == {2, 4, 8}
-    smp.histogramFieldEnds(symbols)
-    smp.writeOrShowFigure(plotfolder=str(tmp_path))
+    smp.histogram_field_ends(symbols)
+    smp.write_or_show_figure(plotfolder=str(tmp_path))
     assert (tmp_path / "test_hist_synthetic_unknown.pdf").is_file()
 
     plt.figure()
     smp = SingleMessagePlotter(specimens, "test_raw_hist", False)
     smp.histogram([1, 2, 2, 3])
-    smp.writeOrShowFigure(plotfolder=str(tmp_path))
+    smp.write_or_show_figure(plotfolder=str(tmp_path))
     assert (tmp_path / "test_raw_hist_synthetic_unknown.pdf").is_file()
 
 

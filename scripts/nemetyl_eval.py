@@ -443,8 +443,8 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
             typedClusterDummys.append(RawMessage(messageType=clusta))
 
         dipl = DistancesPlotter(specimens, "cluster-clustering-" + inferenceParams.plot_title, False)
-        dipl.plotManifoldDistances(typedClusterDummys, clusterclusterer.distances, labels)
-        dipl.writeOrShowFigure(run_dir)
+        dipl.plot_manifold_distances(typedClusterDummys, clusterclusterer.distances, labels)
+        dipl.write_or_show_figure(run_dir)
 
     filechecker.write_report_metadata(seg_res.from_cache.dccachefn if seg_res.from_cache.is_loaded else None)
 

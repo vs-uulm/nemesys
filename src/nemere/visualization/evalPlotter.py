@@ -22,7 +22,7 @@ from nemere.visualization.multiPlotter import MultiMessagePlotter
 from nemere.visualization.singlePlotter import SingleMessagePlotter
 
 
-def plotComponentAnalysis(
+def plot_component_analysis(
     pca_relocator: RelocatePCA,
     eig_val_n_vec: Tuple[numpy.ndarray, numpy.ndarray],
     relocate_from_end: Sequence[int],
@@ -125,7 +125,7 @@ def plotComponentAnalysis(
     return comp_path, heat_path
 
 
-def plotMinMeanMaxSignals(
+def plot_min_mean_max_signals(
     specimens: BaseLoader,
     comparator: MessageComparator,
     analyzers_mmm: Sequence[MessageAnalyzer],
@@ -152,14 +152,14 @@ def plotMinMeanMaxSignals(
         ax.set_xlabel("Byte Position", fontdict={"fontsize": 7})
 
     # Aspect ratio 2:3 per subplot (USENIX single column: 3.136 in wide, 10 pt = 0.139 in)
-    mmp.setFigureSize(3.136, len(analyzers_mmm) * (0.667 * 3.136 + 0.14))
+    mmp.set_figure_size(3.136, len(analyzers_mmm) * (0.667 * 3.136 + 0.14))
 
     is_bcdg = mark_inflections and all(
         isinstance(a, BitCongruenceDeltaGauss) for a in analyzers_mmm
     )
     compare_values = [a.bcdeltas for a in analyzers_mmm] if is_bcdg else None
 
-    mmp.plotSubfigs(
+    mmp.plot_subfigs(
         [a.values for a in analyzers_mmm],
         compareValue=compare_values,
         fieldEnds=field_ends,
@@ -181,14 +181,14 @@ def plotMinMeanMaxSignals(
             (pwp, [bcdg.bcdeltas[p] for p in pwp])
             for pwp, bcdg in zip(pre_inflection_xs, analyzers_mmm)
         ]
-        mmp.scatterInEachAx(pre_inflection_points, "v")
-        mmp.scatterInEachAx(inflections, "o")
+        mmp.scatter_in_each_ax(pre_inflection_points, "v")
+        mmp.scatter_in_each_ax(inflections, "o")
 
-    mmp.printMessageBytes([a.message for a in analyzers_mmm], {"size": byte_font_size})
-    mmp.writeOrShowFigure(plotfolder=plot_folder)
+    mmp.print_message_bytes([a.message for a in analyzers_mmm], {"size": byte_font_size})
+    mmp.write_or_show_figure(plotfolder=plot_folder)
 
 
-def plotFieldDeviationHeatmap(
+def plot_field_deviation_heatmap(
     specimens: BaseLoader,
     comparator: MessageComparator,
     refined_symbols: Sequence[Symbol],
@@ -211,5 +211,5 @@ def plotFieldDeviationHeatmap(
     smp = SingleMessagePlotter(specimens, "distances-distribution_" + inference_title, interactive)
     plt.tick_params(labelsize=7)
     plt.xlabel("Aligned Byte Position", fontdict={"fontsize": 7})
-    smp.heatMapFieldComparison(comparator, list(refined_symbols))
-    smp.writeOrShowFigure(plotfolder=plot_folder)
+    smp.heat_map_field_comparison(comparator, list(refined_symbols))
+    smp.write_or_show_figure(plotfolder=plot_folder)

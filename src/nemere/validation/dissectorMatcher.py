@@ -277,7 +277,7 @@ class MessageComparator(BaseComparator):
                         if po > 0:
                             hexdata.append(bc.ENDC)
                         if po < len(msg.data):
-                            hexdata.append(bc.eightBitColor(po % 231 + 1))
+                            hexdata.append(bc.eight_bit_color(po % 231 + 1))
 
                     # add the actual value
                     hexdata.append('{:02x}'.format(by))

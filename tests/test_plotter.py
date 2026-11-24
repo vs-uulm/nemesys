@@ -31,7 +31,7 @@ class TestMessagePlotter(unittest.TestCase):
     @patch("matplotlib.pyplot.show")
     def test_write_figure_when_not_exists(self, mock_show, mock_savefig):
         plotter = MessagePlotter(self.mock_specimens, "test_analysis", isInteractive=False)
-        plotter.writeOrShowFigure(self.plot_folder)
+        plotter.write_or_show_figure(self.plot_folder)
 
         expected_file = os.path.join(self.plot_folder, "test_analysis_test_traffic.pdf")
         mock_savefig.assert_called_once_with(expected_file)
@@ -46,7 +46,7 @@ class TestMessagePlotter(unittest.TestCase):
             f.write("existing plot content")
 
         plotter = MessagePlotter(self.mock_specimens, "test_analysis", isInteractive=False)
-        plotter.writeOrShowFigure(self.plot_folder, overwrite=False)
+        plotter.write_or_show_figure(self.plot_folder, overwrite=False)
 
         # Should not save/overwrite, and should NOT call plt.show()
         mock_savefig.assert_not_called()
@@ -63,7 +63,7 @@ class TestMessagePlotter(unittest.TestCase):
             f.write("existing plot content")
 
         plotter = MessagePlotter(self.mock_specimens, "test_analysis", isInteractive=False)
-        plotter.writeOrShowFigure(self.plot_folder, overwrite=True)
+        plotter.write_or_show_figure(self.plot_folder, overwrite=True)
 
         mock_savefig.assert_called_once_with(expected_file)
         mock_show.assert_not_called()
@@ -72,7 +72,7 @@ class TestMessagePlotter(unittest.TestCase):
     @patch("matplotlib.pyplot.show")
     def test_interactive_mode(self, mock_show, mock_savefig):
         plotter = MessagePlotter(self.mock_specimens, "test_analysis", isInteractive=True)
-        plotter.writeOrShowFigure(self.plot_folder)
+        plotter.write_or_show_figure(self.plot_folder)
 
         mock_show.assert_called_once()
         mock_savefig.assert_not_called()
@@ -92,9 +92,9 @@ class TestDistancesPlotterMarkerCounts(unittest.TestCase):
         labels = np.array(["cluster0", "cluster0"])
 
         plotter = DistancesPlotter(self.mock_specimens, "test_tpl", isInteractive=False)
-        with patch.object(DistancesPlotter, "manifoldPositions", return_value=np.array([[0.0, 0.0], [0.0, 0.0]])):
+        with patch.object(DistancesPlotter, "manifold_positions", return_value=np.array([[0.0, 0.0], [0.0, 0.0]])):
             with patch.object(plotter._axes[0], "text") as mock_text:
-                plotter.plotManifoldDistances([t1, t2], distances, labels, countMarkers=True)
+                plotter.plot_manifold_distances([t1, t2], distances, labels, countMarkers=True)
 
         mock_text.assert_called_once()
         self.assertEqual(mock_text.call_args[0][2], "cluster0: 5")
@@ -110,9 +110,9 @@ class TestDistancesPlotterMarkerCounts(unittest.TestCase):
         labels = np.array(["c0", "c1"])
 
         plotter = DistancesPlotter(self.mock_specimens, "test_ttpl", isInteractive=False)
-        with patch.object(DistancesPlotter, "manifoldPositions", return_value=np.array([[1.0, 2.0], [1.0, 2.0]])):
+        with patch.object(DistancesPlotter, "manifold_positions", return_value=np.array([[1.0, 2.0], [1.0, 2.0]])):
             with patch.object(plotter._axes[0], "text") as mock_text:
-                plotter.plotManifoldDistances([tt1, tt2], distances, labels, countMarkers=True)
+                plotter.plot_manifold_distances([tt1, tt2], distances, labels, countMarkers=True)
 
         mock_text.assert_called_once()
         self.assertEqual(mock_text.call_args[0][2], "flags: 4")

@@ -366,10 +366,10 @@ class TestReportWriter(unittest.TestCase):
                 report_folder=self.report_path,
                 report=report,
             )
-            mock_mmp.textInEachAx.assert_called_once_with(
+            mock_mmp.text_in_each_ax.assert_called_once_with(
                 ["precision = 1.00\nrecall = 1.00", "precision = 1.00\nrecall = 1.00"]
             )
-            mock_mmp.writeOrShowFigure.assert_called_once_with(plotfolder=self.report_path)
+            mock_mmp.write_or_show_figure.assert_called_once_with(plotfolder=self.report_path)
         self.assertEqual(os.listdir(self.report_path), [])
 
 

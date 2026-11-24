@@ -25,14 +25,14 @@ from nemere.validation.dissectorMatcher import (
     BaseDissectorMatcher,
 )
 from nemere.visualization.simplePrint import (
-    printMatrix,
-    alignDescreteValues,
-    tabuSeqOfSeg,
-    resolveIdx2Seg,
-    printMarkedBytesInMessage,
-    markSegmentInMessage,
-    inferred4segment,
-    markSegNearMatch,
+    print_matrix,
+    align_discrete_values,
+    tabu_seq_of_seg,
+    resolve_idx_to_seg,
+    print_marked_bytes_in_message,
+    mark_segment_in_message,
+    inferred_for_segment,
+    mark_seg_near_match,
     SegmentPrinter,
     ComparingPrinter,
     FieldtypeHelper,
@@ -56,7 +56,7 @@ class TestSimplePrintStandaloneFunctions(unittest.TestCase):
     def test_print_matrix(self):
         buf = io.StringIO()
         with patch("sys.stdout", buf):
-            printMatrix([[1.23456, "foo"], [7.89, "bar"]], headers=["Col1", "Col2"])
+            print_matrix([[1.23456, "foo"], [7.89, "bar"]], headers=["Col1", "Col2"])
         output = buf.getvalue()
         self.assertIn("1.235", output)
         self.assertIn("foo", output)
@@ -65,29 +65,29 @@ class TestSimplePrintStandaloneFunctions(unittest.TestCase):
     def test_align_discrete_values(self):
         listA = [2, 5, 8]
         listB = [1, 2, 4, 7, 9]
-        resA, resB = alignDescreteValues(listA, listB)
+        resA, resB = align_discrete_values(listA, listB)
         self.assertEqual(len(resA), len(resB))
         self.assertEqual(resA, [None, 2, 5, 8, None])
         self.assertEqual(resB, [1, 2, 4, 7, 9])
 
         # Edge cases: empty lists
-        emptyA, emptyB = alignDescreteValues([], [])
+        emptyA, emptyB = align_discrete_values([], [])
         self.assertEqual(emptyA, [])
         self.assertEqual(emptyB, [])
 
         # One empty list
-        a_only_a, a_only_b = alignDescreteValues([1, 2], [])
+        a_only_a, a_only_b = align_discrete_values([1, 2], [])
         self.assertEqual(a_only_a, [1, 2])
         self.assertEqual(a_only_b, [None, None])
 
-        b_only_a, b_only_b = alignDescreteValues([], [1, 2])
+        b_only_a, b_only_b = align_discrete_values([], [1, 2])
         self.assertEqual(b_only_a, [None, None])
         self.assertEqual(b_only_b, [1, 2])
 
     def test_tabu_seq_of_seg(self):
         buf = io.StringIO()
         with patch("sys.stdout", buf):
-            tabuSeqOfSeg([[self.seg1, self.seg2], [self.seg3, None]])
+            tabu_seq_of_seg([[self.seg1, self.seg2], [self.seg3, None]])
         output = buf.getvalue()
         self.assertIn("01020304", output)
         self.assertIn("05060708", output)
@@ -97,7 +97,7 @@ class TestSimplePrintStandaloneFunctions(unittest.TestCase):
         dc = DistanceCalculator([self.seg1, self.seg2])
         buf = io.StringIO()
         with patch("sys.stdout", buf):
-            resolveIdx2Seg(dc, [[0, 1], [-1, 0]])
+            resolve_idx_to_seg(dc, [[0, 1], [-1, 0]])
         output = buf.getvalue()
         self.assertIn("01020304", output)
         self.assertIn("05060708", output)
@@ -105,7 +105,7 @@ class TestSimplePrintStandaloneFunctions(unittest.TestCase):
     def test_print_marked_bytes_in_message(self):
         buf = io.StringIO()
         with patch("sys.stdout", buf):
-            printMarkedBytesInMessage(self.msg1, 2, 4, subStart=0, subEnd=6)
+            print_marked_bytes_in_message(self.msg1, 2, 4, subStart=0, subEnd=6)
         output = buf.getvalue()
         # Byte values 0102 (prefix), 0304 (marked in color 10), 0506 (suffix)
         self.assertIn("0102", output)
@@ -115,7 +115,7 @@ class TestSimplePrintStandaloneFunctions(unittest.TestCase):
     def test_mark_segment_in_message(self):
         buf = io.StringIO()
         with patch("sys.stdout", buf):
-            markSegmentInMessage(self.seg1)
+            mark_segment_in_message(self.seg1)
         output = buf.getvalue()
         self.assertIn("01020304", output)
 
@@ -123,17 +123,17 @@ class TestSimplePrintStandaloneFunctions(unittest.TestCase):
         templ = Template(self.seg1, [self.seg1, self.seg2])
         buf_templ = io.StringIO()
         with patch("sys.stdout", buf_templ):
-            markSegmentInMessage(templ)
+            mark_segment_in_message(templ)
         output_templ = buf_templ.getvalue()
         self.assertIn("01020304", output_templ)
         self.assertIn("05060708", output_templ)
 
     def test_inferred_4_segment(self):
         seg_list = [[self.seg1, self.seg2], [self.seg3]]
-        found = inferred4segment(self.seg2, seg_list)
+        found = inferred_for_segment(self.seg2, seg_list)
         self.assertEqual(found, [self.seg1, self.seg2])
 
-        found2 = inferred4segment(self.seg3, seg_list)
+        found2 = inferred_for_segment(self.seg3, seg_list)
         self.assertEqual(found2, [self.seg3])
 
     def test_mark_seg_near_match(self):
@@ -151,7 +151,7 @@ class TestSimplePrintStandaloneFunctions(unittest.TestCase):
 
         buf = io.StringIO()
         with patch("sys.stdout", buf):
-            markSegNearMatch(s0, [[s0, s1]], comparator, withContext=2)
+            mark_seg_near_match(s0, [[s0, s1]], comparator, withContext=2)
         output = buf.getvalue()
         self.assertTrue(len(output) > 0)
 
@@ -159,7 +159,7 @@ class TestSimplePrintStandaloneFunctions(unittest.TestCase):
         templ = Template(s0, [s0, s1])
         buf2 = io.StringIO()
         with patch("sys.stdout", buf2):
-            markSegNearMatch(templ, [[s0, s1]], comparator, withContext=False)
+            mark_seg_near_match(templ, [[s0, s1]], comparator, withContext=False)
         output2 = buf2.getvalue()
         self.assertTrue(len(output2) > 0)
 
@@ -180,40 +180,40 @@ class TestSegmentPrinter(unittest.TestCase):
         self.printer = SegmentPrinter(self.segments_per_msg)
 
     def test_slice_message_data(self):
-        data, abs_slice = SegmentPrinter._sliceMessageData(self.msg1, None)
+        data, abs_slice = SegmentPrinter._slice_message_data(self.msg1, None)
         self.assertEqual(data, b"\x10\x20\x30\x40\x50\x60")
         self.assertEqual(abs_slice, (0, 6))
 
-        data, abs_slice = SegmentPrinter._sliceMessageData(self.msg1, (1, 4))
+        data, abs_slice = SegmentPrinter._slice_message_data(self.msg1, (1, 4))
         self.assertEqual(data, b"\x20\x30\x40")
         self.assertEqual(abs_slice, (1, 4))
 
-        data, abs_slice = SegmentPrinter._sliceMessageData(self.msg1, (None, 3))
+        data, abs_slice = SegmentPrinter._slice_message_data(self.msg1, (None, 3))
         self.assertEqual(data, b"\x10\x20\x30")
         self.assertEqual(abs_slice, (0, 3))
 
-        data, abs_slice = SegmentPrinter._sliceMessageData(self.msg1, (3, None))
+        data, abs_slice = SegmentPrinter._slice_message_data(self.msg1, (3, None))
         self.assertEqual(data, b"\x40\x50\x60")
         self.assertEqual(abs_slice, (3, 6))
 
     def test_prepare_mark(self):
-        self.assertEqual(SegmentPrinter._prepareMark((1, 3), (0, 6)), (1, 3))
-        self.assertEqual(SegmentPrinter._prepareMark(self.seg1_0, (0, 6)), (0, 2))
-        self.assertIsNone(SegmentPrinter._prepareMark(None, (0, 6)))
+        self.assertEqual(SegmentPrinter._prepare_mark((1, 3), (0, 6)), (1, 3))
+        self.assertEqual(SegmentPrinter._prepare_mark(self.seg1_0, (0, 6)), (0, 2))
+        self.assertIsNone(SegmentPrinter._prepare_mark(None, (0, 6)))
 
         with self.assertRaises(AssertionError):
-            SegmentPrinter._prepareMark((0, 5), (1, 4))
+            SegmentPrinter._prepare_mark((0, 5), (1, 4))
 
     def test_inferred_field_starts_and_ends(self):
-        self.assertEqual(self.printer._inferredFieldStarts(self.msg1), [0, 2])
-        self.assertEqual(self.printer._inferredFieldEnds(self.msg1), [2, 6])
-        self.assertEqual(self.printer._trueFieldEnds(self.msg1), ())
+        self.assertEqual(self.printer._inferred_field_starts(self.msg1), [0, 2])
+        self.assertEqual(self.printer._inferred_field_ends(self.msg1), [2, 6])
+        self.assertEqual(self.printer._true_field_ends(self.msg1), ())
 
     def test_to_console_basic_and_with_options(self):
         # Default full output
         buf = io.StringIO()
         with patch("sys.stdout", buf):
-            self.printer.toConsole()
+            self.printer.to_console()
         output = buf.getvalue()
         self.assertIn("1020", output)
         self.assertIn("30405060", output)
@@ -223,14 +223,14 @@ class TestSegmentPrinter(unittest.TestCase):
         # With selected message and mark
         buf_sel = io.StringIO()
         with patch("sys.stdout", buf_sel):
-            self.printer.toConsole(selectMessages=[self.msg1], mark=(0, 2), messageSlice=(0, 4))
+            self.printer.to_console(selectMessages=[self.msg1], mark=(0, 2), messageSlice=(0, 4))
         out_sel = buf_sel.getvalue()
         self.assertIn("1020", out_sel)
         self.assertIn("3040", out_sel)
         self.assertNotIn("ddeeff", out_sel)
 
     def test_to_tikz(self):
-        tikz = self.printer.toTikz()
+        tikz = self.printer.to_tikz()
         self.assertIn("\\begin{tikzpicture}", tikz)
         self.assertIn("\\end{tikzpicture}", tikz)
         self.assertIn("coordinate(m0f0)", tikz)
@@ -242,13 +242,13 @@ class TestSegmentPrinter(unittest.TestCase):
 
         # With custom styles
         custom_styles = ["customstyle/.style={fill=red}"]
-        tikz_custom = self.printer.toTikz(selectMessages=[self.msg2], styles=custom_styles)
+        tikz_custom = self.printer.to_tikz(selectMessages=[self.msg2], styles=custom_styles)
         self.assertIn("customstyle/.style={fill=red}", tikz_custom)
         self.assertIn("aa", tikz_custom)
 
     def test_to_tikz_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            self.printer.toTikzFile(folder=tmpdir)
+            self.printer.to_tikz_file(folder=tmpdir)
             tikz_path = os.path.join(tmpdir, "inferredMessages.tikz")
             self.assertTrue(os.path.exists(tikz_path))
             with open(tikz_path, "r") as f:
@@ -256,13 +256,13 @@ class TestSegmentPrinter(unittest.TestCase):
             self.assertIn("\\begin{tikzpicture}", content)
 
             # Re-running with existing file appends timestamp
-            self.printer.toTikzFile(folder=tmpdir)
+            self.printer.to_tikz_file(folder=tmpdir)
             files = os.listdir(tmpdir)
             self.assertEqual(len(files), 2)
 
             # Invalid non-directory folder
             with self.assertRaises(NotADirectoryError):
-                self.printer.toTikzFile(folder=os.path.join(tmpdir, "nonexistent"))
+                self.printer.to_tikz_file(folder=os.path.join(tmpdir, "nonexistent"))
 
 
 class TestComparingPrinter(unittest.TestCase):
@@ -283,28 +283,28 @@ class TestComparingPrinter(unittest.TestCase):
         self.cprinter = ComparingPrinter(self.comparator, [[self.s0, self.s1, self.s2]])
 
     def test_comparing_printer_true_field_ends_and_labels(self):
-        tfe = self.cprinter._trueFieldEnds(self.msg)
+        tfe = self.cprinter._true_field_ends(self.msg)
         self.assertIsInstance(tfe, (list, tuple))
         self.assertTrue(len(tfe) > 0)
 
-        colorlabels = self.cprinter._offset2colorlabel(self.msg)
+        colorlabels = self.cprinter._offset_to_color_label(self.msg)
         self.assertEqual(len(colorlabels), len(self.msg.data))
 
-        textlabels = self.cprinter._offset2textlabel(self.msg)
+        textlabels = self.cprinter._offset_to_text_label(self.msg)
         self.assertIsInstance(textlabels, dict)
         self.assertTrue(len(textlabels) > 0)
 
     def test_comparing_printer_to_console(self):
         buf = io.StringIO()
         with patch("sys.stdout", buf):
-            self.cprinter.toConsole([self.msg])
+            self.cprinter.to_console([self.msg])
         output = buf.getvalue()
         self.assertTrue(len(output) > 0)
         # Verify spaces separating true fields in hex output
         self.assertIn(" ", output)
 
     def test_comparing_printer_to_tikz(self):
-        tikz = self.cprinter.toTikz([self.msg])
+        tikz = self.cprinter.to_tikz([self.msg])
         self.assertIn("\\begin{tikzpicture}", tikz)
         self.assertIn("\\end{tikzpicture}", tikz)
         self.assertIn("true fields: SPACE | inferred fields: framed box", tikz)
@@ -315,9 +315,9 @@ class TestComparingPrinter(unittest.TestCase):
         base_comp = BaseComparator(self.specimens)
         cp_base = ComparingPrinter(base_comp, [[self.s0, self.s1, self.s2]])
 
-        self.assertEqual(cp_base._trueFieldEnds(self.msg), ())
-        self.assertEqual(cp_base._offset2colorlabel(self.msg), [])
-        self.assertEqual(cp_base._offset2textlabel(self.msg), {})
+        self.assertEqual(cp_base._true_field_ends(self.msg), ())
+        self.assertEqual(cp_base._offset_to_color_label(self.msg), [])
+        self.assertEqual(cp_base._offset_to_text_label(self.msg), {})
 
     def test_write_report_with_comparing_printer(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -386,12 +386,12 @@ class TestFieldtypeHelper(unittest.TestCase):
         nested_ftt = FieldTypeTemplate([inner_templ])
         nested_ftt.fieldtype = "NESTED_TYPE"
 
-        labels = FieldtypeHelper.segments2Labels([nested_ftt])
+        labels = FieldtypeHelper.segments_to_labels([nested_ftt])
         self.assertEqual(labels[self.seg1_0], "NESTED_TYPE")
         self.assertEqual(labels[self.seg2_0], "NESTED_TYPE")
 
     def test_helper_offset_to_color_label(self):
-        offlab1 = self.helper.offset2colorlabel(self.msg1)
+        offlab1 = self.helper.offset_to_color_label(self.msg1)
         self.assertEqual(offlab1, ["HEADER_ID"] * 4 + ["PAYLOAD_DATA"] * 4)
 
         # Message with gaps
@@ -401,11 +401,11 @@ class TestFieldtypeHelper(unittest.TestCase):
         ftt_mid = FieldTypeTemplate([seg_mid])
         ftt_mid.fieldtype = "MID_FIELD"
         helper_gap = FieldtypeHelper([ftt_mid])
-        offlab_gap = helper_gap.offset2colorlabel(msg_gap)
+        offlab_gap = helper_gap.offset_to_color_label(msg_gap)
         self.assertEqual(offlab_gap, [None, None] + ["MID_FIELD"] * 4 + [None, None, None, None])
 
     def test_helper_colorHashStyles(self):
-        styles, ftstyles, ftcolornames, ftcolors = self.helper.colorHashStyles([self.msg1, self.msg2])
+        styles, ftstyles, ftcolornames, ftcolors = self.helper.color_hash_styles([self.msg1, self.msg2])
         self.assertEqual(len(styles), 2)
         self.assertEqual(len(ftstyles), 2)
         self.assertIn("HEADER_ID", ftstyles)
@@ -443,20 +443,20 @@ class TestFieldtypeComparingPrinter(unittest.TestCase):
 
     def test_to_console_raises_not_implemented(self):
         with self.assertRaises(NotImplementedError):
-            self.printer.toConsole([self.msg1])
+            self.printer.to_console([self.msg1])
 
     def test_offset_and_label_methods(self):
-        colorlab = self.printer._offset2colorlabel(self.msg1)
+        colorlab = self.printer._offset_to_color_label(self.msg1)
         self.assertEqual(colorlab[:2], ["NTP_FLAGS", "NTP_FLAGS"])
         self.assertEqual(colorlab[2:4], ["NTP_PEER_STRATUM", "NTP_PEER_STRATUM"])
 
-        textlab = self.printer._offset2textlabel(self.msg1)
+        textlab = self.printer._offset_to_text_label(self.msg1)
         self.assertIsInstance(textlab, dict)
         self.assertTrue(len(textlab) > 0)
 
         # Style & label rendering
-        styles, self.printer._FieldtypeComparingPrinter__ftstyles, _, _ = self.printer._ftHelper.colorHashStyles([self.msg1])
-        msglab = self.printer._msgoffs2label(self.msg1, 1)
+        styles, self.printer._FieldtypeComparingPrinter__ftstyles, _, _ = self.printer._ftHelper.color_hash_styles([self.msg1])
+        msglab = self.printer._msg_offs_to_label(self.msg1, 1)
         self.assertIn("ftsNTPFLAGS", msglab)
 
     def test_fieldtypes_and_to_tikz(self):
@@ -539,10 +539,10 @@ class TestFieldClassesPrinter(unittest.TestCase):
         self.fc_printer = FieldClassesPrinter([self.ftt1, self.ftt2])
 
     def test_to_tikz_and_color_labels(self):
-        colorlab = self.fc_printer._offset2colorlabel(self.msg1)
+        colorlab = self.fc_printer._offset_to_color_label(self.msg1)
         self.assertEqual(colorlab, ["FIELD_TYPE_A"] * 4 + ["FIELD_TYPE_B"] * 4)
 
-        tikz_out = self.fc_printer.toTikz([self.msg1, self.msg2])
+        tikz_out = self.fc_printer.to_tikz([self.msg1, self.msg2])
         self.assertIn("\\definecolor{col", tikz_out)
         self.assertIn("\\begin{tikzpicture}", tikz_out)
         self.assertIn("Field type (from classification) colors:", tikz_out)
@@ -556,19 +556,19 @@ class TestFieldClassesPrinter(unittest.TestCase):
         ft_only_msg2.fieldtype = "ONLY_MSG2"
         printer = FieldClassesPrinter([ft_only_msg1, ft_only_msg2])
 
-        tikz_msg1 = printer.toTikz([self.msg1])
+        tikz_msg1 = printer.to_tikz([self.msg1])
         self.assertIn("ONLY\\_MSG1", tikz_msg1)
         self.assertNotIn("ONLY\\_MSG2", tikz_msg1)
 
         # None selects all messages and includes all field types
-        tikz_all = printer.toTikz(None)
+        tikz_all = printer.to_tikz(None)
         self.assertIn("ONLY\\_MSG1", tikz_all)
         self.assertIn("ONLY\\_MSG2", tikz_all)
 
     def test_unrepresented_message_raises_assertion(self):
         foreign_msg = RawMessage(b"\xDE\xAD\xBE\xEF")
         with self.assertRaises(AssertionError):
-            self.fc_printer.toTikz([foreign_msg])
+            self.fc_printer.to_tikz([foreign_msg])
 
 
 if __name__ == "__main__":

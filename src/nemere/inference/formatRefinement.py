@@ -2234,7 +2234,7 @@ class RelocatePCA(object):
         :param newBounds: Dict of all input messages, with a Dict mapping each segment to a list of its bounds.
         :return: reference to the newBounds Dict
         """
-        from nemere.visualization.simplePrint import markSegmentInMessage
+        from nemere.visualization.simplePrint import mark_segment_in_message
 
         for message, segsbounds in newBounds.items():
             # Below, by list(chain(...)) create a copy to iterate, so we can delete stuff in the original bound lists.

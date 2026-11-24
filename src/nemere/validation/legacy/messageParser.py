@@ -499,10 +499,10 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
                 # validate dissection
                 if not "".join(self.get_field_values()) == self.protocolbytes:
                     from tabulate import tabulate
-                    from nemere.visualization.coloreDiff import coloreDiff
+                    from nemere.visualization.coloreDiff import colore_diff
                     print("\n Known message dissection is") #, ", ".join(ds[0] for ds in dissectsub))
                     print(tabulate(zip(self.get_field_names(), self.get_field_values())))
-                    fieldvaluesColored, protobytesColored = coloreDiff("".join(self.get_field_values()), self.protocolbytes)
+                    fieldvaluesColored, protobytesColored = colore_diff("".join(self.get_field_values()), self.protocolbytes)
                     print(
                         '\nDissection is incomplete. (Compare self.getFieldValues() and self.protocolbytes):'
                         '\nDissector result: {}\nOriginal  packet: {}\n'.format(

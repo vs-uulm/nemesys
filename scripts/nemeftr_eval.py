@@ -79,7 +79,7 @@ from nemere.visualization.distancesPlotter import DistancesPlotter, SegmentTopol
 from nemere.visualization.multiPlotter import MultiMessagePlotter
 
 
-def inferred4segment(
+def inferred_for_segment(
     segment: MessageSegment,
     segmentedMessages: Sequence[Sequence[MessageSegment]],
 ) -> Sequence[MessageSegment]:
@@ -92,7 +92,7 @@ def inferredFEs4segment(
     segmentedMessages: Sequence[Sequence[MessageSegment]],
 ) -> List[int]:
     """Return inferred field end offsets for the message containing ``segment``."""
-    return [infs.next_offset for infs in inferred4segment(segment, segmentedMessages)]
+    return [infs.next_offset for infs in inferred_for_segment(segment, segmentedMessages)]
 
 
 def _run_cluster(args: argparse.Namespace) -> int:
@@ -195,7 +195,7 @@ def _run_cluster(args: argparse.Namespace) -> int:
 
         if args.with_plots:
             topoplot = SegmentTopology(clusterStats, fTypeTemplates, cauldron.noise, dc)
-            topoplot.writeFigure(specimens, inferenceParams, elementsReport, filechecker, output_dir=run_dir)
+            topoplot.write_figure(specimens, inferenceParams, elementsReport, filechecker, output_dir=run_dir)
 
         write_field_types_tikz(comparator, segmentedMessages, fTypeTemplates, filechecker, output_dir=run_dir)
     else:
@@ -307,7 +307,7 @@ def _run_cluster_eps(args: argparse.Namespace) -> int:
 
             if args.with_plots:
                 topoplot = SegmentTopology(clusterStats, fTypeTemplates, uniqueNoise, dc)
-                topoplot.writeFigure(specimens, inferenceParams, elementsReport, filechecker, output_dir=run_dir)
+                topoplot.write_figure(specimens, inferenceParams, elementsReport, filechecker, output_dir=run_dir)
         else:
             elementsReport = SegmentClusterReport(filechecker, run_dir)
             elementsReport.write(ftclusters)
@@ -394,8 +394,8 @@ def _run_true_fields(args: argparse.Namespace) -> int:
         labels = numpy.array([cauldron.label4segment(seg) for seg in dc.segments])
         if len(set(labels)) > 20:
             consolidate_labels(labels)
-        sdp.plotManifoldDistances(dc.segments, dc.distance_matrix, labels)
-        sdp.writeOrShowFigure(run_dir)
+        sdp.plot_manifold_distances(dc.segments, dc.distance_matrix, labels)
+        sdp.write_or_show_figure(run_dir)
         del sdp
 
     print("Prepare output...")
@@ -544,8 +544,8 @@ def _run_true_fields_eps(args: argparse.Namespace) -> int:
             labels = numpy.array([label_for_segment(uniqueGroups, seg) for seg in dc.segments])
             if len(set(labels)) > 20:
                 consolidate_labels(labels)
-            sdp.plotManifoldDistances(dc.segments, dc.distance_matrix, labels)
-            sdp.writeOrShowFigure(run_dir)
+            sdp.plot_manifold_distances(dc.segments, dc.distance_matrix, labels)
+            sdp.write_or_show_figure(run_dir)
             del sdp
 
         print("Prepare output...")
@@ -614,8 +614,8 @@ def _run_visualize(args: argparse.Namespace) -> int:
 
     print("Plot dissimilarities...")
     sdp = DistancesPlotter(specimens, "distances-templatecenters", args.interactive)
-    sdp.plotSegmentDistances(dc, numpy.array(labels))
-    sdp.writeOrShowFigure(run_dir)
+    sdp.plot_segment_distances(dc, numpy.array(labels))
+    sdp.write_or_show_figure(run_dir)
 
     print("Plot histograms...")
     mmp = MultiMessagePlotter(specimens, "histo-templatecenters", len(templates), isInteractive=args.interactive)
@@ -624,8 +624,8 @@ def _run_visualize(args: argparse.Namespace) -> int:
         filtermismatch = [typegroups[tl] for tl in typelabels if tl != typlabl]
         mismatchtemplate = Template(typlate.medoid, list(chain.from_iterable(filtermismatch)))
         mismatch = [di for di, _ in mismatchtemplate.distances_to_mixed_length(dc)]
-        mmp.histoToSubfig(figIdx, [match, mismatch], bins=numpy.linspace(0, 1, 20), label=[typlabl, "not " + typlabl])
-    mmp.writeOrShowFigure(run_dir)
+        mmp.histo_to_subfig(figIdx, [match, mismatch], bins=numpy.linspace(0, 1, 20), label=[typlabl, "not " + typlabl])
+    mmp.write_or_show_figure(run_dir)
 
     filechecker.write_report_metadata()
 

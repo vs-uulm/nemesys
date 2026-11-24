@@ -184,14 +184,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         labels = numpy.array([clustermask[segid] for segid in range(len(dc.segments))])
 
         sdp = DistancesPlotter(specimens, atitle, False)
-        sdp.plotManifoldDistances(dc.segments, dc.distance_matrix, labels)
-        sdp.writeOrShowFigure(run_dir)
+        sdp.plot_manifold_distances(dc.segments, dc.distance_matrix, labels)
+        sdp.write_or_show_figure(run_dir)
         del sdp
 
     if not args.no_tikz:
         cp = FieldClassesPrinter(ftTemplates)
         msgsupto400bytes = [msg for msg in specimens.message_pool.keys() if len(msg.data) <= 400]
-        cp.toTikzFile(msgsupto400bytes[:100], folder=run_dir)
+        cp.to_tikz_file(msgsupto400bytes[:100], folder=run_dir)
 
     filechecker.write_report_metadata(seg_res.from_cache.dccachefn if seg_res.from_cache.is_loaded else None)
 

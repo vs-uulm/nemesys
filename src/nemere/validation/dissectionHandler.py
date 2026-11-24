@@ -48,7 +48,7 @@ from nemere.validation.dissectedMessage import DissectedMessage, ParsedMessage
 from nemere.validation.parsingConstants import ParsingConstants
 from nemere.validation.tsharkParser import TsharkParser, FrameInspector, Frame, DissectionHealed, parsingConstants
 from nemere.visualization.bcolors import WARNING, ENDC
-from nemere.visualization.coloreDiff import coloreDiff
+from nemere.visualization.coloreDiff import colore_diff
 
 
 class DissectionHandler:
@@ -404,7 +404,7 @@ The byte values of the dissected frame {frame.number} do not match the raw messa
 
 --- Dissected vs. raw protocol bytes for {dissection.protocolname}:
 """
-                        errormessage += "\n---\n".join(coloreDiff(dissectedBytes, dissection.protocolbytes))
+                        errormessage += "\n---\n".join(colore_diff(dissectedBytes, dissection.protocolbytes))
                         print(errormessage)
                         if self.interactive:
                             IPython.embed()

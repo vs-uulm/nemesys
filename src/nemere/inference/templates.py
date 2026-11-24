@@ -1313,7 +1313,7 @@ class Template(AbstractSegment):
         # return '{:02x}'.format(oid % 0xffff)
         import nemere.visualization.bcolors as bcolors
         # Template
-        return bcolors.colorizeStr('{:02x}'.format(oid % 0xffff), oid % 0xff)
+        return bcolors.colorize_str('{:02x}'.format(oid % 0xffff), oid % 0xff)
 
     def __repr__(self):
         if self.values is not None and isinstance(self.values, (list, tuple)) and len(self.values) > 3:

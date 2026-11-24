@@ -45,12 +45,12 @@ class DistancesPlotter(MessagePlotter):
         """label markers: size factor"""
         self.typsize = 30
         """type markers: size factor"""
-        self.maxSamples = 1000
+        self.max_samples = 1000
         """subsample the elements to plot if they are above this threshold"""
         self._plotSegmentValues = plotSegmentValues
 
     @property
-    def axesFlat(self):
+    def axes_flat(self):
         return self._axes.flat
 
     def subsample(self,
@@ -67,9 +67,9 @@ class DistancesPlotter(MessagePlotter):
             else: False
         """
         originalSegmentCount = len(segments)
-        if originalSegmentCount > 2 * self.maxSamples:
+        if originalSegmentCount > 2 * self.max_samples:
             import math
-            ratiorev = originalSegmentCount / self.maxSamples
+            ratiorev = originalSegmentCount / self.max_samples
             step2keep = math.floor(ratiorev)
             lab2idx = dict()
             for idx, lab in enumerate(labels):
@@ -94,7 +94,7 @@ class DistancesPlotter(MessagePlotter):
             return False
 
     @staticmethod
-    def manifoldPositions(distances: numpy.ndarray):
+    def manifold_positions(distances: numpy.ndarray):
         """prepare the 2 dimensionally projected positions for the input"""
         # prepare MDS
         seed = numpy.random.RandomState(seed=3)
@@ -106,7 +106,7 @@ class DistancesPlotter(MessagePlotter):
         return clf.fit_transform(pos)
 
     @staticmethod
-    def uniqueLabels(labels: numpy.ndarray,
+    def unique_labels(labels: numpy.ndarray,
                      segments: List[Union[MessageSegment, TypedSegment, TypedTemplate, Template, RawMessage, Any]]) \
             -> List:
         """identify unique labels"""
@@ -139,7 +139,7 @@ class DistancesPlotter(MessagePlotter):
         return ulab
 
 
-    def plotManifoldDistances(self,
+    def plot_manifold_distances(self,
                               segments: List[Union[MessageSegment, TypedSegment, TypedTemplate, Template, RawMessage, Any]],
                               distances: numpy.ndarray,
                               labels: numpy.ndarray,
@@ -183,8 +183,8 @@ class DistancesPlotter(MessagePlotter):
         >>> dc = DistanceCalculator(segments, thresholdFunction=DistanceCalculator.neutral_threshold, thresholdArgs=None)
         Calculated distances for 37 segment pairs in ... seconds.
         >>> dp = DistancesPlotter(specimens, "test", False)
-        >>> dp.plotManifoldDistances(segments, dc.distance_matrix, numpy.array([1,2,3,1,1,0,1,0,2]))
-        >>> dp.writeOrShowFigure()  # doctest: +SKIP
+        >>> dp.plot_manifold_distances(segments, dc.distance_matrix, numpy.array([1,2,3,1,1,0,1,0,2]))
+        >>> dp.write_or_show_figure()  # doctest: +SKIP
 
         :param segments: If `segments` is a list of `TypedSegment`s, field types are marked as small markers
             within the label marker. labels containing "Noise" then are not explicitly marked like the other labeled
@@ -221,10 +221,10 @@ class DistancesPlotter(MessagePlotter):
             axSeg.text(*botlef, 'Subsampled: {} of {} segments'.format(len(segments), originalSegmentCount))
             # without subsampling, existing values need not to be overwritten
 
-        pos = DistancesPlotter.manifoldPositions(distances)
+        pos = DistancesPlotter.manifold_positions(distances)
 
         # identify unique labels
-        ulab = DistancesPlotter.uniqueLabels(labels, segments)
+        ulab = DistancesPlotter.unique_labels(labels, segments)
         if templates is None:
             templates = ulab
         # prepare color space
@@ -342,7 +342,7 @@ class DistancesPlotter(MessagePlotter):
             self._fig.canvas.toolbar.update()
 
 
-    def _plot2dDistances(self, segments: List[MessageSegment], labels: List,
+    def _plot_2d_distances(self, segments: List[MessageSegment], labels: List,
                                templates: List = None):
         axMDS, axSeg = self._axes
 
@@ -388,7 +388,7 @@ class DistancesPlotter(MessagePlotter):
 
 
 
-    def plotSegmentDistances(self, dc: DistanceCalculator, labels: numpy.ndarray):
+    def plot_segment_distances(self, dc: DistanceCalculator, labels: numpy.ndarray):
         """
         Plot distances between points of high dimensionality using manifold data embedding into a 2-dimensional plot.
 
@@ -401,11 +401,11 @@ class DistancesPlotter(MessagePlotter):
 
         segGroup = dc.segments
         similarities = dc.distance_matrix
-        self.plotManifoldDistances(segGroup, similarities, labels)
+        self.plot_manifold_distances(segGroup, similarities, labels)
 
 
     @staticmethod
-    def plotSegmentDistanceDistribution(dc: DistanceCalculator):
+    def plot_segment_distance_distribution(dc: DistanceCalculator):
         """
         Plot distribution of distances to identify density boundaries for clusters.
 
@@ -446,7 +446,7 @@ class SegmentTopology(object):
     # from nemere.utils.reportWriter import SegmentClusterGroundtruthReport
 
     # show only largest clusters
-    clusterCutoff = 15
+    cluster_cutoff = 15
 
     def __init__(self, clusterStats: List[Tuple[Hashable, str, float, float, int]],
                  fTypeTemplates: List[FieldTypeTemplate], noise: List[AbstractSegment],
@@ -455,9 +455,9 @@ class SegmentTopology(object):
         clusterStatsLookup = {stats[0]: (stats[4], stats[2], stats[1])  # label, mostFreqentType, precision, recall, numSegsinCuster
                               for stats in clusterStats if stats is not None}
         sortedClusters = sorted(fTypeTemplates, key=lambda x: -len(x.base_segments))
-        if type(self).clusterCutoff > 0:
+        if type(self).cluster_cutoff > 0:
             selectedClusters = [ftt for ftt in sortedClusters
-                                if clusterStatsLookup[ftt.fieldtype][2] != type(self).unknown][:type(self).clusterCutoff]
+                                if clusterStatsLookup[ftt.fieldtype][2] != type(self).unknown][:type(self).cluster_cutoff]
         else:
             selectedClusters = sortedClusters
         omittedClusters = [ftt for ftt in sortedClusters if ftt not in selectedClusters]
@@ -469,21 +469,21 @@ class SegmentTopology(object):
         self.labels = numpy.array([clustermask[segid] for segid in range(len(dc.segments))])
         self.dc = dc
 
-    def writeFigure(self, specimens: BaseLoader, inferenceParams: TitleBuilder,
+    def write_figure(self, specimens: BaseLoader, inferenceParams: TitleBuilder,
                     elementsReport: "SegmentClusterGroundtruthReport", filechecker: StartupFilecheck,
                     output_dir: str = None):
         print("Plot distances...")
-        if type(self).clusterCutoff > 0:
-            inferenceParams.post_process = "largest{}clusters".format(type(self).clusterCutoff)
+        if type(self).cluster_cutoff > 0:
+            inferenceParams.post_process = "largest{}clusters".format(type(self).cluster_cutoff)
         atitle = 'segment-distances_' + inferenceParams.plot_title
 
         sdp = DistancesPlotter(specimens, atitle, False)
         # hand over selected subset of clusters to plot
-        sdp.plotManifoldDistances(
+        sdp.plot_manifold_distances(
             [elementsReport.typed_match_templates[seg][1] if elementsReport.typed_match_templates[seg][0] > 0.5
              else seg for seg in self.dc.segments],
             self.dc.distance_matrix, self.labels)
         # sdp.plotSegmentDistances(dc, labels)
         target_dir = output_dir if output_dir is not None else filechecker.report_full_path
-        sdp.writeOrShowFigure(target_dir)
+        sdp.write_or_show_figure(target_dir)
         del sdp

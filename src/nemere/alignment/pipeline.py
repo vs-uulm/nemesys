@@ -286,12 +286,12 @@ def plot_message_distances(
 
     os.makedirs(output_dir, exist_ok=True)
     dp = DistancesPlotter(specimens, "message-distances_" + plot_title, False)
-    dp.plotManifoldDistances(
+    dp.plot_manifold_distances(
         [specimens.message_pool[seglist[0].message] for seglist in segmented_messages],
         tyl.sm.distances,
         tyl.labels,
     )
-    dp.writeOrShowFigure(output_dir)
+    dp.write_or_show_figure(output_dir)
 
 
 def plot_eps_autoconf_eval(
@@ -320,7 +320,7 @@ def plot_eps_autoconf_eval(
     max_k_plot = min(16, len(neighbors[0])) if neighbors else 0
     for k in range(0, max_k_plot):
         knearest = sorted([nfori[k][1] for nfori in neighbors])
-        mmp.plotToSubfig(1, knearest, alpha=0.4, label="k={}".format(k))
+        mmp.plot_to_subfig(1, knearest, alpha=0.4, label="k={}".format(k))
 
     sigma = log(len(neighbors)) if len(neighbors) > 1 else 1.0
     knearest_map: Dict[int, List[float]] = {}
@@ -344,14 +344,14 @@ def plot_eps_autoconf_eval(
     k = seconddiff_max[0]
     x = seconddiff_max[1] + 1
     if k in smoothknearest and x < len(smoothknearest[k]):
-        mmp.plotToSubfig(0, smoothknearest[k], label="smooth k={}, sigma={:.2f}".format(k, sigma), alpha=0.4)
-        mmp.plotToSubfig(
+        mmp.plot_to_subfig(0, smoothknearest[k], label="smooth k={}, sigma={:.2f}".format(k, sigma), alpha=0.4)
+        mmp.plot_to_subfig(
             1, smoothknearest[k], label="smooth k={}, sigma={:.2f}".format(k, sigma), alpha=1, color="blue"
         )
-        mmp.plotToSubfig(0, knearest_map[k], alpha=0.4)
+        mmp.plot_to_subfig(0, knearest_map[k], alpha=0.4)
 
         ax0twin = mmp.axes[0].twinx()
-        mmp.plotToSubfig(
+        mmp.plot_to_subfig(
             ax0twin, [None] + seconddiff[k].tolist(), linestyle="dotted", color="magenta", alpha=0.4
         )
 
@@ -365,7 +365,7 @@ def plot_eps_autoconf_eval(
         )
         mmp.axes[0].axvline(x, linestyle="dashed", color="blue", alpha=0.4)
 
-    mmp.writeOrShowFigure(output_dir)
+    mmp.write_or_show_figure(output_dir)
     del mmp
     return epsilon
 

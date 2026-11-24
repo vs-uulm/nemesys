@@ -27,7 +27,7 @@ from nemere.validation.dissection import Field, Layer, OffsetMap
 from nemere.validation.parsingConstants import ParsingConstants
 from nemere.validation.tsharkConnector import TsharkOneshot
 from nemere.visualization.bcolors import FAIL, ENDC, WARNING
-from nemere.visualization.coloreDiff import coloreDiff
+from nemere.visualization.coloreDiff import colore_diff
 
 import logging
 
@@ -103,7 +103,7 @@ class TsharkParser:
             msg = epochsAndDataHex[msgkey]
             self.frames.append(frame)
             if not bytes.fromhex(frame.raw) == msg.data:
-                print("\n".join(coloreDiff(msg.data.hex(), frame.raw)))
+                print("\n".join(colore_diff(msg.data.hex(), frame.raw)))
                 print(f"Message Pool epoch: {msg.date},\n        JSON epoch: {frame.metadata['frame.time_epoch']}")
                 raise DissectionInvalidError(
                     f"The byte values of the dissected frame {frame.number} do not match the raw message.",
@@ -781,7 +781,7 @@ class FrameInspector:
         # Validate that the "raw/hex values" match the length attribute
         if not self.validate_raw_values():
             print(f"{FAIL}Mismatching raw values{ENDC} for frame {self.frame.number} (dissection, original):")
-            print(*coloreDiff("".join(self.assembled_raw_values()), self.frame.raw), sep="\n")
+            print(*colore_diff("".join(self.assembled_raw_values()), self.frame.raw), sep="\n")
 
         # print(f"{OKGREEN}Frame {frame.frame.number} inspection finished{ENDC}")
 

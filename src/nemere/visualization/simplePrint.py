@@ -17,7 +17,7 @@ from nemere.validation.dissectorMatcher import MessageComparator, BaseComparator
 from nemere.visualization import bcolors as bcolors
 
 
-def printMatrix(lines: Iterable[Iterable], headers: Iterable=None):
+def print_matrix(lines: Iterable[Iterable], headers: Iterable=None):
     """
     Print the two-dimensional Iterable in lines as table, optionally with the given headers.
 
@@ -28,7 +28,7 @@ def printMatrix(lines: Iterable[Iterable], headers: Iterable=None):
     print(tabulate(strlines, headers=headers if headers is not None else ()))
 
 
-def alignDescreteValues(listA: list, listB: list) -> Tuple[list, list]:
+def align_discrete_values(listA: list, listB: list) -> Tuple[list, list]:
     """
     Insert None-elements in both lists to place each value in the interval of the first list's values
     at index i like (i-1, i].
@@ -65,7 +65,7 @@ def alignDescreteValues(listA: list, listB: list) -> Tuple[list, list]:
     return newA, newB
 
 
-def tabuSeqOfSeg(sequence: Sequence[Sequence[MessageSegment]]):
+def tabu_seq_of_seg(sequence: Sequence[Sequence[MessageSegment]]):
     """
     Print the two-dimensional Sequences of MessageSegments in a table with a index number as header.
 
@@ -75,7 +75,7 @@ def tabuSeqOfSeg(sequence: Sequence[Sequence[MessageSegment]]):
                    headers=range(len(sequence[0])), showindex="always", disable_numparse=True))
 
 
-def resolveIdx2Seg(dc: DistanceCalculator, segseq: Sequence[Sequence[int]]):
+def resolve_idx_to_seg(dc: DistanceCalculator, segseq: Sequence[Sequence[int]]):
     """
     Prints tabulated hex representations of (aligned) sequences of indices.
 
@@ -86,7 +86,7 @@ def resolveIdx2Seg(dc: DistanceCalculator, segseq: Sequence[Sequence[int]]):
                         for m in segseq], disable_numparse=True, headers=range(len(segseq[0]))))
 
 
-def printMarkedBytesInMessage(message: AbstractMessage, markStart, markEnd, subStart=0, subEnd=None):
+def print_marked_bytes_in_message(message: AbstractMessage, markStart, markEnd, subStart=0, subEnd=None):
     """
     Print the given message and mark a substring from markStart to markEnd.
     Optionally print only a substring of the message that must be at least as large as the marking.
@@ -107,7 +107,7 @@ def printMarkedBytesInMessage(message: AbstractMessage, markStart, markEnd, subS
     relMarkEnd = markEnd-subStart
     colored = \
         sub[:relMarkStart].hex() + \
-        bcolors.colorizeStr(
+        bcolors.colorize_str(
             sub[relMarkStart:relMarkEnd].hex(),
             10
         ) + \
@@ -116,7 +116,7 @@ def printMarkedBytesInMessage(message: AbstractMessage, markStart, markEnd, subS
 
 
 
-def markSegmentInMessage(segment: Union[MessageSegment, Template]):
+def mark_segment_in_message(segment: Union[MessageSegment, Template]):
     """
     Print a message with the given segment in the message marked (underlined).
     Supports Templates by resolving them to their base segments.
@@ -124,13 +124,13 @@ def markSegmentInMessage(segment: Union[MessageSegment, Template]):
     :param segment: The segment to be marked. The message is implicitly extracted from the object.
     """
     if isinstance(segment, MessageSegment):
-        printMarkedBytesInMessage(segment.message, segment.offset, segment.next_offset)
+        print_marked_bytes_in_message(segment.message, segment.offset, segment.next_offset)
     else:
         for bs in segment.base_segments:
-            markSegmentInMessage(bs)
+            mark_segment_in_message(bs)
 
 
-def markSegNearMatch(segment: Union[Iterable[MessageSegment], MessageSegment, Template],
+def mark_seg_near_match(segment: Union[Iterable[MessageSegment], MessageSegment, Template],
                      segmentedMessages: List[Sequence[MessageSegment]],
                      comparator: BaseComparator,
                      withContext: Union[bool,int]=False):
@@ -153,13 +153,13 @@ def markSegNearMatch(segment: Union[Iterable[MessageSegment], MessageSegment, Te
 
     # print()  # one blank line for visual structure
     for seg in segs:
-        inf4seg = inferred4segment(seg, segmentedMessages)
+        inf4seg = inferred_for_segment(seg, segmentedMessages)
         if isinstance(withContext, int):
             context = (seg.offset - withContext, seg.next_offset + withContext)
         else:
             context = None
         cprinter = ComparingPrinter(comparator, [inf4seg])
-        cprinter.toConsole([seg.message], (seg.offset, seg.next_offset), context)
+        cprinter.to_console([seg.message], (seg.offset, seg.next_offset), context)
 
     # # # # # Alternatives and usage examples:
     #
@@ -192,7 +192,7 @@ def markSegNearMatch(segment: Union[Iterable[MessageSegment], MessageSegment, Te
     #     contextEnd = min(posSegEnd + 1, len(trueSegmentedMessages))
 
 
-def inferred4segment(segment: MessageSegment, segmentedMessages: List[Sequence[MessageSegment]]) \
+def inferred_for_segment(segment: MessageSegment, segmentedMessages: List[Sequence[MessageSegment]]) \
         -> Sequence[MessageSegment]:
     """
     Determine all the segments from segmentedMessages in the message of the one given segment.
@@ -217,7 +217,7 @@ class SegmentPrinter(object):
                                    for msg in segmentsPerMsg}  # type: Dict[AbstractMessage, List[MessageSegment]]
 
     @staticmethod
-    def _sliceMessageData(message: AbstractMessage, messageSlice: Tuple[Union[int,None],Union[int,None]]=None):
+    def _slice_message_data(message: AbstractMessage, messageSlice: Tuple[Union[int,None],Union[int,None]]=None):
         """
         Slices a message into a selected substring and returns the absolute offsets of the cuts.
 
@@ -235,7 +235,7 @@ class SegmentPrinter(object):
         return dataSnip, absSlice
 
     @staticmethod
-    def _prepareMark(mark: Union[Tuple[int,int], MessageSegment], absSlice: Tuple[int,int]):
+    def _prepare_mark(mark: Union[Tuple[int,int], MessageSegment], absSlice: Tuple[int,int]):
         if mark is not None:
             if isinstance(mark, MessageSegment):
                 mark = mark.offset, mark.next_offset
@@ -244,7 +244,7 @@ class SegmentPrinter(object):
         return mark
 
     # noinspection PyMethodMayBeStatic,PyUnusedLocal
-    def _trueFieldEnds(self, message: AbstractMessage):
+    def _true_field_ends(self, message: AbstractMessage):
         """
         Just a dummy, for subcalsses to overwrite if there is ground truth to be printed there.
 
@@ -253,15 +253,15 @@ class SegmentPrinter(object):
         """
         return ()
 
-    def _inferredFieldStarts(self, message: AbstractMessage):
+    def _inferred_field_starts(self, message: AbstractMessage):
         ifs = [seg.offset for seg in self._segmentedMessages[message]]
         return ifs
 
-    def _inferredFieldEnds(self, message: AbstractMessage):
+    def _inferred_field_ends(self, message: AbstractMessage):
         ife = [seg.next_offset for seg in self._segmentedMessages[message]]
         return ife
 
-    def toConsole(self, selectMessages: Iterable[AbstractMessage]=None, mark: Union[Tuple[int,int], MessageSegment]=None,
+    def to_console(self, selectMessages: Iterable[AbstractMessage]=None, mark: Union[Tuple[int,int], MessageSegment]=None,
                   messageSlice: Tuple[Union[int,None],Union[int,None]]=None):
         """
         :param selectMessages: The messages from which to print the byte hex values. Also used to look up the
@@ -273,13 +273,13 @@ class SegmentPrinter(object):
         import nemere.visualization.bcolors as bc
 
         for msg in selectMessages if selectMessages is not None else self._segmentedMessages.keys():
-            dataSnip, absSlice = SegmentPrinter._sliceMessageData(msg, messageSlice)
-            mark = SegmentPrinter._prepareMark(mark, absSlice)
+            dataSnip, absSlice = SegmentPrinter._slice_message_data(msg, messageSlice)
+            mark = SegmentPrinter._prepare_mark(mark, absSlice)
 
-            tfe = self._trueFieldEnds(msg)
+            tfe = self._true_field_ends(msg)
             # inferred segments starts and ends (not necessarily covering the whole message!)
-            ifs = self._inferredFieldStarts(msg)
-            ife = self._inferredFieldEnds(msg)
+            ifs = self._inferred_field_starts(msg)
+            ife = self._inferred_field_ends(msg)
 
             hexdata = list()  # type: List[str]
             lastcolor = None
@@ -289,7 +289,7 @@ class SegmentPrinter(object):
                     hexdata.append(bc.ENDC)
                     # restart color after mark end
                     if lastcolor is not None and lastcolor < po and po not in ifs and po not in ife:
-                        hexdata.append(bc.eightBitColor(lastcolor % 231 + 1))
+                        hexdata.append(bc.eight_bit_color(lastcolor % 231 + 1))
 
                 # have a space in place of each true field end in the hex data.
                 if po in tfe:
@@ -308,7 +308,7 @@ class SegmentPrinter(object):
                     assert lastcolor is None, "Some segment overlap prevented unambiguous coloring."
                     if po < absSlice[1]:
                         lastcolor = po
-                        hexdata.append(bc.eightBitColor(po % 231 + 1))
+                        hexdata.append(bc.eight_bit_color(po % 231 + 1))
 
                 # start mark
                 if mark is not None and po == mark[0]:
@@ -335,10 +335,10 @@ class SegmentPrinter(object):
     _tfemarker = '1ex '
 
     # noinspection PyUnusedLocal,PyMethodMayBeStatic
-    def _msgoffs2label(self, msg, po):
+    def _msg_offs_to_label(self, msg, po):
         return ""
 
-    def toTikz(self, selectMessages: Iterable[AbstractMessage] = None, styles = None):
+    def to_tikz(self, selectMessages: Iterable[AbstractMessage] = None, styles = None):
         """
         Generate compilable tikz (LaTeX) code to visualize the given messages.
 
@@ -356,7 +356,7 @@ class SegmentPrinter(object):
         texcode += ",\n".join(styles) + "]"
         for msgid, msg in enumerate(selectMessages if selectMessages is not None else self._segmentedMessages.keys()):
             # true fields infos
-            tfe = self._trueFieldEnds(msg)
+            tfe = self._true_field_ends(msg)
             # inferred segments list (not necessarily covering the whole message!)
             isegs = self._segmentedMessages[msg] if msg in self._segmentedMessages else []
 
@@ -368,7 +368,7 @@ class SegmentPrinter(object):
                     # have a 1ex space in place of each true field end in the hex data.
                     type(self)._tfemarker if po - 1 in tfe else '', msgid, po - 1,
                     # style for some label at this offset
-                    self._msgoffs2label(msg, po),
+                    self._msg_offs_to_label(msg, po),
                     msgid, po, by)
                 )
             texcode += '\n'.join(hexdata)
@@ -385,7 +385,7 @@ class SegmentPrinter(object):
         texcode += type(self)._texfoot
         return texcode + "\n"
 
-    def toTikzFile(self, selectMessages: Iterable[AbstractMessage] = None, styles = None, folder = None):
+    def to_tikz_file(self, selectMessages: Iterable[AbstractMessage] = None, styles = None, folder = None):
         """
         Generate compilable tikz (LaTeX) code to visualize the given messages and write into a file in the given folder.
 
@@ -411,7 +411,7 @@ class SegmentPrinter(object):
             if exists(filename):
                 raise FileExistsError("File already exists. Abort write of tikz file.")
         with open(filename, 'w') as tikzfile:
-            tikzfile.write(self.toTikz(selectMessages, styles))
+            tikzfile.write(self.to_tikz(selectMessages, styles))
 
 
 class ComparingPrinter(SegmentPrinter):
@@ -430,7 +430,7 @@ class ComparingPrinter(SegmentPrinter):
         return {t[0] for msg in selectMessages for t in
                 self._comparator.parsed_messages[self._comparator.messages[msg]].get_type_sequence()}
 
-    def _offset2colorlabel(self, message):
+    def _offset_to_color_label(self, message):
         """offset2type: style label for the field type"""
         if not isinstance(self._comparator, MessageComparator):
             return []
@@ -438,7 +438,7 @@ class ComparingPrinter(SegmentPrinter):
         typeSequence = pm.get_type_sequence()
         return list(chain.from_iterable([lab] * lgt for lab, lgt in typeSequence))
 
-    def _offset2textlabel(self, message):
+    def _offset_to_text_label(self, message):
         """offset2name: true field name as labels"""
         if not isinstance(self._comparator, MessageComparator):
             return {}
@@ -450,7 +450,7 @@ class ComparingPrinter(SegmentPrinter):
             offset += lgt
         return trueFieldNameMap
 
-    def _trueFieldEnds(self, message: AbstractMessage):
+    def _true_field_ends(self, message: AbstractMessage):
         if not isinstance(self._comparator, MessageComparator):
             return ()
         pm = self._comparator.parsed_messages[self._comparator.messages[message]]
@@ -472,42 +472,42 @@ class FieldtypeHelper(object):
     def __init__(self, ftclusters: List[FieldTypeTemplate]):
         self.ftclusters = ftclusters  # type: List[FieldTypeTemplate]
         self.segmented_messages = defaultdict(list)  # type: Dict[AbstractMessage, List[MessageSegment]]
-        self._mapMessages2Segments(ftclusters)
+        self._map_messages_to_segments(ftclusters)
         # this is FieldtypeComparingPrinter specific:
-        self._segments2labels = type(self).segments2Labels(ftclusters)  # type: Dict[MessageSegment, str]
+        self._segments2labels = type(self).segments_to_labels(ftclusters)  # type: Dict[MessageSegment, str]
 
     @classmethod
-    def segments2Labels(cls, templates: List[FieldTypeTemplate]):
+    def segments_to_labels(cls, templates: List[FieldTypeTemplate]):
         """Used by classes like FieldtypeComparingPrinter"""
-        return {bs: templ.fieldtype for templ in templates for bs in cls._recurseSegments2Labels(templ)}
+        return {bs: templ.fieldtype for templ in templates for bs in cls._recurse_segments_to_labels(templ)}
 
     @classmethod
-    def _recurseSegments2Labels(cls, template: Template):
+    def _recurse_segments_to_labels(cls, template: Template):
         """Used by classes like FieldtypeComparingPrinter"""
         for bs in template.base_segments:
             if isinstance(bs, MessageSegment):
                 yield bs
             else:
-                yield from cls._recurseSegments2Labels(bs)
+                yield from cls._recurse_segments_to_labels(bs)
 
-    def _mapMessages2Segments(self, ftclusters: List[Template]):
+    def _map_messages_to_segments(self, ftclusters: List[Template]):
         """Recover list of segments per message"""
         for ftc in ftclusters:
-            self._recurseTemplates(ftc)
+            self._recurse_templates(ftc)
         sortedSegments = dict()
         for msg, segs in self.segmented_messages.items():
             sortedSegments[msg] = sorted(set(segs), key=lambda s: s.offset)
         self.segmented_messages = sortedSegments
 
-    def _recurseTemplates(self, template: Template):
+    def _recurse_templates(self, template: Template):
         for bs in template.base_segments:
             if isinstance(bs, MessageSegment):
                 self.segmented_messages[bs.message].append(bs)
             else:
                 # recursively add base segments of Templates among segments in the cluster
-                self._recurseTemplates(bs)
+                self._recurse_templates(bs)
 
-    def offset2colorlabel(self, message):
+    def offset_to_color_label(self, message):
         """
         style label for the inferred segment cluster as color
         """
@@ -523,7 +523,7 @@ class FieldtypeHelper(object):
             offlab += [None] * offdiff
         return offlab
 
-    def colorHashStyles(self, selectMessages: Optional[Iterable[AbstractMessage]] = None):
+    def color_hash_styles(self, selectMessages: Optional[Iterable[AbstractMessage]] = None):
         """
         Returns two lists and two dicts:
         :return: List of tikz style definitions; map of label to style name; map of color name to style name; list of color definitions
@@ -572,10 +572,10 @@ class FieldtypeComparingPrinter(ComparingPrinter):
         self._offset2text = dict()
         self.__ftstyles = dict()
 
-    def _offset2colorlabel(self, message):
-        return self._ftHelper.offset2colorlabel(message)
+    def _offset_to_color_label(self, message):
+        return self._ftHelper.offset_to_color_label(message)
 
-    def _offset2textlabel(self, message):
+    def _offset_to_text_label(self, message):
         """
         true data types as labels
         """
@@ -587,12 +587,12 @@ class FieldtypeComparingPrinter(ComparingPrinter):
             offset += lgt
         return trueDatatypeMap
 
-    def _msgoffs2label(self, msg, po):
+    def _msg_offs_to_label(self, msg, po):
         # place offset labels in caches
         if msg not in self._offset2color:
-            self._offset2color[msg] = self._offset2colorlabel(msg)
+            self._offset2color[msg] = self._offset_to_color_label(msg)
         if msg not in self._offset2text:
-            self._offset2text[msg] = self._offset2textlabel(msg)
+            self._offset2text[msg] = self._offset_to_text_label(msg)
 
         labels = list()
         # style for the color label
@@ -604,7 +604,7 @@ class FieldtypeComparingPrinter(ComparingPrinter):
 
         return ", ".join(labels)
 
-    def toConsole(self, selectMessages: Iterable[AbstractMessage] = None,
+    def to_console(self, selectMessages: Iterable[AbstractMessage] = None,
                   mark: Union[Tuple[int, int], MessageSegment] = None,
                   messageSlice: Tuple[Union[int, None], Union[int, None]] = None):
         # TODO make this a subclass of SegmentPrinter (toConsole needs to be adjusted to use colors for type marking
@@ -626,11 +626,11 @@ class FieldtypeComparingPrinter(ComparingPrinter):
             "At least one of the selected messages is not present in the comparator."
 
         # define labels, colors, styles
-        styles, self.__ftstyles, ftcolornames, ftcolors = self._ftHelper.colorHashStyles(selectMessages)
+        styles, self.__ftstyles, ftcolornames, ftcolors = self._ftHelper.color_hash_styles(selectMessages)
 
          # start filling the texcode variable
         texcode = "\n        ".join(ftcolors) + "\n"
-        texcode += self.toTikz(selectMessages, styles)
+        texcode += self.to_tikz(selectMessages, styles)
 
         # color legend
         texcode += "Field type colors:\\\\\n"
@@ -640,13 +640,13 @@ class FieldtypeComparingPrinter(ComparingPrinter):
 
         return texcode + "\n"
 
-    def toTikz(self, selectMessages: Iterable[AbstractMessage] = None, styles = None):
+    def to_tikz(self, selectMessages: Iterable[AbstractMessage] = None, styles = None):
         selectMessages = list(selectMessages) if selectMessages is not None else None
         # define labels, colors, styles
-        autostyles, self.__ftstyles, ftcolornames, ftcolors = self._ftHelper.colorHashStyles(selectMessages)
+        autostyles, self.__ftstyles, ftcolornames, ftcolors = self._ftHelper.color_hash_styles(selectMessages)
         if styles is not None:
             autostyles += styles
-        return super().toTikz(selectMessages, autostyles)
+        return super().to_tikz(selectMessages, autostyles)
 
 
 class FieldClassesPrinter(SegmentPrinter):
@@ -662,18 +662,18 @@ class FieldClassesPrinter(SegmentPrinter):
         # set at the beginning of toTikz() and used in _msgoffs2label() during callback of super().toTikz()
         self.__ftstyles = dict()
 
-    def _msgoffs2label(self, msg, po):
+    def _msg_offs_to_label(self, msg, po):
         # place offset labels in caches
         if msg not in self._offset2color:
-            self._offset2color[msg] = self._offset2colorlabel(msg)
+            self._offset2color[msg] = self._offset_to_color_label(msg)
         # style for the color label
         return self.__ftstyles[self._offset2color[msg][po - 1]] \
             if self._offset2color[msg][po - 1] is not None else "nonelabel"
 
-    def _offset2colorlabel(self, message):
-        return self._ftHelper.offset2colorlabel(message)
+    def _offset_to_color_label(self, message):
+        return self._ftHelper.offset_to_color_label(message)
 
-    def toTikz(self, selectMessages: Iterable[AbstractMessage] = None, styles = None):
+    def to_tikz(self, selectMessages: Iterable[AbstractMessage] = None, styles = None):
         """
         Generate tikz source code visualizing the the byte values of selected messages and inferred field types.
 
@@ -686,11 +686,11 @@ class FieldClassesPrinter(SegmentPrinter):
             "At least one of the selected messages has no representative in any of the segments in the ftclusters."
 
         # define labels, colors, styles
-        styles, self.__ftstyles, ftcolornames, ftcolors = self._ftHelper.colorHashStyles(selectMessagesList)
+        styles, self.__ftstyles, ftcolornames, ftcolors = self._ftHelper.color_hash_styles(selectMessagesList)
 
          # start filling the texcode variable
         texcode = "\n        ".join(ftcolors) + "\n"
-        texcode += super().toTikz(selectMessagesList, styles)
+        texcode += super().to_tikz(selectMessagesList, styles)
 
         # color legend
         texcode += "Field type (from classification) colors:\\\\\n"
