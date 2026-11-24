@@ -1,0 +1,729 @@
+#!/usr/bin/env python3
+"""
+Unified evaluation CLI for NEMEFTR (NEtwork MEssage Field Type Recognition, DSN 2022).
+
+Consolidates the former standalone NEMEFTR research scripts in ``scripts/``:
+  - ``research_nemeftr_cluster-segments.py``             -> subcommand ``cluster``
+  - ``research_nemeftr_cluster-segments_iterate-eps.py`` -> subcommand ``cluster-eps``
+  - ``research_nemeftr_cluster-true-fields.py``          -> subcommand ``true-fields``
+  - ``research_nemeftr_cluster-true-fields_iterate-eps.py`` -> subcommand ``true-fields-eps``
+  - ``research_visualize_fieldtype_separation.py``       -> subcommand ``visualize``
+
+For clean production field-type recognition on unknown protocols (without ground truth), see
+``scripts/nemeftr.py``.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from itertools import chain
+import math
+import os
+from os.path import isfile
+import sys
+from typing import List, Optional, Sequence
+
+import numpy
+
+from nemere.core.evaluationHelpers import (
+    StartupFilecheck,
+    TitleBuilderSens,
+    annotateFieldTypes,
+    consolidateLabels,
+    labelForSegment,
+)
+from nemere.core.loader import SpecimenLoader
+from nemere.core.reportWriter import (
+    CombinatorialClustersReport,
+    IndividualClusterReport,
+    SegmentClusterGroundtruthReport,
+    SegmentClusterReport,
+    plotMultiSegmentLines,
+    writeFieldTypesTikz,
+    writeSemanticTypeHypotheses,
+)
+from nemere.inference.analyzers import Value
+from nemere.inference.nemeftr_pipeline import (
+    ANALYSIS_METHOD,
+    DEFAULT_NEMEFTR_REFINEMENT,
+    DISTANCE_METHOD,
+    NEMEFTR_TOKENIZERS,
+    add_eps_range_args,
+    add_nemeftr_common_args,
+    build_nemeftr_run_title,
+    deduplicate_clusters,
+    format_refinement_label,
+    generate_eps_grid,
+    load_nemeftr_segments,
+    plot_1nn_histogram,
+    plot_knee_diagnostics,
+    split_char_segments,
+)
+from nemere.inference.pipeline import resolve_sigma, resolve_tokenizer
+from nemere.inference.segmentHandler import segments2clusteredTypes, segments2types
+from nemere.inference.segments import MessageSegment
+from nemere.inference.templates import (
+    ClusterAutoconfException,
+    DBSCANadjepsClusterer,
+    DBSCANsegmentClusterer,
+    FieldTypeTemplate,
+    MemmapDC,
+    OPTICSsegmentClusterer,
+    Template,
+    TemplateGenerator,
+)
+from nemere.validation.clusterInspector import SegmentClusterCauldron, TypedSegmentClusterCauldron
+from nemere.validation.dissectorMatcher import MessageComparator
+from nemere.visualization.distancesPlotter import DistancesPlotter, SegmentTopology
+from nemere.visualization.multiPlotter import MultiMessagePlotter
+
+
+def inferred4segment(
+    segment: MessageSegment,
+    segmentedMessages: Sequence[Sequence[MessageSegment]],
+) -> Sequence[MessageSegment]:
+    """Return all inferred segments for the message containing ``segment``."""
+    return next(msegs for msegs in segmentedMessages if msegs[0].message == segment.message)
+
+
+def inferredFEs4segment(
+    segment: MessageSegment,
+    segmentedMessages: Sequence[Sequence[MessageSegment]],
+) -> List[int]:
+    """Return inferred field end offsets for the message containing ``segment``."""
+    return [infs.nextOffset for infs in inferred4segment(segment, segmentedMessages)]
+
+
+def _run_cluster(args: argparse.Namespace) -> int:
+    """Execute the ``cluster`` subcommand (replaces research_nemeftr_cluster-segments.py)."""
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
+
+    if args.output_dir is not None:
+        os.makedirs(args.output_dir, exist_ok=True)
+
+    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
+    resolved_tok = resolve_tokenizer(args.tokenizer, args.littleendian)
+    resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9) if args.tokenizer == "nemesys" else None
+    effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
+    ref_label = format_refinement_label(effective_ref, args.littleendian)
+    run_dir = filechecker.reportWithTimestamp(
+        build_nemeftr_run_title("cluster", resolved_tok, resolved_sig, ref_label)
+    )
+
+    try:
+        seg_res = load_nemeftr_segments(
+            args.pcapfilename,
+            filechecker,
+            tokenizer=args.tokenizer,
+            sigma=args.sigma,
+            layer=args.layer,
+            refinement=args.refinement,
+            little_endian=args.littleendian,
+            dissect_groundtruth=not args.no_groundtruth,
+            filter_segments=True,
+            disable_cache=args.no_cache,
+            debug=args.debug,
+            report_folder=run_dir,
+        )
+    except ClusterAutoconfException as exc:
+        print(
+            "Initial clustering of the segments in the trace failed. "
+            "The protocol in this trace cannot be inferred. "
+            "The original exception message was:\n",
+            exc,
+            file=sys.stderr,
+        )
+        return 10
+
+    specimens = seg_res.specimens
+    comparator = seg_res.comparator
+    dc = seg_res.dc
+    segmentedMessages = seg_res.segmented_messages
+    tokenizer = seg_res.resolved_tokenizer
+
+    separateChars = True
+    segments2cluster = dc.rawSegments
+    charSegments, nonCharSegs = split_char_segments(segments2cluster)
+
+    try:
+        if tokenizer[:7] == "nemesys":
+            clusterer = DBSCANadjepsClusterer(dc, nonCharSegs, S=args.sensitivity)
+            if args.refinement in ("emzcPCAmocoSF", "zerocharPCAmocoSF"):
+                clusterer.eps *= 1.3
+        else:
+            clusterer = DBSCANsegmentClusterer(dc, nonCharSegs, S=args.sensitivity)
+        if isinstance(clusterer, DBSCANsegmentClusterer):
+            clusterer.preventLargeCluster()
+    except ClusterAutoconfException as exc:
+        print(
+            "Initial clustering of the segments in the trace failed using DBSCAN."
+            " The original exception message was:\n ",
+            exc,
+            "\nFalling back to OPTICS clusterer.",
+        )
+        ms = max(2, round(math.sqrt(len(nonCharSegs))))
+        clusterer = OPTICSsegmentClusterer(dc, nonCharSegs, min_samples=ms)
+
+    inferenceParams = TitleBuilderSens(tokenizer, seg_res.refinement_label, seg_res.sigma, clusterer)
+
+    cauldron = SegmentClusterCauldron(clusterer, ANALYSIS_METHOD)
+    if separateChars:
+        cauldron.appendCharSegments(charSegments)
+    cauldron.clustersOfUniqueSegments()
+
+    fTypeTemplates = cauldron.exportAsTemplates()
+    ftclusters = {ftc.fieldtype: ftc.baseSegments for ftc in fTypeTemplates}
+    ftclusters["Noise"] = cauldron.noise
+
+    has_gt = isinstance(comparator, MessageComparator) and not args.no_groundtruth
+    if has_gt:
+        elementsReport = SegmentClusterGroundtruthReport(comparator, dc.segments, filechecker, reportPath=run_dir)
+        elementsReport.write(ftclusters)
+
+        combin_report = CombinatorialClustersReport(elementsReport.groundtruth, filechecker, reportPath=run_dir)
+        combin_report.write(ftclusters, inferenceParams.plotTitle)
+
+        indiv_report = IndividualClusterReport(elementsReport.groundtruth, filechecker, reportPath=run_dir)
+        cluDists = {lab: clusterer.distanceCalculator.distancesSubset(clu) for lab, clu in ftclusters.items()}
+        cluDistsMax = {lab: clu.max() if clu.size > 0 else 0.0 for lab, clu in cluDists.items()}
+        indiv_report.addColumn(cluDistsMax, "$d_max$")
+        indiv_report.write(ftclusters, inferenceParams.plotTitle)
+        clusterStats = indiv_report.precisionRecallList
+
+        if args.with_plots:
+            topoplot = SegmentTopology(clusterStats, fTypeTemplates, cauldron.noise, dc)
+            topoplot.writeFigure(specimens, inferenceParams, elementsReport, filechecker, output_dir=run_dir)
+
+        writeFieldTypesTikz(comparator, segmentedMessages, fTypeTemplates, filechecker, output_dir=run_dir)
+    else:
+        elementsReport = SegmentClusterReport(filechecker, run_dir)
+        elementsReport.write(ftclusters)
+
+    writeSemanticTypeHypotheses(cauldron, filechecker, output_dir=run_dir)
+    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
+
+    if args.interactive:
+        import IPython
+
+        IPython.embed()
+
+    return 0
+
+
+def _run_cluster_eps(args: argparse.Namespace) -> int:
+    """Execute the ``cluster-eps`` subcommand (replaces research_nemeftr_cluster-segments_iterate-eps.py)."""
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
+
+    eps_grid = generate_eps_grid(args.eps_min, args.eps_max, args.eps_step)
+    if args.output_dir is not None:
+        os.makedirs(args.output_dir, exist_ok=True)
+
+    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
+    resolved_tok = resolve_tokenizer(args.tokenizer, args.littleendian)
+    resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9) if args.tokenizer == "nemesys" else None
+    effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
+    ref_label = format_refinement_label(effective_ref, args.littleendian)
+    run_dir = filechecker.reportWithTimestamp(
+        build_nemeftr_run_title("cluster-eps", resolved_tok, resolved_sig, ref_label)
+    )
+
+    try:
+        seg_res = load_nemeftr_segments(
+            args.pcapfilename,
+            filechecker,
+            tokenizer=args.tokenizer,
+            sigma=args.sigma,
+            layer=args.layer,
+            refinement=args.refinement,
+            little_endian=args.littleendian,
+            dissect_groundtruth=not args.no_groundtruth,
+            filter_segments=False,
+            disable_cache=args.no_cache,
+            debug=args.debug,
+            report_folder=run_dir,
+        )
+    except ClusterAutoconfException as exc:
+        print(
+            "Initial clustering of the segments in the trace failed. "
+            "The protocol in this trace cannot be inferred. "
+            "The original exception message was:\n",
+            exc,
+            file=sys.stderr,
+        )
+        return 10
+
+    specimens = seg_res.specimens
+    comparator = seg_res.comparator
+    dc = seg_res.dc
+    tokenizer = seg_res.resolved_tokenizer
+
+    charSegments, nonCharSegs = split_char_segments(dc.rawSegments)
+    has_gt = isinstance(comparator, MessageComparator) and not args.no_groundtruth
+
+    for eps in eps_grid:
+        print(f"Clustering eps={eps:.2f}...")
+        try:
+            min_samples = max(2, round(math.log(max(len(nonCharSegs), 2))))
+            clusterer = DBSCANsegmentClusterer(dc, nonCharSegs, min_samples=min_samples, eps=eps)
+        except ClusterAutoconfException as exc:
+            print(f"Clustering with eps={eps:.2f} failed. Original exception:\n", exc)
+            continue
+
+        inferenceParams = TitleBuilderSens(tokenizer, seg_res.refinement_label, seg_res.sigma, clusterer)
+        noise, *clusters = clusterer.clusterSimilarSegments(False)
+        print(f"{len(clusters)} clusters generated from {len(dc.segments)} distinct segments")
+
+        if charSegments:
+            clusters.append(charSegments)
+
+        uniqueClusters, uniqueNoise = deduplicate_clusters(dc, clusters, noise)
+        fTypeTemplates = []
+        for cLabel, segments in enumerate(uniqueClusters):
+            ftype = FieldTypeTemplate(segments)
+            ftype.fieldtype = f"tf{cLabel:02d}"
+            fTypeTemplates.append(ftype)
+
+        ftclusters = {ftc.fieldtype: ftc.baseSegments for ftc in fTypeTemplates}
+        ftclusters["Noise"] = uniqueNoise
+
+        if has_gt:
+            elementsReport = SegmentClusterGroundtruthReport(comparator, dc.segments, filechecker, reportPath=run_dir)
+            elementsReport.write(ftclusters)
+
+            combin_report = CombinatorialClustersReport(elementsReport.groundtruth, filechecker, reportPath=run_dir)
+            combin_report.write(ftclusters, inferenceParams.plotTitle)
+
+            indiv_report = IndividualClusterReport(elementsReport.groundtruth, filechecker, reportPath=run_dir)
+            cluDists = {lab: clusterer.distanceCalculator.distancesSubset(clu) for lab, clu in ftclusters.items()}
+            cluDistsMax = {lab: clu.max() if clu.size > 0 else 0.0 for lab, clu in cluDists.items()}
+            indiv_report.addColumn(cluDistsMax, "$d_max$")
+            indiv_report.write(ftclusters, inferenceParams.plotTitle)
+            clusterStats = indiv_report.precisionRecallList
+
+            if args.with_plots:
+                topoplot = SegmentTopology(clusterStats, fTypeTemplates, uniqueNoise, dc)
+                topoplot.writeFigure(specimens, inferenceParams, elementsReport, filechecker, output_dir=run_dir)
+        else:
+            elementsReport = SegmentClusterReport(filechecker, run_dir)
+            elementsReport.write(ftclusters)
+
+    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
+
+    if args.interactive:
+        import IPython
+
+        IPython.embed()
+
+    return 0
+
+
+def _run_true_fields(args: argparse.Namespace) -> int:
+    """Execute the ``true-fields`` subcommand (replaces research_nemeftr_cluster-true-fields.py)."""
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
+
+    if args.output_dir is not None:
+        os.makedirs(args.output_dir, exist_ok=True)
+
+    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
+    run_dir = filechecker.reportWithTimestamp(build_nemeftr_run_title("true-fields", "tshark"))
+
+    try:
+        seg_res = load_nemeftr_segments(
+            args.pcapfilename,
+            filechecker,
+            tokenizer="tshark",
+            sigma=None,
+            layer=args.layer,
+            refinement=None,
+            little_endian=False,
+            dissect_groundtruth=True,
+            filter_segments=True,
+            disable_cache=args.no_cache,
+            debug=args.debug,
+            report_folder=run_dir,
+        )
+    except ClusterAutoconfException as exc:
+        print(
+            "Initial clustering of the segments in the trace failed. "
+            "The protocol in this trace cannot be inferred. "
+            "The original exception message was:\n",
+            exc,
+            file=sys.stderr,
+        )
+        return 10
+
+    specimens = seg_res.specimens
+    comparator = seg_res.comparator
+    dc = seg_res.dc
+    assert isinstance(comparator, MessageComparator)
+
+    print("Clustering...")
+    clusterer = DBSCANsegmentClusterer(dc, dc.rawSegments, S=args.sensitivity)
+    clusterer.preventLargeCluster()
+    clusterer.min_samples = round(math.sqrt(len(clusterer.distanceCalculator.segments)))
+
+    titleFormat = f"tshark {clusterer} S {args.sensitivity:.1f}"
+
+    if args.with_plots:
+        plot_knee_diagnostics(
+            clusterer, filechecker, run_dir, title_format=titleFormat, write_normalized=True, write_csv=True
+        )
+        plot_1nn_histogram(specimens, dc, clusterer, titleFormat, filechecker, run_dir, show_best_eps=True)
+
+    cauldron = TypedSegmentClusterCauldron(clusterer, ANALYSIS_METHOD)
+    cauldron.clustersOfUniqueSegments()
+
+    titleFormat = "{} ({}, {}-{})".format(
+        cauldron.analysisLabel(),
+        DISTANCE_METHOD,
+        dc.thresholdFunction.__name__,
+        "".join(f"{k}{v}" for k, v in dc.thresholdArgs.items()) if dc.thresholdArgs else "",
+    )
+
+    if args.with_plots:
+        print("Plot distances...")
+        sdp = DistancesPlotter(specimens, "distances-" + titleFormat, False)
+        labels = numpy.array([cauldron.label4segment(seg) for seg in dc.segments])
+        if len(set(labels)) > 20:
+            consolidateLabels(labels)
+        sdp.plotManifoldDistances(dc.segments, dc.distanceMatrix, labels)
+        sdp.writeOrShowFigure(run_dir)
+        del sdp
+
+    print("Prepare output...")
+    if args.with_plots:
+        analysisLabel = cauldron.analysisLabel()
+        paginatedGroups = [
+            (analysisLabel + " (regular clusters)", cauldron.regularClusters.clusters),
+            (analysisLabel + " (singular clusters)", cauldron.singularClusters.clusters),
+        ]
+        typeDict = segments2types(dc.rawSegments)
+        for pagetitle, segmentClusters in paginatedGroups:
+            plotMultiSegmentLines(
+                segmentClusters, specimens, pagetitle, True, typeDict, False, report_folder=run_dir
+            )
+
+    ftclusters = {
+        cauldron.unisegClusters.clusterLabel(i): cauldron.unisegClusters.clusterElements(i)
+        for i in range(len(cauldron.unisegClusters))
+    }
+    noisekeys = [ftk for ftk in ftclusters.keys() if ftk.find("Noise") >= 0]
+    if noisekeys:
+        ftclusters["Noise"] = ftclusters[noisekeys[0]]
+        del ftclusters[noisekeys[0]]
+
+    groundtruth = {seg: seg.fieldtype for segs in ftclusters.values() for seg in segs}
+    combin_report = CombinatorialClustersReport(groundtruth, filechecker, reportPath=run_dir)
+    combin_report.write(ftclusters, titleFormat)
+
+    indiv_report = IndividualClusterReport(groundtruth, filechecker, reportPath=run_dir)
+    indiv_report.write(ftclusters, titleFormat)
+
+    elementsReport = SegmentClusterGroundtruthReport(comparator, dc.segments, filechecker, reportPath=run_dir)
+    elementsReport.write(ftclusters)
+
+    if args.with_plots:
+        for i in range(len(cauldron.regularClusters)):
+            cauldron.regularClusters.plotDistances(i, specimens, report_folder=run_dir)
+    writeSemanticTypeHypotheses(cauldron, filechecker, output_dir=run_dir)
+    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
+
+    if args.interactive:
+        import IPython
+
+        IPython.embed()
+
+    return 0
+
+
+def _run_true_fields_eps(args: argparse.Namespace) -> int:
+    """Execute the ``true-fields-eps`` subcommand (replaces research_nemeftr_cluster-true-fields_iterate-eps.py)."""
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
+
+    eps_grid = generate_eps_grid(args.eps_min, args.eps_max, args.eps_step)
+    if args.output_dir is not None:
+        os.makedirs(args.output_dir, exist_ok=True)
+
+    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
+    run_dir = filechecker.reportWithTimestamp(build_nemeftr_run_title("true-fields-eps", "tshark"))
+
+    try:
+        seg_res = load_nemeftr_segments(
+            args.pcapfilename,
+            filechecker,
+            tokenizer="tshark",
+            sigma=None,
+            layer=args.layer,
+            refinement=None,
+            little_endian=False,
+            dissect_groundtruth=True,
+            filter_segments=True,
+            disable_cache=args.no_cache,
+            debug=args.debug,
+            report_folder=run_dir,
+        )
+    except ClusterAutoconfException as exc:
+        print(
+            "Initial clustering of the segments in the trace failed. "
+            "The protocol in this trace cannot be inferred. "
+            "The original exception message was:\n",
+            exc,
+            file=sys.stderr,
+        )
+        return 10
+
+    specimens = seg_res.specimens
+    comparator = seg_res.comparator
+    dc = seg_res.dc
+    assert isinstance(comparator, MessageComparator)
+
+    print("Clustering...")
+    for eps in eps_grid:
+        min_samples = max(2, round(math.log(max(len(dc.segments), 2))))
+        try:
+            clusterer = DBSCANsegmentClusterer(dc, dc.rawSegments, min_samples=min_samples, eps=eps)
+        except ClusterAutoconfException as exc:
+            print(f"Clustering with eps={eps:.2f} failed. Exception:\n", exc)
+            continue
+
+        clusterer.min_samples = round(math.sqrt(len(clusterer.distanceCalculator.segments)))
+        titleFormat = f"{DISTANCE_METHOD} (eps {eps:.3f}, ms {clusterer.min_samples})"
+
+        if args.with_plots:
+            plot_1nn_histogram(specimens, dc, clusterer, titleFormat, filechecker, run_dir)
+
+        segmentGroups = segments2clusteredTypes(clusterer, ANALYSIS_METHOD, False, None)
+        titleFormat = f"{segmentGroups[0][0]} ({DISTANCE_METHOD}, eps {eps:.3f}, ms {clusterer.min_samples})"
+
+        uniqueClusters = []
+        for cLabel, elements in segmentGroups[0][1]:
+            uniqueSegments = {(sLabel, dc.segments[dc.segments2index([tSegment])[0]]) for sLabel, tSegment in elements}
+            uniqueClusters.append((cLabel, sorted(uniqueSegments, key=lambda x: x[1].values)))
+        mixedSegments = [
+            seg
+            for seg, cnt in Counter(
+                tSegment for _, elements in uniqueClusters for _, tSegment in elements
+            ).items()
+            if cnt > 1
+        ]
+        for tSegment in mixedSegments:
+            mixedClusters = [
+                elements
+                for _, elements in uniqueClusters
+                if tSegment in (sElem for _, sElem in elements)
+            ]
+            for mc in mixedClusters:
+                toReplace = [sIdx for sIdx, sTuple in enumerate(mc) if sTuple[1] == tSegment]
+                for rIdx in reversed(sorted(toReplace)):
+                    del mc[rIdx]
+                mc.append(("[mixed]", tSegment))
+        uniqueGroups = [(segmentGroups[0][0], uniqueClusters)]
+
+        if args.with_plots:
+            print("Plot distances...")
+            sdp = DistancesPlotter(specimens, "distances-" + titleFormat, False)
+            labels = numpy.array([labelForSegment(uniqueGroups, seg) for seg in dc.segments])
+            if len(set(labels)) > 20:
+                consolidateLabels(labels)
+            sdp.plotManifoldDistances(dc.segments, dc.distanceMatrix, labels)
+            sdp.writeOrShowFigure(run_dir)
+            del sdp
+
+        print("Prepare output...")
+        ftclusters = {label: [e for _, e in elements] for label, elements in uniqueGroups[0][1]}
+        noisekeys = [ftk for ftk in ftclusters.keys() if ftk.find("Noise") >= 0]
+        if noisekeys:
+            ftclusters["Noise"] = ftclusters[noisekeys[0]]
+            del ftclusters[noisekeys[0]]
+        groundtruth = {seg: seg.fieldtype for segs in ftclusters.values() for seg in segs}
+
+        combin_report = CombinatorialClustersReport(groundtruth, filechecker, reportPath=run_dir)
+        combin_report.write(ftclusters, titleFormat)
+
+        indiv_report = IndividualClusterReport(groundtruth, filechecker, reportPath=run_dir)
+        indiv_report.write(ftclusters, titleFormat)
+
+        elementsReport = SegmentClusterGroundtruthReport(comparator, dc.segments, filechecker, reportPath=run_dir)
+        elementsReport.write(ftclusters)
+
+    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
+
+    if args.interactive:
+        import IPython
+
+        IPython.embed()
+
+    return 0
+
+
+def _run_visualize(args: argparse.Namespace) -> int:
+    """
+    Execute the ``visualize`` subcommand (replaces research_visualize_fieldtype_separation.py).
+
+    Write a topology plot to visualize where centers of true field types are and a type-separation
+    histogram per true field type.
+    """
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
+
+    if args.output_dir is not None:
+        os.makedirs(args.output_dir, exist_ok=True)
+
+    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
+    run_dir = filechecker.reportWithTimestamp(build_nemeftr_run_title("visualize", "tshark"))
+
+    specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
+    print("Load messages...")
+    comparator = MessageComparator(specimens, layer=args.layer, debug=args.debug)
+
+    print("Segmenting messages...")
+    segmentedMessages = annotateFieldTypes(Value, None, comparator)
+    filteredSegments = list(chain.from_iterable(segmentedMessages))
+
+    print("Calculating dissimilarities...")
+    dc = MemmapDC(filteredSegments)
+
+    print("Generate type groups and templates...")
+    typegroups = segments2types(filteredSegments)
+    typelabels = list(typegroups.keys())
+    templates = TemplateGenerator.generateTemplatesForClusters(dc, [typegroups[ft] for ft in typelabels])
+
+    labels = ["Noise"] * len(dc.segments)
+    for label, tmpl in zip(typelabels, templates):
+        labels[dc.segments2index([tmpl.medoid])[0]] = label
+
+    print("Plot dissimilarities...")
+    sdp = DistancesPlotter(specimens, "distances-templatecenters", args.interactive)
+    sdp.plotSegmentDistances(dc, numpy.array(labels))
+    sdp.writeOrShowFigure(run_dir)
+
+    print("Plot histograms...")
+    mmp = MultiMessagePlotter(specimens, "histo-templatecenters", len(templates), isInteractive=args.interactive)
+    for figIdx, (typlabl, typlate) in enumerate(zip(typelabels, templates)):
+        match = [di for di, _ in typlate.distancesToMixedLength(dc)]
+        filtermismatch = [typegroups[tl] for tl in typelabels if tl != typlabl]
+        mismatchtemplate = Template(typlate.medoid, list(chain.from_iterable(filtermismatch)))
+        mismatch = [di for di, _ in mismatchtemplate.distancesToMixedLength(dc)]
+        mmp.histoToSubfig(figIdx, [match, mismatch], bins=numpy.linspace(0, 1, 20), label=[typlabl, "not " + typlabl])
+    mmp.writeOrShowFigure(run_dir)
+
+    filechecker.writeReportMetadata()
+
+    if args.interactive:
+        import IPython
+
+        IPython.embed()
+
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Unified evaluation CLI for NEMEFTR field-type clustering and separation diagnostics."
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    p_cluster = subparsers.add_parser(
+        "cluster",
+        help="Evaluate inferred-segment field-type clustering (replaces research_nemeftr_cluster-segments.py).",
+    )
+    add_nemeftr_common_args(
+        p_cluster,
+        include_tokenizer=True,
+        tokenizers=NEMEFTR_TOKENIZERS,
+        default_tokenizer="nemesys",
+        default_refinement=DEFAULT_NEMEFTR_REFINEMENT,
+        default_sigma=0.9,
+        include_plots=True,
+        include_sensitivity=True,
+    )
+    p_cluster.add_argument(
+        "-r", "--no-groundtruth", "--no-ground-truth",
+        dest="no_groundtruth",
+        action="store_true",
+        help="Skip tshark dissector ground-truth comparison and evaluation reports.",
+    )
+    p_cluster.set_defaults(handler=_run_cluster)
+
+    p_cluster_eps = subparsers.add_parser(
+        "cluster-eps",
+        help="Sweep DBSCAN eps on inferred segments (replaces research_nemeftr_cluster-segments_iterate-eps.py).",
+    )
+    add_nemeftr_common_args(
+        p_cluster_eps,
+        include_tokenizer=True,
+        tokenizers=NEMEFTR_TOKENIZERS,
+        default_tokenizer="nemesys",
+        default_refinement=DEFAULT_NEMEFTR_REFINEMENT,
+        default_sigma=0.9,
+        include_plots=True,
+        include_sensitivity=False,
+    )
+    add_eps_range_args(p_cluster_eps)
+    p_cluster_eps.add_argument(
+        "-r", "--no-groundtruth", "--no-ground-truth",
+        dest="no_groundtruth",
+        action="store_true",
+        help="Skip tshark dissector ground-truth comparison and evaluation reports.",
+    )
+    p_cluster_eps.set_defaults(handler=_run_cluster_eps)
+
+    p_true = subparsers.add_parser(
+        "true-fields",
+        help="Optimal-segmentation ground-truth baseline (replaces research_nemeftr_cluster-true-fields.py).",
+    )
+    add_nemeftr_common_args(
+        p_true,
+        include_tokenizer=False,
+        include_plots=True,
+        plots_help="Write knee detection plots, 1-NN histogram, topology, and cluster distance plots.",
+        include_sensitivity=True,
+    )
+    p_true.set_defaults(handler=_run_true_fields)
+
+    p_true_eps = subparsers.add_parser(
+        "true-fields-eps",
+        help="Sweep DBSCAN eps on true fields (replaces research_nemeftr_cluster-true-fields_iterate-eps.py).",
+    )
+    add_nemeftr_common_args(
+        p_true_eps,
+        include_tokenizer=False,
+        include_plots=True,
+        plots_help="Write 1-NN histogram and distance topology plots per epsilon.",
+        include_sensitivity=False,
+    )
+    add_eps_range_args(p_true_eps)
+    p_true_eps.set_defaults(handler=_run_true_fields_eps)
+
+    p_vis = subparsers.add_parser(
+        "visualize",
+        help="Visualize true field-type template centers and separation histograms (replaces research_visualize_fieldtype_separation.py).",
+    )
+    add_nemeftr_common_args(
+        p_vis,
+        include_tokenizer=False,
+        include_plots=False,
+        include_sensitivity=False,
+    )
+    p_vis.set_defaults(handler=_run_visualize)
+
+    return parser
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.handler(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -4,6 +4,7 @@ Combine and consolidate evaluation report files across batch execution runs.
 Provides utilities to:
 - Combine multiple ScoreStatistics.csv files into a consolidated Excel sheet.
 - Combine messagetype-combined-cluster-statistics.csv files across runs and parameter sets.
+- Combine NEMEFTR segment-cluster statistics and transform them into a scoreTable.csv summary.
 - Aggregate PCA condition statistics and subcluster parameter files into consolidated CSVs.
 """
 
@@ -39,6 +40,17 @@ DEFAULT_NEMETYL_STATS_FILES = [
     "exotic-values-statistics",
     "NEMETYL-performance-statistics",
 ]
+
+DEFAULT_NEMEFTR_CLUSTER_CSV = "segment-cluster-statistics.csv"
+DEFAULT_NEMEFTR_COMBINED_CSV = "segment-combined-cluster-statistics.csv"
+DEFAULT_NEMEFTR_SCORETABLE_OUTPUT = "scoreTable.csv"
+DEFAULT_NEMEFTR_STATS_FILES = [
+    "segment-cluster-statistics",
+    "segment-combined-cluster-statistics",
+]
+_NEMEFTR_REQUIRED_BASE_COLS = {
+    "trace", "conciseness", "cluster_label", "most_freq_type", "precision", "recall", "cluster_size"
+}
 
 
 def write_spreadsheet_sheet(
@@ -439,23 +451,17 @@ def combine_condition_statistics(
     return results
 
 
-def combine_nemetyl_statistics(
+def _combine_csv_stems(
     base_folder: str,
-    csv_file_stems: Optional[Sequence[str]] = None,
+    stems: Sequence[str],
+    header_markers: Sequence[str],
 ) -> Dict[str, str]:
     """
-    Recursively find auxiliary NEMETYL CSV statistics files (per-cluster statistics,
-    exotic value splitting statistics, and runtime performance statistics) and combine
-    each type into a single consolidated ``<stem>-combined.csv`` in ``base_folder``.
-
-    :param base_folder: Target report directory to search and write combined files.
-    :param csv_file_stems: Stems of CSV files to combine (without .csv extension).
-    :return: Mapping of file stem to output combined CSV path for files that were generated.
+    Recursively combine ``<stem>.csv`` files under ``base_folder`` into ``<stem>-combined.csv``.
     """
     if not isdir(base_folder):
         raise NotADirectoryError(f"Base folder '{base_folder}' is not a directory.")
 
-    stems = list(csv_file_stems or DEFAULT_NEMETYL_STATS_FILES)
     target_map = {f"{stem}.csv": stem for stem in stems}
     matching_files: Dict[str, List[str]] = {stem: [] for stem in stems}
 
@@ -466,7 +472,7 @@ def combine_nemetyl_statistics(
             if stem is not None:
                 matching_files[stem].append(join(dirpath, fname))
 
-    header_markers = ("tokenrefine", "run_title", "script", "trace")
+    markers = set(header_markers)
     results: Dict[str, str] = {}
 
     for stem in stems:
@@ -482,7 +488,7 @@ def combine_nemetyl_statistics(
                 for row in reader:
                     if not row:
                         continue
-                    if row[0] in header_markers:
+                    if row[0] in markers:
                         if header is None:
                             header = row
                     else:
@@ -498,3 +504,166 @@ def combine_nemetyl_statistics(
             results[stem] = out_path
 
     return results
+
+
+def combine_nemetyl_statistics(
+    base_folder: str,
+    csv_file_stems: Optional[Sequence[str]] = None,
+) -> Dict[str, str]:
+    """
+    Recursively find auxiliary NEMETYL CSV statistics files (per-cluster statistics,
+    exotic value splitting statistics, and runtime performance statistics) and combine
+    each type into a single consolidated ``<stem>-combined.csv`` in ``base_folder``.
+
+    :param base_folder: Target report directory to search and write combined files.
+    :param csv_file_stems: Stems of CSV files to combine (without .csv extension).
+    :return: Mapping of file stem to output combined CSV path for files that were generated.
+    """
+    stems = list(csv_file_stems or DEFAULT_NEMETYL_STATS_FILES)
+    return _combine_csv_stems(base_folder, stems, ("tokenrefine", "run_title", "script", "trace"))
+
+
+def combine_nemeftr_statistics(
+    base_folder: str,
+    csv_file_stems: Optional[Sequence[str]] = None,
+) -> Dict[str, str]:
+    """
+    Recursively find NEMEFTR CSV statistics files (``segment-cluster-statistics.csv`` and
+    ``segment-combined-cluster-statistics.csv``) and combine each into a consolidated
+    ``<stem>-combined.csv`` in ``base_folder``.
+
+    :param base_folder: Target report directory to search and write combined files.
+    :param csv_file_stems: Stems of CSV files to combine (without .csv extension).
+    :return: Mapping of file stem to output combined CSV path for files that were generated.
+    """
+    stems = list(csv_file_stems or DEFAULT_NEMEFTR_STATS_FILES)
+    return _combine_csv_stems(base_folder, stems, ("tokenrefine", "run_title", "trace"))
+
+
+def typed_recall_sums(cluster_rows: Sequence[Dict[str, str]]) -> Dict[str, float]:
+    """
+    Sum recall values per base field type (splitting ``most_freq_type`` on ``':'``)
+    for a single ``(analysis, trace)`` cluster-statistics group.
+
+    Rows with ``cluster_label == 'NOISE'`` are accumulated under ``'NOISE'``.
+    """
+    sums: Dict[str, float] = {}
+    for row in cluster_rows:
+        cluster_label = (row.get("cluster_label") or "").strip()
+        most_freq = (row.get("most_freq_type") or "").strip()
+        ftype = "NOISE" if cluster_label == "NOISE" else most_freq.split(":")[0]
+        try:
+            recall = float(row.get("recall", ""))
+        except (ValueError, TypeError):
+            continue
+        sums[ftype] = sums.get(ftype, 0.0) + recall
+    return sums
+
+
+def _extract_nemeftr_analysis_name(row: Dict[str, str], has_run_title: bool) -> str:
+    """Return the analysis identifier from either legacy ``run_title`` or modern 3-column headers."""
+    if has_run_title:
+        return (row.get("run_title") or "").strip()
+    parts = [
+        (row.get("tokenrefine") or "").strip(),
+        (row.get("clustering") or "").strip(),
+        (row.get("postProcess") or "").strip(),
+    ]
+    return "-".join(p for p in parts if p)
+
+
+def transform_nemeftr_cluster_statistics(
+    base_folder: str,
+    output_path: Optional[str] = None,
+    csv_filename: str = DEFAULT_NEMEFTR_CLUSTER_CSV,
+    overwrite: bool = True,
+) -> Tuple[List[str], List[List[Any]], List[Tuple[Tuple[str, str], float]], Optional[str]]:
+    """
+    Recursively collect ``segment-cluster-statistics.csv`` files under ``base_folder``,
+    compute minimum precision per run (``mppr``) and summed per-field-type recall scores,
+    and write the consolidated ``scoreTable.csv`` summary.
+
+    Supports both legacy ``run_title`` headers and modern ``tokenrefine,clustering,postProcess``
+    headers emitted by ``IndividualClusterReport``.
+
+    :param base_folder: Base report folder to traverse.
+    :param output_path: Destination CSV path. Defaults to ``<base_folder>/scoreTable.csv``.
+    :param csv_filename: Target cluster-statistics filename (default: ``segment-cluster-statistics.csv``).
+    :param overwrite: If False and ``output_path`` already exists, raise ``FileExistsError``.
+    :return: ``(score_headers, score_rows, sorted_mppr, output_file_path)``
+    """
+    if not isdir(base_folder):
+        raise NotADirectoryError(f"Base folder '{base_folder}' is not a directory.")
+
+    out_file = output_path if output_path else join(base_folder, DEFAULT_NEMEFTR_SCORETABLE_OUTPUT)
+    if not overwrite and exists(out_file):
+        raise FileExistsError(f"Output file '{out_file}' already exists.")
+
+    cstat: Dict[Tuple[str, str], List[Dict[str, str]]] = {}
+    for dirpath, dirnames, filenames in os.walk(base_folder):
+        dirnames.sort()
+        if csv_filename not in filenames:
+            continue
+        csv_path = join(dirpath, csv_filename)
+        if not isfile(csv_path):
+            continue
+        with open(csv_path, "r", newline="", encoding="utf-8", errors="replace") as csvfile:
+            reader = csv.DictReader(csvfile)
+            fieldnames = set(reader.fieldnames or ())
+            if not fieldnames:
+                continue
+            has_run_title = "run_title" in fieldnames
+            has_modern = "tokenrefine" in fieldnames
+            missing = sorted(_NEMEFTR_REQUIRED_BASE_COLS - fieldnames)
+            if missing or (not has_run_title and not has_modern):
+                if not has_run_title and not has_modern:
+                    missing = ["run_title (or tokenrefine)"] + missing
+                raise ValueError(
+                    f"Incompatible CSV format in '{csv_path}': missing {', '.join(missing)}."
+                )
+            for row in reader:
+                if not row:
+                    continue
+                trace = (row.get("trace") or "").strip()
+                cluster_label = (row.get("cluster_label") or "").strip()
+                if not trace or trace == "trace" or cluster_label == "cluster_label":
+                    continue
+                analysis = _extract_nemeftr_analysis_name(row, has_run_title)
+                key = (analysis, trace)
+                cstat.setdefault(key, []).append(row)
+
+    mppr: Dict[Tuple[str, str], float] = {}
+    for key, rows in cstat.items():
+        non_noise_precisions: List[float] = []
+        for row in rows:
+            if (row.get("cluster_label") or "").strip() == "NOISE":
+                continue
+            try:
+                non_noise_precisions.append(float(row["precision"]))
+            except (ValueError, TypeError, KeyError):
+                continue
+        if non_noise_precisions:
+            mppr[key] = min(non_noise_precisions)
+
+    sorted_mppr = sorted(mppr.items(), key=lambda item: item[1])
+    if not sorted_mppr:
+        return ["analysis", "atrace", "mppr"], [], [], None
+
+    mcstat: List[Dict[str, Any]] = []
+    ftypes = set()
+    for key, min_prec in sorted_mppr:
+        trs = typed_recall_sums(cstat[key])
+        mcstat.append({"analysis": key[0], "atrace": key[1], "mppr": min_prec, **trs})
+        ftypes.update(trs.keys())
+
+    score_headers = ["analysis", "atrace", "mppr"] + sorted(
+        ftypes, key=lambda x: "a_" + x if x in ("NOISE", "[unknown]") else x
+    )
+    score_rows = [[entry.get(h) for h in score_headers] for entry in mcstat]
+
+    with open(out_file, "w", newline="", encoding="utf-8") as scorefile:
+        writer = csv.writer(scorefile)
+        writer.writerow(score_headers)
+        writer.writerows(score_rows)
+
+    return score_headers, score_rows, sorted_mppr, out_file

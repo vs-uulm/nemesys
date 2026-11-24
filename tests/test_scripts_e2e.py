@@ -2,7 +2,7 @@
 End-to-End Integration Tests for Main Pipeline, Check, Transform, and Research Scripts.
 
 Automates functionality verification for all entry-point scripts:
-1. Core inference pipelines (nemesys, nemesys_eval, nemeftr-prod, nemetyl)
+1. Core inference pipelines (nemesys, nemesys_eval, nemeftr, nemeftr_eval, nemetyl, nemetyl_eval)
 2. Check, debug, and exploratory scripts (check_*, debug_*, exploratory_*, legacy_*)
 3. Trace prep, transform, and batch report combining scripts (prep_*, transform_*, batch/combine-reports.py)
 4. Research scripts (research_*)
@@ -63,11 +63,13 @@ class TestCoreScriptsE2E:
         stdout = res.stdout.decode()
         assert "Segmented and refined" in stdout or "inferredMessages.tikz" in stdout
 
-    def test_nemeftr_prod_cluster_segments(self):
-        res = run_script("nemeftr-prod_cluster-segments.py", [str(PCAP_NTP_100)])
-        assert res.returncode == 0, f"nemeftr-prod_cluster-segments.py failed: {res.stderr.decode()}"
+    def test_nemeftr(self, tmp_path):
+        res = run_script("nemeftr.py", ["-o", str(tmp_path), str(PCAP_NTP_100)])
+        assert res.returncode == 0, f"nemeftr.py failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "clusters generated" in stdout
+        assert list(tmp_path.rglob("segmentclusters-*.csv"))
+        assert list(tmp_path.rglob("*.tikz"))
 
     def test_nemetyl(self, tmp_path):
         res = run_script("nemetyl.py", ["-o", str(tmp_path), str(PCAP_NTP_100)])
@@ -129,9 +131,17 @@ class TestPrepAndTransformScriptsE2E:
         res = run_script("prep_filter-maxdiff-trace.py", ["-p", "1", "-r", str(test_pcap)])
         assert res.returncode == 0, f"prep_filter-maxdiff-trace.py failed: {res.stderr.decode()}"
 
-    def test_transform_cluster_statistics(self):
-        res = run_script("transform_cluster-statistics.py", ["reports"])
-        assert res.returncode == 0, f"transform_cluster-statistics.py failed: {res.stderr.decode()}"
+    def test_transform_combine_nemeftr(self, tmp_path):
+        run_dir = tmp_path / "ntp_trace" / "cluster_run"
+        run_dir.mkdir(parents=True)
+        (run_dir / "segment-cluster-statistics.csv").write_text(
+            "run_title,trace,conciseness,cluster_label,most_freq_type,precision,recall,cluster_size\n"
+            "nemesys-s1.2,ntp,1.0,tf00,timestamp:8,0.92,0.88,25\n"
+        )
+        res = run_script("batch/combine-reports.py", ["nemeftr", "-q", "-f", str(tmp_path)])
+        assert res.returncode == 0, f"combine-reports.py nemeftr failed: {res.stderr.decode()}"
+        assert (tmp_path / "scoreTable.csv").is_file()
+        assert (tmp_path / "segment-cluster-statistics-combined.csv").is_file()
 
     def test_transform_combine_nemesys_fms(self, tmp_path):
         run_dir = tmp_path / "dns_trace" / "nemesys-s1.2"
@@ -169,29 +179,41 @@ class TestPrepAndTransformScriptsE2E:
 class TestResearchScriptsE2E:
     """Test unified evaluation CLI and remaining research scripts."""
 
-    def test_research_nemeftr_cluster_segments(self):
-        res = run_script("research_nemeftr_cluster-segments.py", [str(PCAP_NTP_100)])
-        assert res.returncode == 0, f"research_nemeftr_cluster-segments.py failed: {res.stderr.decode()}"
+    def test_nemeftr_eval_cluster(self, tmp_path):
+        res = run_script("nemeftr_eval.py", ["cluster", "-o", str(tmp_path), str(PCAP_NTP_100)])
+        assert res.returncode == 0, f"nemeftr_eval.py cluster failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "clusters generated" in stdout
+        assert list(tmp_path.rglob("segment-cluster-statistics.csv"))
+        assert list(tmp_path.rglob("segment-combined-cluster-statistics.csv"))
 
-    def test_research_nemeftr_cluster_segments_iterate_eps(self):
-        res = run_script("research_nemeftr_cluster-segments_iterate-eps.py", [str(PCAP_DNS_2)])
-        assert res.returncode == 0, f"research_nemeftr_cluster-segments_iterate-eps.py failed: {res.stderr.decode()}"
+    def test_nemeftr_eval_cluster_eps(self, tmp_path):
+        res = run_script(
+            "nemeftr_eval.py",
+            ["cluster-eps", "--eps-min", "0.15", "--eps-max", "0.20", "--eps-step", "0.05", "-o", str(tmp_path), str(PCAP_DNS_2)],
+        )
+        assert res.returncode == 0, f"nemeftr_eval.py cluster-eps failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "Clustering eps=" in stdout
+        assert list(tmp_path.rglob("segment-cluster-statistics.csv"))
 
-    def test_research_nemeftr_cluster_true_fields(self):
-        res = run_script("research_nemeftr_cluster-true-fields.py", [str(PCAP_NTP_100)])
-        assert res.returncode == 0, f"research_nemeftr_cluster-true-fields.py failed: {res.stderr.decode()}"
+    def test_nemeftr_eval_true_fields(self, tmp_path):
+        res = run_script("nemeftr_eval.py", ["true-fields", "-o", str(tmp_path), str(PCAP_NTP_100)])
+        assert res.returncode == 0, f"nemeftr_eval.py true-fields failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "clusters generated" in stdout
+        assert list(tmp_path.rglob("segment-cluster-statistics.csv"))
+        assert list(tmp_path.rglob("segment-combined-cluster-statistics.csv"))
 
-    def test_research_nemeftr_cluster_true_fields_iterate_eps(self):
-        res = run_script("research_nemeftr_cluster-true-fields_iterate-eps.py", [str(PCAP_DNS_2)])
-        assert res.returncode == 0, f"research_nemeftr_cluster-true-fields_iterate-eps.py failed: {res.stderr.decode()}"
+    def test_nemeftr_eval_true_fields_eps(self, tmp_path):
+        res = run_script(
+            "nemeftr_eval.py",
+            ["true-fields-eps", "--eps-min", "0.15", "--eps-max", "0.20", "--eps-step", "0.05", "-o", str(tmp_path), str(PCAP_DNS_2)],
+        )
+        assert res.returncode == 0, f"nemeftr_eval.py true-fields-eps failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "Clustering segments..." in stdout
+        assert list(tmp_path.rglob("segment-cluster-statistics.csv"))
 
     def test_nemesys_eval_deviation_plot(self, tmp_path):
         res = run_script("nemesys_eval.py", ["deviation-plot", "-o", str(tmp_path), str(PCAP_DNS_2)])
@@ -241,8 +263,9 @@ class TestResearchScriptsE2E:
         assert "Clusters found" in stdout
         assert list(tmp_path.rglob("messagetype-cluster-statistics.csv"))
 
-    def test_research_visualize_fieldtype_separation(self):
-        res = run_script("research_visualize_fieldtype_separation.py", [str(PCAP_DNS_2)])
-        assert res.returncode == 0, f"research_visualize_fieldtype_separation.py failed: {res.stderr.decode()}"
+    def test_nemeftr_eval_visualize(self, tmp_path):
+        res = run_script("nemeftr_eval.py", ["visualize", "-o", str(tmp_path), str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"nemeftr_eval.py visualize failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "Plot dissimilarities..." in stdout
+        assert list(tmp_path.rglob("*.pdf"))

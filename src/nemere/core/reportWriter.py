@@ -360,7 +360,8 @@ def writeSegmentedMessages2CSV(segmentsPerMsg: Sequence[Sequence[MessageSegment]
 
 
 def writeFieldTypesTikz(comparator: MessageComparator, segmentedMessages: List[Tuple[MessageSegment]],
-                        fTypeTemplates: List[FieldTypeTemplate], filechecker: StartupFilecheck):
+                        fTypeTemplates: List[FieldTypeTemplate], filechecker: StartupFilecheck,
+                        output_dir: Optional[str] = None):
     """
     Visualization of segments from clusters in messages as tikz file.
     see also nemere/visualization/simplePrint.py
@@ -369,39 +370,50 @@ def writeFieldTypesTikz(comparator: MessageComparator, segmentedMessages: List[T
     :param segmentedMessages: List of messages as a list of segments.
     :param fTypeTemplates: Field type templates of the inferred fields.
     :param filechecker: Filechecker to determine a suitable folder to write the file to.
+    :param output_dir: Optional override directory (defaults to ``filechecker.reportFullPath``).
     """
     # select the messages to print by quality: three of around fmsmin, fmsmean, fmsmax each
     fmslist = [BaseDissectorMatcher(comparator, msg).calcFMS() for msg in segmentedMessages]
     fmsdict = {fms.score: fms for fms in fmslist}  # type: Dict[float, FormatMatchScore]
     scoreSorted = sorted(fmsdict.keys())
+    if not scoreSorted:
+        return
     fmsmin, fmsmean, fmsmax, fmsmedian, fmsstd = calcScoreStats(scoreSorted)
-    meanI = scoreSorted.index(fmsmean)
-    scoreSelect = scoreSorted[-3:] + scoreSorted[meanI - 1:meanI + 2] + scoreSorted[:3]
+    meanI = min(range(len(scoreSorted)), key=lambda i: abs(scoreSorted[i] - fmsmean))
+    scoreSelect = (
+        scoreSorted[-3:] + scoreSorted[max(0, meanI - 1):meanI + 2] + scoreSorted[:3]
+    )
     symsMinMeanMax = [fmsdict[mmm].message for mmm in scoreSelect]
 
     # visualization of segments from clusters in messages.
     cp = FieldtypeComparingPrinter(comparator, fTypeTemplates)
     tikzcode = cp.fieldtypes(symsMinMeanMax)
     # write tikz code to file
-    with open(join(filechecker.reportFullPath, 'example-messages-fieldtypes.tikz'), 'w') as tikzfile:
+    target_dir = output_dir if output_dir is not None else filechecker.reportFullPath
+    os.makedirs(target_dir, exist_ok=True)
+    with open(join(target_dir, 'example-messages-fieldtypes.tikz'), 'w') as tikzfile:
         tikzfile.write(tikzcode)
 
 
-def writeSemanticTypeHypotheses(cauldron: SegmentClusterCauldron, filechecker: StartupFilecheck):
+def writeSemanticTypeHypotheses(cauldron: SegmentClusterCauldron, filechecker: StartupFilecheck,
+                                output_dir: Optional[str] = None):
     """
     Write report with the semantic type hypothesis as CSV.
 
     :param cauldron: Clusters of of the inferred fields.
     :param filechecker: Filechecker to determine a suitable folder to write the file to.
+    :param output_dir: Optional override directory (defaults to ``filechecker.reportFullPath``).
     """
-    cauldron.regularClusters.shapeStats(filechecker)
+    target_dir = output_dir if output_dir is not None else filechecker.reportFullPath
+    os.makedirs(target_dir, exist_ok=True)
+    cauldron.regularClusters.shapeStats(filechecker, output_dir=target_dir)
     semanticHeaders = ["regCluI", "Cluster Label", "semantic type"]
     semanticHypotheses = cauldron.regularClusters.semanticTypeHypotheses()
     # print(tabulate([(i, cauldron.regularClusters.clusterLabel(i), h) for i, h in
     #                 semanticHypotheses.items()], headers=semanticHeaders))
-    reportFile = join(filechecker.reportFullPath, "semanticTypeHypotheses-" + filechecker.pcapstrippedname + ".csv")
+    reportFile = join(target_dir, "semanticTypeHypotheses-" + filechecker.pcapstrippedname + ".csv")
     print("Write semantic type hypotheses to", reportFile)
-    with open(reportFile, 'a') as csvfile:
+    with open(reportFile, 'a', newline='') as csvfile:
         statisticscsv = csv.writer(csvfile)
         statisticscsv.writerow(semanticHeaders)
         statisticscsv.writerows([( i, cauldron.regularClusters.clusterLabel(i), h )
@@ -794,7 +806,7 @@ class CombinatorialClustersReport(ClusteringReport):
 def plotMultiSegmentLines(segmentGroups: List[Tuple[str, List[Tuple[str, TypedSegment]]]],
                           specimens: SpecimenLoader, pagetitle=None, colorPerLabel=False,
                           typeDict: Dict[str, List[MessageSegment]] = None,
-                          isInteractive=False):
+                          isInteractive=False, report_folder: Optional[str] = None):
     """
     This is a not awfully important helper function saving the writing of a few lines of code.
 
@@ -804,6 +816,7 @@ def plotMultiSegmentLines(segmentGroups: List[Tuple[str, List[Tuple[str, TypedSe
     :param colorPerLabel: Flag to select whether segments should be colored accorrding to their label.
     :param typeDict: dict of types (str-keys: list of segments) present in the segmentGroups
     :param isInteractive: Use a interactive windows or write to file.
+    :param report_folder: Optional output directory for plots and cluster statistics CSVs.
     """
     from nemere.visualization.multiPlotter import MultiMessagePlotter
 
@@ -825,13 +838,17 @@ def plotMultiSegmentLines(segmentGroups: List[Tuple[str, List[Tuple[str, TypedSe
                     clusters[label].append(seg)
 
         # calculate conciseness, correctness = precision, and recall
-        report = IndividualClusterReport(groundtruth, splitext(basename(specimens.pcapFileName))[0])
+        report = IndividualClusterReport(
+            groundtruth, splitext(basename(specimens.pcapFileName))[0], reportPath=report_folder
+        )
         report.write(clusters, pagetitle)
 
         mmp.textInEachAx(["precision = {:.2f}\n"  # correctness
                           "recall = {:.2f}".format(pr[2], pr[3]) if pr else None for pr in report.precisionRecallList])
 
-    mmp.writeOrShowFigure()
+    if report_folder is not None:
+        os.makedirs(report_folder, exist_ok=True)
+    mmp.writeOrShowFigure(plotfolder=report_folder)
     del mmp
 
 

@@ -21,6 +21,11 @@ batch/eval-nemesys.sh batch/configs/set2025-maxdiff100.env
 batch/eval-nemetyl.sh batch/configs/nemetyl-infocom2020-100.env
 batch/eval-nemetyl.sh -n batch/configs/nemetyl-test-ntp-single.env
 
+# Run NEMEFTR field-type clustering evaluation:
+batch/eval-nemeftr.sh batch/configs/nemeftr-dsn2022-100.env
+batch/eval-nemeftr.sh batch/configs/nemeftr-truefields-100.env
+batch/eval-nemeftr.sh -n batch/configs/nemeftr-test-ntp-single.env
+
 # Preview execution matrix without executing (dry-run):
 batch/eval-nemesys.sh -n batch/configs/woot2018-maxdiff100.env
 
@@ -52,6 +57,9 @@ batch/eval-nemesys.sh -j 8 batch/configs/woot2018-maxdiff100.env
 - [`test-ntp-single.env`](configs/test-ntp-single.env): Fast single-trace test configuration.
 - [`nemetyl-infocom2020-100.env`](configs/nemetyl-infocom2020-100.env): INFOCOM 2020 NEMETYL message-type clustering evaluation across `nemesys`, `zeros`, and `tshark` on maxdiff-100 traces.
 - [`nemetyl-test-ntp-single.env`](configs/nemetyl-test-ntp-single.env): Fast single-trace NEMETYL test configuration.
+- [`nemeftr-dsn2022-100.env`](configs/nemeftr-dsn2022-100.env): DSN 2022 NEMEFTR field-type clustering evaluation across `nemesys` and `zeros` on maxdiff-100 traces.
+- [`nemeftr-truefields-100.env`](configs/nemeftr-truefields-100.env): DSN 2022 NEMEFTR optimal-segmentation (true fields) baseline evaluation on maxdiff-100 traces.
+- [`nemeftr-test-ntp-single.env`](configs/nemeftr-test-ntp-single.env): Fast single-trace NEMEFTR test configuration.
 
 ## `.env` Configuration Variables (`batch/eval-nemesys.sh`)
 
@@ -80,11 +88,24 @@ NEMETYL message-type clustering (`full`) and hierarchical cluster-merging (`meta
 - `REPORT_PREFIX`, `REPORT_KIND`, `REPORT_SEQ_BASE`: Optional overrides (defaults: `nemetyl` / `clustering` or `meta-merge` / `413`).
 - `EXTRA_ARGS=( ... )`: Optional array of extra flags forwarded directly to `scripts/nemetyl_eval.py`.
 
+## `.env` Configuration Variables (`batch/eval-nemeftr.sh`)
+
+All NEMEFTR field-type clustering, epsilon sweeps, true-field baselines, and separation visualizations share the single [`eval-nemeftr.sh`](eval-nemeftr.sh) runner:
+
+- `input=( ... )`: Required array of PCAP/PCAPNG paths.
+- `MODE`: `"cluster"` (default: NEMEFTR-full mode 1), `"cluster-eps"` (epsilon grid search), `"true-fields"` (optimal-segmentation baseline), `"true-fields-eps"`, or `"visualize"` (topology & 1NN histograms).
+- `segmenters=( ... )`: Optional for `cluster`/`cluster-eps` (`nemesys`, `zeros`, `4bytesfixed`; default `( nemesys zeros )`). Non-applicable `sigma`/`refinement` axes are automatically deduplicated per segmenter.
+- `sigmas=( ... )`: Optional for `cluster`/`cluster-eps` (default `( 1.2 )`).
+- `refines=( ... )`: Optional for `cluster`/`cluster-eps` (default `( nemetyl PCAmocoSF emzcPCAmocoSF )`).
+- `USE_LITTLE_ENDIAN`: `"auto"` (default: per-trace heuristic for `nemesys`, disabled for `zeros`/`4bytesfixed`), `"1"`/`"true"`, or `"0"`/`"false"`.
+- `REPORT_PREFIX`, `REPORT_KIND`, `REPORT_SEQ_BASE`: Optional overrides (defaults: `cft`/`tft`/`ftrvisualize` and mode-specific kind/sequence base).
+- `EXTRA_ARGS=( ... )`: Optional array of extra flags forwarded directly to `scripts/nemeftr_eval.py` (e.g., `--eps-min 0.10 --eps-max 0.40 --eps-step 0.05` or `-p`).
+
 ## Provenance & Logs
 
-- **Direct Report Isolation**: Both `eval-nemesys.sh` and `eval-nemetyl.sh` pass `-o "${report}/${trace}"` directly to their evaluation CLIs, so concurrent batches never collide in `reports/`.
+- **Direct Report Isolation**: `eval-nemesys.sh`, `eval-nemetyl.sh`, and `eval-nemeftr.sh` pass `-o "${report}/${trace}"` directly to their evaluation CLIs, so concurrent batches never collide in `reports/`.
 - **Reproducibility**: Batch runners copy the active `.env` file into the generated report folder as `experiment.env`, and `finish_report` (in `batch/common.sh`) combines results, writes batch provenance to `run-metadata.md`, and refreshes `reports/index.html`.
-- **Differentiated Logs**: Each parameter combination logs to a dedicated file named `${trace}_${method}_s${sigma}.log` (NEMESYS) or `${trace}_${seg}_${method}_s${sigma}.log` (NEMETYL) inside the report folder, starting with an execution metadata header.
+- **Differentiated Logs**: Each parameter combination logs to a dedicated file named `${trace}_${method}_s${sigma}.log` (NEMESYS), `${trace}_${seg}_${method}_s${sigma}.log` (NEMETYL / NEMEFTR segment modes), or `${trace}_${MODE}.log` (NEMEFTR true-fields / visualize) inside the report folder, starting with an execution metadata header.
 
 ## Combining Reports (`batch/combine-reports.py`)
 
@@ -101,6 +122,9 @@ uv run batch/combine-reports.py pca-stats reports/<report-dir>
 # Combine NEMETYL overall cluster statistics (.xls) and auxiliary CSVs (cluster/exotic/performance stats)
 uv run batch/combine-reports.py nemetyl reports/<nemetyl-report-dir>
 uv run batch/combine-reports.py nemetyl-stats reports/<nemetyl-report-dir>
+
+# Combine NEMEFTR segment-cluster CSVs and generate scoreTable.csv
+uv run batch/combine-reports.py nemeftr reports/<nemeftr-report-dir>
 
 # Overwrite an existing combined .xls file
 uv run batch/combine-reports.py nemesys-fms --force reports/<report-dir>

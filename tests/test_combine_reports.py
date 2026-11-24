@@ -178,3 +178,31 @@ class TestNemetylResults:
 
     def test_nonexistent_basefolder_returns_1(self, tmp_path):
         assert combine_reports.main(["nemesys", str(tmp_path / "missing")]) == 1
+
+
+class TestNemeftrResults:
+    def test_combines_nemeftr_csvs_and_writes_scoretable(self, tmp_path):
+        run_dir = tmp_path / "ntp_trace" / "cluster_nemesys-s1.2_emzcPCAmocoSF_20261124-120000"
+        run_dir.mkdir(parents=True)
+        (run_dir / "segment-cluster-statistics.csv").write_text(
+            "tokenrefine,clustering,postProcess,trace,conciseness,cluster_label,most_freq_type,precision,recall,cluster_size\n"
+            "nemesys-sigma 1.2-emzcPCAmocoSF,DBSCAN-eps 0.150 ms 3,,ntp_trace,1.0,tf00,timestamp:8,0.92,0.85,20\n"
+            "nemesys-sigma 1.2-emzcPCAmocoSF,DBSCAN-eps 0.150 ms 3,,ntp_trace,1.0,NOISE,{'flags'},ratio:,0.05,2\n"
+        )
+        (run_dir / "segment-combined-cluster-statistics.csv").write_text(
+            "tokenrefine,clustering,postProcess,trace,true positives,false positives,false negatives,true negatives,precision,recall,noise,unknown,total segs,unique segs\n"
+            "nemesys-sigma 1.2-emzcPCAmocoSF,DBSCAN-eps 0.150 ms 3,,ntp_trace,50,2,5,200,0.96,0.91,2,0,40,30\n"
+        )
+
+        assert combine_reports.main(["nemeftr", "-q", str(tmp_path)]) == 0
+        assert (tmp_path / "scoreTable.csv").is_file()
+        assert (tmp_path / "segment-cluster-statistics-combined.csv").is_file()
+        assert (tmp_path / "segment-combined-cluster-statistics-combined.csv").is_file()
+
+        # Without --force, existing scoreTable.csv aborts with exit code 1
+        assert combine_reports.main(["nemeftr", "-q", str(tmp_path)]) == 1
+        # With --force, overwrites cleanly
+        assert combine_reports.main(["nemeftr", "-q", "--force", str(tmp_path)]) == 0
+
+    def test_no_nemeftr_csvs_returns_2(self, tmp_path):
+        assert combine_reports.main(["nemeftr", "-q", str(tmp_path)]) == 2

@@ -1,4 +1,5 @@
 import math
+import os
 from collections import Counter
 from collections.abc import MutableSequence
 from itertools import combinations, chain
@@ -1171,7 +1172,7 @@ class SegmentClusters(SegmentClusterContainer):
     functions to plot and print cluster properties, representations, and hypothesis statistics.
     """
 
-    def plotDistances(self, i: int, specimens: SpecimenLoader, comparator=None):
+    def plotDistances(self, i: int, specimens: SpecimenLoader, comparator=None, report_folder: str = None):
         """
         Plot the dissimilarities between all segments of the given cluster in this container as Topology Plots.
 
@@ -1179,6 +1180,7 @@ class SegmentClusters(SegmentClusterContainer):
         :param specimens: SpecimenLoader object to determine the source of the data
             for retaining the correct link to the evaluated trace.
         :param comparator: Compare to ground truth, if available.
+        :param report_folder: Optional output directory for the saved figure.
         """
         if len(self.clusterElements(i)) < 2:
             print("Too few elements to plot in", self.clusterLabel(i), "Ignoring it.")
@@ -1201,7 +1203,9 @@ class SegmentClusters(SegmentClusterContainer):
             labels[idxC] = "C"
             sdp.plotManifoldDistances(self.clusterElements(i), dists, numpy.array(labels))
         sdp.axesFlat[1].set_title(self.clusterLabel(i))
-        sdp.writeOrShowFigure()
+        if report_folder is not None:
+            os.makedirs(report_folder, exist_ok=True)
+        sdp.writeOrShowFigure(plotfolder=report_folder)
 
     def plotDistributions(self, specimens: SpecimenLoader):
         """
@@ -1425,13 +1429,14 @@ class SegmentClusters(SegmentClusterContainer):
         return detourB
         # TODO how to compare to a single threshold (as a tuned parameter)?
 
-    def shapeStats(self, filechecker: StartupFilecheck, doPrint=False):
+    def shapeStats(self, filechecker: StartupFilecheck, doPrint=False, output_dir: str = None):
         """
         Collects the different shape statistics that are the basis for sematic heuristics
         of the clusters in this container. Writes the cluster shape statistics to a CSV and returns it as a list.
 
         :param filechecker: Use the filechecker class to determine a suitable report folder to write the CSV to.
         :param doPrint: Flag to request the statistics table to be printed to the console in addition.
+        :param output_dir: Optional override directory (defaults to ``filechecker.reportFullPath``).
         :return: The statistics as multi-dimensional list.
         """
         """filechecker.pcapstrippedname"""
@@ -1511,9 +1516,11 @@ class SegmentClusters(SegmentClusterContainer):
         if doPrint:
             print(tabulate(vals, headers=headers))
         from os.path import join
-        reportFile = join(filechecker.reportFullPath, "shapeStats-" + filechecker.pcapstrippedname + ".csv")
+        target_dir = output_dir if output_dir is not None else filechecker.reportFullPath
+        os.makedirs(target_dir, exist_ok=True)
+        reportFile = join(target_dir, "shapeStats-" + filechecker.pcapstrippedname + ".csv")
         print("Write cluster shape statistics to", reportFile)
-        with open(reportFile, 'a') as csvfile:
+        with open(reportFile, 'a', newline='') as csvfile:
             statisticscsv = csv.writer(csvfile)
             statisticscsv.writerow(headers)
             statisticscsv.writerows(vals)

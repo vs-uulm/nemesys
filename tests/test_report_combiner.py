@@ -15,11 +15,14 @@ from nemere.core.reportCombiner import (
     combine_fms_reports,
     combine_nemetyl_results,
     combine_nemetyl_statistics,
+    combine_nemeftr_statistics,
     combine_condition_statistics,
+    transform_nemeftr_cluster_statistics,
     runtitle_split,
     extract_sigma_refinement,
     DEFAULT_FMS_XLS_OUTPUT,
     DEFAULT_NEMETYL_XLS_OUTPUT,
+    DEFAULT_NEMEFTR_SCORETABLE_OUTPUT,
 )
 
 
@@ -196,6 +199,66 @@ class TestReportCombiner(unittest.TestCase):
         self.assertEqual(lines[0], "script,pcap,segmentation")
         self.assertEqual(len(lines), 3)
 
+    def test_transform_nemeftr_cluster_statistics_legacy_and_modern(self):
+        run1 = join(self.base_dir, "ntp_trace", "run_modern")
+        run2 = join(self.base_dir, "dns_trace", "run_legacy")
+        os.makedirs(run1, exist_ok=True)
+        os.makedirs(run2, exist_ok=True)
+
+        with open(join(run1, "segment-cluster-statistics.csv"), "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow([
+                "tokenrefine", "clustering", "postProcess", "trace", "conciseness",
+                "cluster_label", "most_freq_type", "precision", "recall", "cluster_size",
+            ])
+            w.writerow([
+                "nemesys-sigma 1.2-emzcPCAmocoSF", "DBSCAN-eps 0.150 ms 3", "",
+                "ntp_trace", "1.0", "tf00", "timestamp:8", "0.95", "0.60", "20",
+            ])
+            w.writerow([
+                "nemesys-sigma 1.2-emzcPCAmocoSF", "DBSCAN-eps 0.150 ms 3", "",
+                "ntp_trace", "1.0", "tf01", "timestamp:4", "0.80", "0.30", "10",
+            ])
+            w.writerow([
+                "nemesys-sigma 1.2-emzcPCAmocoSF", "DBSCAN-eps 0.150 ms 3", "",
+                "ntp_trace", "1.0", "NOISE", "{'flags'}", "ratio:", "0.10", "3",
+            ])
+
+        with open(join(run2, "segment-cluster-statistics.csv"), "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow([
+                "run_title", "trace", "conciseness",
+                "cluster_label", "most_freq_type", "precision", "recall", "cluster_size",
+            ])
+            w.writerow(["zeros-PCAmocoSF", "dns_trace", "1.0", "tf00", "chars:str", "0.70", "0.85", "15"])
+
+        headers, rows, mppr_rows, out_file = transform_nemeftr_cluster_statistics(self.base_dir)
+        self.assertIsNotNone(out_file)
+        self.assertTrue(exists(out_file))
+        self.assertEqual(headers, ["analysis", "atrace", "mppr", "NOISE", "chars", "timestamp"])
+        self.assertEqual(len(rows), 2)
+        # Sorted ascending by mppr: dns (0.70) before ntp (0.80)
+        self.assertEqual(rows[0][1], "dns_trace")
+        self.assertAlmostEqual(rows[0][2], 0.70)
+        self.assertEqual(rows[1][1], "ntp_trace")
+        self.assertAlmostEqual(rows[1][2], 0.80)
+        # timestamp recall summed across tf00 (0.60) + tf01 (0.30)
+        ts_idx = headers.index("timestamp")
+        self.assertAlmostEqual(rows[1][ts_idx], 0.90)
+        self.assertAlmostEqual(mppr_rows[0][1], 0.70)
+
+        # Overwrite protection
+        with self.assertRaises(FileExistsError):
+            transform_nemeftr_cluster_statistics(self.base_dir, overwrite=False)
+
+        # Combine raw NEMEFTR CSVs as well
+        combined = combine_nemeftr_statistics(self.base_dir)
+        self.assertIn("segment-cluster-statistics", combined)
+        self.assertTrue(exists(combined["segment-cluster-statistics"]))
+        with open(combined["segment-cluster-statistics"], "r") as f:
+            lines = [line.strip() for line in f if line.strip()]
+        self.assertEqual(len(lines), 5)  # 1 header + 4 data rows
+
     def test_combine_condition_statistics(self):
         # Create subfolders with condition csv files
         sub1 = join(self.base_dir, "run1")
@@ -259,6 +322,19 @@ class TestReportCombiner(unittest.TestCase):
         res_stats = subprocess.run([sys.executable, combine_script, "pca-stats", self.base_dir], env=env, capture_output=True, text=True)
         self.assertEqual(res_stats.returncode, 0, f"STDOUT: {res_stats.stdout}\nSTDERR: {res_stats.stderr}")
         self.assertTrue(exists(join(self.base_dir, "subcluster-parameters-combined.csv")))
+
+        # 4. Test combine-reports.py nemeftr CLI
+        nemeftr_sub = join(self.base_dir, "ntp_trace", "cluster_run")
+        os.makedirs(nemeftr_sub, exist_ok=True)
+        with open(join(nemeftr_sub, "segment-cluster-statistics.csv"), "w", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(["run_title", "trace", "conciseness", "cluster_label", "most_freq_type", "precision", "recall", "cluster_size"])
+            writer.writerow(["nemesys-s1.2", "ntp", "1.0", "tf00", "timestamp:8", "0.92", "0.88", "25"])
+
+        res_nemeftr = subprocess.run([sys.executable, combine_script, "nemeftr", "-q", self.base_dir], env=env, capture_output=True, text=True)
+        self.assertEqual(res_nemeftr.returncode, 0, f"STDOUT: {res_nemeftr.stdout}\nSTDERR: {res_nemeftr.stderr}")
+        self.assertTrue(exists(join(self.base_dir, DEFAULT_NEMEFTR_SCORETABLE_OUTPUT)))
+        self.assertTrue(exists(join(self.base_dir, "segment-cluster-statistics-combined.csv")))
 
 
 if __name__ == "__main__":

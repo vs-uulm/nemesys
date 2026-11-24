@@ -5,7 +5,7 @@
 
 set -u
 
-# Ensure script is run from the project root folder
+# Ensure script is run from the project root folde
 check_project_root() {
   if [ ! -d "src" ] || [ ! -d "reports" ]; then
     echo "Run this script from the project's root folder." >&2
@@ -181,7 +181,7 @@ init_output_dir() {
   fi
 }
 
-# Print standardized experiment overview banner
+# Print standardized experiment overview banne
 print_banner() {
   echo "=================================================="
   if [ "${DRY_RUN:-0}" -eq 1 ]; then
@@ -294,7 +294,7 @@ report_failures() {
 
 # Finalize report: optionally combine results, write batch metadata, refresh HTML overview, and signal completion
 # Usage: finish_report [combine_mode] [target_report]
-#   combine_mode: optional batch/combine-reports.py subcommand (nemesys, nemesys-fms, pca-stats, nemetyl, nemetyl-stats, or none)
+#   combine_mode: optional batch/combine-reports.py subcommand (nemesys, nemesys-fms, pca-stats, nemetyl, nemetyl-stats, nemeftr, or none)
 finish_report() {
   local combine_mode=""
   local target_report="${report}"
@@ -303,7 +303,7 @@ finish_report() {
     target_report="$2"
   elif [ "$#" -eq 1 ]; then
     case "$1" in
-      nemesys|nemesys-fms|pca-stats|nemetyl|nemetyl-stats|none)
+      nemesys|nemesys-fms|pca-stats|nemetyl|nemetyl-stats|nemeftr|none)
         combine_mode="$1"
         ;;
       *)

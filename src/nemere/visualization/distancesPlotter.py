@@ -474,7 +474,8 @@ class SegmentTopology(object):
         self.dc = dc
 
     def writeFigure(self, specimens: BaseLoader, inferenceParams: TitleBuilder,
-                    elementsReport: "SegmentClusterGroundtruthReport", filechecker: StartupFilecheck):
+                    elementsReport: "SegmentClusterGroundtruthReport", filechecker: StartupFilecheck,
+                    output_dir: str = None):
         print("Plot distances...")
         if type(self).clusterCutoff > 0:
             inferenceParams.postProcess = "largest{}clusters".format(type(self).clusterCutoff)
@@ -487,5 +488,6 @@ class SegmentTopology(object):
              else seg for seg in self.dc.segments],
             self.dc.distanceMatrix, self.labels)
         # sdp.plotSegmentDistances(dc, labels)
-        sdp.writeOrShowFigure(filechecker.reportFullPath)
+        target_dir = output_dir if output_dir is not None else filechecker.reportFullPath
+        sdp.writeOrShowFigure(target_dir)
         del sdp

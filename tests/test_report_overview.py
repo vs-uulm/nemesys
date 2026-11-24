@@ -400,3 +400,66 @@ class TestScanAndRender:
         assert trace["clusteringRunCount"] == 1
         assert trace["clusteringRuns"][0]["bestPrecision"] == pytest.approx(0.95)
         assert trace["clusteringRuns"][0]["bestRecall"] == pytest.approx(0.91)
+
+    def test_nemeftr_batch_logs_and_field_type_runs(self, tmp_path):
+        reports_dir = tmp_path / "reports"
+
+        # 1. Segment-clustering NEMEFTR batch (cft-*)
+        cft_dir = reports_dir / "cft-352-clustering-abc1234"
+        cft_run = cft_dir / "ntp_SMIA-20111010_maxdiff-100" / "cluster_nemesys-s1.2_emzcPCAmocoSF_20261124-120000"
+        cft_run.mkdir(parents=True)
+        (cft_dir / "experiment.env").write_text(
+            'DESCRIPTION="NEMEFTR cluster test batch"\n'
+            'MODE="cluster"\n'
+            'segmenters=( nemesys )\n'
+            'input=( data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap )\n'
+            'sigmas=( 1.2 )\n'
+            'refines=( emzcPCAmocoSF )\n',
+            encoding="utf-8",
+        )
+        (cft_dir / "ntp_SMIA-20111010_maxdiff-100_nemesys_emzcPCAmocoSF_s1.2.log").write_text(
+            "=== NEMEFTR Field Type Evaluation Run ===\n"
+            "Mode:        cluster\n"
+            "Trace:       data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap\n"
+            "Segmenter:   nemesys\n"
+            "Refinement:  emzcPCAmocoSF\n"
+            "Sigma:       1.2\n"
+            "Started:     2026-11-24T12:00:00Z\n"
+            "==================================================\n"
+            "Write segment cluster statistics to reports/cft-352-clustering-abc1234/ntp_SMIA-20111010_maxdiff-100/cluster_nemesys-s1.2_emzcPCAmocoSF_20261124-120000/segment-cluster-statistics.csv...\n",
+            encoding="utf-8",
+        )
+        (cft_run / "segment-combined-cluster-statistics.csv").write_text(
+            "tokenrefine,clustering,postProcess,trace,true positives,false positives,false negatives,true negatives,precision,recall,noise,unknown,total segs,unique segs\n"
+            "nemesys-sigma 1.2-emzcPCAmocoSF,DBSCAN-eps 0.150 ms 3,,ntp_SMIA-20111010_maxdiff-100,80,4,8,400,0.95,0.91,2,0,60,40\n",
+            encoding="utf-8",
+        )
+
+        # 2. True-fields NEMEFTR batch (tft-*)
+        tft_dir = reports_dir / "tft-350-clustering-abc1234"
+        tft_run = tft_dir / "ntp_SMIA-20111010_maxdiff-100" / "true-fields_tshark_20261124-120500"
+        tft_run.mkdir(parents=True)
+        (tft_dir / "ntp_SMIA-20111010_maxdiff-100_true-fields.log").write_text(
+            "=== NEMEFTR Field Type Evaluation Run ===\n"
+            "Mode:        true-fields\n"
+            "Trace:       data/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap\n"
+            "Started:     2026-11-24T12:05:00Z\n"
+            "==================================================\n"
+            "Write field type cluster elements to reports/tft-350-clustering-abc1234/ntp_SMIA-20111010_maxdiff-100/true-fields_tshark_20261124-120500/ClusterElements-ntp.csv...\n",
+            encoding="utf-8",
+        )
+        (tft_run / "segment-cluster-statistics.csv").write_text(
+            "run_title,trace,conciseness,cluster_label,most_freq_type,precision,recall,cluster_size\n"
+            "canberra,ntp_SMIA-20111010_maxdiff-100,1.0,tf00,timestamp:8,0.98,0.90,20\n",
+            encoding="utf-8",
+        )
+
+        data = overview.scan_reports(reports_dir)
+        assert data["summary"]["batchCount"] == 2
+        assert data["summary"]["runCount"] == 0
+        assert data["summary"]["fieldTypeRunCount"] == 2
+        assert data["summary"]["incompleteLogCount"] == 0
+        for batch in data["batches"]:
+            assert batch["logs"][0]["status"] == "ok"
+            assert batch["traces"][0]["incompleteRunFolders"] == []
+            assert batch["traces"][0]["fieldTypeRunCount"] == 1

@@ -360,3 +360,86 @@ def test_nemetyl_production_and_eval_isolated_outputs(tmp_path):
     assert rc_nogt == 0
     assert list(eval_nogt_out.rglob("NEMETYL-symbols-*.csv"))
     assert not list(eval_nogt_out.rglob("messagetype-combined-cluster-statistics.csv"))
+
+
+def test_nemeftr_pipeline_helpers():
+    from nemere.inference.nemeftr_pipeline import (
+        NEMEFTR_TOKENIZERS,
+        build_nemeftr_run_title,
+        format_refinement_label,
+        generate_eps_grid,
+    )
+
+    assert "tshark" not in NEMEFTR_TOKENIZERS
+    assert set(NEMEFTR_TOKENIZERS) == {"nemesys", "zeros", "4bytesfixed"}
+    assert format_refinement_label("emzcPCAmocoSF", False) == "emzcPCAmocoSF"
+    assert format_refinement_label("emzcPCAmocoSF", True) == "emzcPCAmocoSFle"
+    assert format_refinement_label("none", True) == "none"
+    assert format_refinement_label(None, True) is None
+    assert build_nemeftr_run_title("cluster", "nemesys", 1.2, "emzcPCAmocoSF") == "cluster_nemesys-s1.2_emzcPCAmocoSF"
+    assert build_nemeftr_run_title("true-fields", "tshark") == "true-fields_tshark"
+    grid = generate_eps_grid(0.10, 0.20, 0.05)
+    assert grid == [pytest.approx(0.10), pytest.approx(0.15), pytest.approx(0.20)]
+    with pytest.raises(ValueError):
+        generate_eps_grid(0.20, 0.10, 0.05)
+    with pytest.raises(ValueError):
+        generate_eps_grid(0.10, 0.20, 0.0)
+
+
+def test_nemeftr_production_and_eval_cli_flags():
+    prod_mod = _load_script_module("nemeftr.py")
+    prod_help = prod_mod.build_parser().format_help()
+    assert "--tokenizer" in prod_help
+    assert "--output-dir" in prod_help
+    assert "--no-groundtruth" not in prod_help
+    assert "tshark" not in prod_help
+
+    eval_mod = _load_script_module("nemeftr_eval.py")
+    eval_parser = eval_mod.build_parser()
+    parsed_cluster = eval_parser.parse_args(["cluster", "-t", "nemesys", "-s", "1.2", "-r", "dummy.pcap"])
+    assert parsed_cluster.command == "cluster"
+    assert parsed_cluster.sigma == pytest.approx(1.2)
+    assert parsed_cluster.no_groundtruth is True
+
+    parsed_ceps = eval_parser.parse_args(["cluster-eps", "--eps-min", "0.10", "--eps-max", "0.20", "--eps-step", "0.05", "dummy.pcap"])
+    assert parsed_ceps.command == "cluster-eps"
+    assert parsed_ceps.eps_min == pytest.approx(0.10)
+
+    parsed_tf = eval_parser.parse_args(["true-fields", "dummy.pcap"])
+    assert parsed_tf.command == "true-fields"
+
+    parsed_tfeps = eval_parser.parse_args(["true-fields-eps", "--eps-min", "0.15", "--eps-max", "0.25", "dummy.pcap"])
+    assert parsed_tfeps.command == "true-fields-eps"
+
+    parsed_vis = eval_parser.parse_args(["visualize", "dummy.pcap"])
+    assert parsed_vis.command == "visualize"
+
+
+def test_nemeftr_production_and_eval_isolated_outputs(tmp_path):
+    ntp_pcap = PROJECT_ROOT / "data" / "deduped-orig" / "ntp_SMIA-20111010_deduped-100.pcap"
+    if not ntp_pcap.is_file():
+        pytest.skip(f"Test PCAP not available: {ntp_pcap}")
+
+    prod_mod = _load_script_module("nemeftr.py")
+    prod_out = tmp_path / "nemeftr_prod"
+    rc_prod = prod_mod.main(["-t", "4bytesfixed", "-o", str(prod_out), str(ntp_pcap)])
+    assert rc_prod == 0
+    assert (prod_out / "run-metadata.md").is_file()
+    assert list(prod_out.rglob("segmentclusters-*.csv"))
+    assert list(prod_out.rglob("*.tikz"))
+
+    eval_mod = _load_script_module("nemeftr_eval.py")
+    eval_out = tmp_path / "nemeftr_eval_cluster"
+    rc_eval = eval_mod.main(["cluster", "-t", "4bytesfixed", "-o", str(eval_out), str(ntp_pcap)])
+    assert rc_eval == 0
+    assert (eval_out / "run-metadata.md").is_file()
+    assert list(eval_out.rglob("segment-cluster-statistics.csv"))
+    assert list(eval_out.rglob("segment-combined-cluster-statistics.csv"))
+    assert list(eval_out.rglob("semanticTypeHypotheses-*.csv"))
+
+    eval_nogt_out = tmp_path / "nemeftr_eval_nogt"
+    rc_nogt = eval_mod.main(["cluster", "-r", "-t", "4bytesfixed", "-o", str(eval_nogt_out), str(ntp_pcap)])
+    assert rc_nogt == 0
+    assert list(eval_nogt_out.rglob("segmentclusters-*.csv"))
+    assert list(eval_nogt_out.rglob("semanticTypeHypotheses-*.csv"))
+    assert not list(eval_nogt_out.rglob("segment-cluster-statistics.csv"))
