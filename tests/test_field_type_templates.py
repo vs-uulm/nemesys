@@ -15,6 +15,7 @@ from nemere.inference.templates import (
     DistanceCalculator,
     FieldTypeContext,
     FieldTypeTemplate,
+    Template,
 )
 
 
@@ -131,6 +132,24 @@ class TestFieldTypeTemplates(unittest.TestCase):
         clusterer = DBSCANsegmentClusterer(dc, segs, min_samples=2, eps=0.5)
         with self.assertRaises(ValueError):
             clusterer.preventLargeCluster()
+
+    def test_template_distances_to_mixed_length_offset_sign(self):
+        """Verify offset sign relative to medoid for both shorter and longer base segments."""
+        short_seg = MessageSegment(Value(RawMessage(bytes([10, 20, 30]))), 0, 3)
+        long_seg = MessageSegment(Value(RawMessage(bytes([99, 98, 10, 20, 30]))), 0, 5)
+        dc = DistanceCalculator([short_seg, long_seg])
+
+        # Medoid is shorter than long_seg -> long_seg starts 2 bytes before medoid (-2)
+        tpl_short = Template(short_seg, [short_seg, long_seg])
+        dist_offs_short = tpl_short.distancesToMixedLength(dc)
+        self.assertEqual([off for _, off in dist_offs_short], [0, -2])
+
+        # Medoid is longer than short_seg -> short_seg starts 2 bytes into medoid (+2)
+        tpl_long = Template(long_seg, [short_seg, long_seg])
+        dist_offs_long = tpl_long.distancesToMixedLength(dc)
+        self.assertEqual([off for _, off in dist_offs_long], [2, 0])
+        self.assertAlmostEqual(float(dist_offs_short[1][0]), float(dist_offs_long[0][0]))
+        self.assertEqual(float(dist_offs_short[0][0]), 0.0)
 
 
 if __name__ == '__main__':

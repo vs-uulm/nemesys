@@ -1269,9 +1269,13 @@ class Template(AbstractSegment):
         medoidIndex = dc.segments2index([center])[0]
         globalIndices = [dc.segments2index([bs])[0] for bs in self.baseSegments]
         # collect offsets
+        # dc.offsets[(short, long)] = off >= 0 means `short` starts at +off inside `long`.
+        # Express every base segment's start relative to the medoid:
+        # - medoid shorter than bs -> bs starts at -off relative to medoid
+        # - bs shorter than medoid -> bs starts at +off relative to medoid
         for bs, gs in enumerate(globalIndices):
             if (medoidIndex, gs) in dc.offsets:
-                offsets[bs] = -dc.offsets[(medoidIndex, gs)]  # TODO check sign
+                offsets[bs] = -dc.offsets[(medoidIndex, gs)]
             if (gs, medoidIndex) in dc.offsets:
                 offsets[bs] = dc.offsets[(gs, medoidIndex)]
         distOffs = [(distances[0, idx], offsets[idx]) for idx in range(len(self.baseSegments))]
