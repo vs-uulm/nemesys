@@ -105,9 +105,11 @@ class TestCheckAndExploratoryScriptsE2E:
         stdout = res.stdout.decode()
         assert "Parsed messages in: dissectedMessages" in stdout or "Dissection ran in" in stdout
 
-    def test_exploratory_pca_investigations(self):
-        res = run_script("exploratory_pca_investigations.py", [str(PCAP_DNS_2)])
+    def test_exploratory_pca_investigations(self, tmp_path):
+        res = run_script("exploratory_pca_investigations.py", ["-o", str(tmp_path), str(PCAP_DNS_2)])
         assert res.returncode == 0, f"exploratory_pca_investigations.py failed: {res.stderr.decode()}"
+        assert (tmp_path / "run-metadata.md").is_file()
+        assert list(tmp_path.rglob("distances-exploratory-nemesys-segments*.pdf"))
 
     def test_legacy_parser_testcase(self):
         res = run_script("legacy_parser_testcase.py", [])

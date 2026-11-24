@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """
 Exploratory investigations and feasibility studies for NEMEPCA (PCA Refinement).
 
@@ -19,50 +20,45 @@ This script preserves exploratory experiments, negative results, and performance
    Evaluates full segment distance manifold visualization (which was deactivated in the main pipeline
    due to high computational cost and limited utility during standard evaluation runs).
 """
+from __future__ import annotations
 
 import argparse
-from collections import Counter
-from math import log
 import os
-from os.path import exists, join
+from os.path import isfile
+import sys
 import time
-from typing import Dict, List, Sequence, Tuple, Union, Iterable
+from typing import Iterable, Optional, Sequence, Union
 
-import IPython
-import matplotlib.pyplot as plt
-import matplotlib.ticker as ticker
 import numpy
 from tabulate import tabulate
 
-from nemere.core.cli import build_argument_parser, bootstrap_runner, PCA_REFINEMENT_METHODS
-from nemere.core.evaluationHelpers import StartupFilecheck, analyses, annotateFieldTypes
-from nemere.core.message import AbstractMessage
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.baseAlgorithms import tril
+from nemere.core.evaluationHelpers import StartupFilecheck
 from nemere.inference.formatRefinement import RelocatePCA
-from nemere.inference.segmentHandler import (
-    isExtendedCharSeq,
-    symbolsFromSegments,
-    wobbleSegmentInMessage,
+from nemere.inference.pipeline import (
+    DEFAULT_PRODUCTION_REFINEMENT,
+    REFINEMENT_METHODS,
+    add_common_cli_args,
+    is_pca_refinement,
+    run_cached_pipeline,
 )
-from nemere.inference.segments import MessageSegment, TypedSegment
+from nemere.inference.segmentHandler import wobbleSegmentInMessage
+from nemere.inference.segments import MessageSegment
 from nemere.inference.templates import (
     ClusterAutoconfException,
     DBSCANsegmentClusterer,
     DelegatingDC,
     FieldTypeContext,
-    FieldTypeTemplate,
     Template,
 )
-from nemere.validation.dissectorMatcher import MessageComparator
 from nemere.visualization.distancesPlotter import DistancesPlotter
-from nemere.visualization.simplePrint import ComparingPrinter, markSegNearMatch
 
-debug = False
-analysisTitle = 'value'
-tokenizer = 'nemesys'
+ANALYSIS_TITLE = "value"
+TOKENIZER = "nemesys"
+PCA_REFINEMENT_CHOICES = tuple(m for m in REFINEMENT_METHODS if is_pca_refinement(m))
 
 
-def run_factor_analysis_study(fTypeContexts: Iterable[FieldTypeContext]):
+def run_factor_analysis_study(fTypeContexts: Iterable[FieldTypeContext]) -> None:
     """
     Evaluation of Factor Analysis on inferred field type contexts.
     Reference: https://www.datacamp.com/community/tutorials/introduction-factor-analysis
@@ -81,8 +77,8 @@ def run_factor_analysis_study(fTypeContexts: Iterable[FieldTypeContext]):
     try:
         from factor_analyzer.factor_analyzer import calculate_bartlett_sphericity, calculate_kmo
         import sklearn.decomposition
-    except ImportError as e:
-        print(f"Skipping Factor Analysis study: required dependency missing ({e}).")
+    except ImportError as exc:
+        print(f"Skipping Factor Analysis study: required dependency missing ({exc}).")
         return
 
     any_evaluated = False
@@ -101,7 +97,7 @@ def run_factor_analysis_study(fTypeContexts: Iterable[FieldTypeContext]):
                 print("    -> Passed sphericity test (variables are correlated).")
 
             try:
-                kmo_all, kmo_model = calculate_kmo(nonConstPVals)
+                _, kmo_model = calculate_kmo(nonConstPVals)
                 print(f"  * Kaiser-Meyer-Olkin (KMO) Index: {kmo_model:.3f} (Acceptable threshold: > 0.60)")
                 if kmo_model < 0.60:
                     print("    -> INADEQUATE: KMO index < 0.60 indicates data is unsuitable for Factor Analysis.")
@@ -121,13 +117,7 @@ def run_factor_analysis_study(fTypeContexts: Iterable[FieldTypeContext]):
     print("\nSummary: Factor Analysis confirmed infeasible due to low KMO and singular variance across byte columns.")
 
 
-def run_boundary_wobble_study(
-    interestingClusters: List[RelocatePCA],
-    refinedSM: List[Sequence[MessageSegment]],
-    comparator: MessageComparator,
-    filechecker: StartupFilecheck,
-    withPlots: bool = False,
-):
+def run_boundary_wobble_study(interestingClusters: Sequence[RelocatePCA]) -> None:
     """
     Exploratory investigation of boundary 'wobbling' (perturbing segment boundaries by +/- offsets).
 
@@ -144,16 +134,14 @@ def run_boundary_wobble_study(
     print("EXPLORATORY STUDY: Segment Boundary Wobbling")
     print("=" * 80)
 
-    from nemere.core.baseAlgorithms import tril
-
     for cluster in interestingClusters:
         print(f"\n--- Wobbling Segments in Cluster {cluster.similarSegments.fieldtype} ---")
-        wobbles = list()
+        wobbles = []
         for element in [cluster.similarSegments]:
             if isinstance(element, Template):
                 segments = element.baseSegments
             else:
-                segments = getattr(element, 'baseSegments', [element])
+                segments = getattr(element, "baseSegments", [element])
             for seg in segments:
                 wobbles.extend(wobbleSegmentInMessage(seg))
 
@@ -164,7 +152,7 @@ def run_boundary_wobble_study(
         wobDC = DelegatingDC(wobbles)
         wobClusterer = DBSCANsegmentClusterer(wobDC)
         wobClusterer.eps = wobClusterer.eps * 0.8
-        wobNoise, *wobClusters = wobClusterer.clusterSimilarSegments(False)
+        _, *wobClusters = wobClusterer.clusterSimilarSegments(False)
 
         print(f"Generated {len(wobClusters)} wobbled clusters from {len(wobbles)} perturbed segments.")
         stats = []
@@ -179,11 +167,9 @@ def run_boundary_wobble_study(
 
 
 def run_common_bounds_study(
-    collectedSubclusters: List[Union[RelocatePCA, FieldTypeContext]],
-    relevantSubclusters: List[int],
-    refinedSM: List[Sequence[MessageSegment]],
-    comparator: MessageComparator,
-):
+    collectedSubclusters: Sequence[Union[RelocatePCA, FieldTypeContext]],
+    relevantSubclusters: Sequence[int],
+) -> None:
     """
     Exploratory inspection of Common Bounds refinement for NON-relevant subclusters.
 
@@ -200,20 +186,29 @@ def run_common_bounds_study(
     print("EXPLORATORY STUDY: Common Bounds Refinement on Non-Relevant Subclusters")
     print("=" * 80)
 
-    non_relevant = [sc for cid, sc in enumerate(collectedSubclusters)
-                    if isinstance(sc, RelocatePCA) and cid not in relevantSubclusters]
+    relevant_set = set(relevantSubclusters)
+    non_relevant = [
+        sc
+        for cid, sc in enumerate(collectedSubclusters)
+        if isinstance(sc, RelocatePCA) and cid not in relevant_set
+    ]
     if not non_relevant:
         print("No non-relevant subclusters available for inspection.")
         return
 
     for sc in non_relevant:
         baseOffs = {bs: sc.similarSegments.baseOffset(bs) for bs in sc.similarSegments.baseSegments}
-        fromEnd = {bs: sc.similarSegments.maxLen - sc.similarSegments.baseOffset(bs) - bs.length
-                   for bs in sc.similarSegments.baseSegments}
+        fromEnd = {
+            bs: sc.similarSegments.maxLen - sc.similarSegments.baseOffset(bs) - bs.length
+            for bs in sc.similarSegments.baseSegments
+        }
         if len(set(baseOffs.values())) > 1 or len(set(fromEnd.values())) > 1:
             print(f"\n--- Subcluster {sc.similarSegments.fieldtype} (Non-Relevant, size={len(sc.similarSegments.baseSegments)}) ---")
             print(f"Unique base offsets: {set(baseOffs.values())}, Unique offsets from end: {set(fromEnd.values())}")
-            table = [(bs.bytes.hex()[:16] + "...", baseOffs[bs], fromEnd[bs]) for bs in sc.similarSegments.baseSegments[:10]]
+            table = [
+                (bs.bytes.hex()[:16] + "...", baseOffs[bs], fromEnd[bs])
+                for bs in sc.similarSegments.baseSegments[:10]
+            ]
             print(tabulate(table, headers=["Segment Hex", "Base Offset", "From End"]))
             if len(sc.similarSegments.baseSegments) > 10:
                 print(f"  ... and {len(sc.similarSegments.baseSegments) - 10} more segments.")
@@ -224,10 +219,10 @@ def run_common_bounds_study(
 def run_segment_distance_plot_study(
     specimens,
     dc,
-    clusters: List[List[MessageSegment]],
-    noise: List[MessageSegment],
-    filechecker: StartupFilecheck,
-):
+    clusters: Sequence[Sequence[MessageSegment]],
+    noise: Sequence[MessageSegment],
+    output_dir: str,
+) -> None:
     """
     Evaluates full segment distance manifold visualization (deactivated in main pipeline due to performance impact).
     """
@@ -248,96 +243,148 @@ def run_segment_distance_plot_study(
             clustermask[segid] = "Noise"
     labels = numpy.array([clustermask.get(segid, "Noise") for segid in range(len(dc.segments))])
 
-    sdp = DistancesPlotter(specimens, 'distances-exploratory-nemesys-segments', False)
+    os.makedirs(output_dir, exist_ok=True)
+    sdp = DistancesPlotter(specimens, "distances-exploratory-nemesys-segments", False)
     sdp.plotSegmentDistances(dc, labels)
-    sdp.writeOrShowFigure(filechecker.reportFullPath)
+    sdp.writeOrShowFigure(output_dir)
     duration = time.time() - start_t
-    print(f"Segment distance plot generated in {duration:.2f}s -> Saved to {filechecker.reportFullPath}")
+    print(f"Segment distance plot generated in {duration:.2f}s -> Saved to {output_dir}")
 
 
-if __name__ == '__main__':
-    parser = build_argument_parser(
-        description='Run exploratory research experiments and feasibility studies for NEMEPCA.',
-        pcap=True,
-        interactive=True,
-        sigma=True,
-        sigma_default=0.9,
-        layer=True,
-        endian=True,
-        refinement=PCA_REFINEMENT_METHODS,
-        refinement_default=PCA_REFINEMENT_METHODS[-1],
-        plots=True,
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Run exploratory research experiments and feasibility studies for NEMEPCA."
     )
-    parser.add_argument('--factor-analysis', action='store_true',
-                        help='Run Factor Analysis feasibility study (Bartlett sphericity & KMO tests).')
-    parser.add_argument('--wobble', action='store_true',
-                        help='Run segment boundary wobbling perturbation study.')
-    parser.add_argument('--common-bounds', action='store_true',
-                        help='Inspect non-relevant subclusters for common-bounds feasibility.')
-    parser.add_argument('--plot-segment-distances', action='store_true',
-                        help='Run full segment distance manifold plotting study.')
-    parser.add_argument('--all', action='store_true',
-                        help='Run all exploratory studies.')
-    args = parser.parse_args()
+    add_common_cli_args(parser, default_sigma=0.9)
+    parser.add_argument(
+        "-f",
+        "--refinement",
+        choices=PCA_REFINEMENT_CHOICES,
+        default=DEFAULT_PRODUCTION_REFINEMENT,
+        help=f"PCA segment refinement method (default: {DEFAULT_PRODUCTION_REFINEMENT}).",
+    )
+    parser.add_argument(
+        "-o",
+        "--output-dir",
+        default=None,
+        help="Target directory for exploratory plots and metadata (default: reports/<trace>/).",
+    )
+    parser.add_argument(
+        "-r",
+        "--no-groundtruth",
+        "--no-ground-truth",
+        dest="no_groundtruth",
+        action="store_true",
+        help="Skip tshark ground-truth dissection (useful for unknown protocols).",
+    )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Disable distance-cache loading/saving.",
+    )
+    parser.add_argument(
+        "-d",
+        "--debug",
+        action="store_true",
+        help="Enable verbose debug output.",
+    )
+    parser.add_argument(
+        "--factor-analysis",
+        action="store_true",
+        help="Run Factor Analysis feasibility study (Bartlett sphericity & KMO tests).",
+    )
+    parser.add_argument(
+        "--wobble",
+        action="store_true",
+        help="Run segment boundary wobbling perturbation study.",
+    )
+    parser.add_argument(
+        "--common-bounds",
+        action="store_true",
+        help="Inspect non-relevant subclusters for common-bounds feasibility.",
+    )
+    parser.add_argument(
+        "--plot-segment-distances",
+        action="store_true",
+        help="Run full segment distance manifold plotting study.",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Run all exploratory studies (default when no specific study flag is given).",
+    )
+    return parser
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
 
     # Default to running all exploratory studies if none specifically selected
     if not (args.factor_analysis or args.wobble or args.common_bounds or args.plot_segment_distances):
         args.all = True
 
-    args.tokenizer = tokenizer
-    filechecker = StartupFilecheck(args.pcapfilename)
-    refinement = args.refinement if args.refinement is not None else "un"
-    refinementTitle = f"exploratory_{tokenizer}-s{args.sigma:.1f}_{refinement}-refined"
-    report_folder = filechecker.reportWithTimestamp(refinementTitle)
+    if args.output_dir is not None:
+        os.makedirs(args.output_dir, exist_ok=True)
 
-    collectedSubclusters: List[Union[RelocatePCA, FieldTypeContext]] = list()
-
-    ctx = bootstrap_runner(
-        args,
-        analysis_title=analysisTitle,
-        sigma_default=0.9,
-        dissect_groundtruth=True,
-        debug=debug,
-        init_cached_distances=True,
-        report_folder=report_folder,
-        collected_subclusters=collectedSubclusters,
-    )
-    fromCache = ctx.from_cache
+    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
 
     try:
-        fromCache.get()
-    except ClusterAutoconfException as e:
-        print("Clustering failed:", e)
-        exit(10)
+        result = run_cached_pipeline(
+            args.pcapfilename,
+            filechecker,
+            tokenizer=TOKENIZER,
+            sigma=args.sigma,
+            layer=args.layer,
+            refinement=args.refinement,
+            little_endian=args.littleendian,
+            dissect_groundtruth=not args.no_groundtruth,
+            analysis_title=ANALYSIS_TITLE,
+            disable_cache=args.no_cache,
+            debug=args.debug,
+        )
+    except ClusterAutoconfException as exc:
+        print("Clustering failed:", exc, file=sys.stderr)
+        return 10
 
-    refinedSM = fromCache.segmentedMessages
-    specimens, comparator, dc = fromCache.specimens, fromCache.comparator, fromCache.dc
-
-    relevantSubclusters, eigenVnV, screeKnees = RelocatePCA.filterRelevantClusters(
-        [a.similarSegments for a in collectedSubclusters if isinstance(a, RelocatePCA)]
-    )
-
+    run_dir = filechecker.reportWithTimestamp(result.refinement_title)
+    specimens, dc = result.specimens, result.dc
+    collectedSubclusters = result.collected_subclusters
     pca_clusters = [sc for sc in collectedSubclusters if isinstance(sc, RelocatePCA)]
 
-    # 1. Factor Analysis Feasibility Study
+    relevantSubclusters, _, _ = RelocatePCA.filterRelevantClusters(
+        [sc.similarSegments for sc in pca_clusters]
+    )
+
     if args.factor_analysis or args.all:
         fTypeContexts = [sc.similarSegments for sc in pca_clusters]
         run_factor_analysis_study(fTypeContexts)
 
-    # 2. Boundary Wobble Study
     if args.wobble or args.all:
         interesting = [pca_clusters[cid] for cid in relevantSubclusters if cid < len(pca_clusters)]
-        run_boundary_wobble_study(interesting, refinedSM, comparator, filechecker, withPlots=args.with_plots)
+        run_boundary_wobble_study(interesting)
 
-    # 3. Common Bounds Study
     if args.common_bounds or args.all:
-        run_common_bounds_study(collectedSubclusters, relevantSubclusters, refinedSM, comparator)
+        run_common_bounds_study(collectedSubclusters, relevantSubclusters)
 
-    # 4. Segment Distance Plot Study
     if args.plot_segment_distances or args.all:
         clusters = [sc.similarSegments.baseSegments for sc in pca_clusters]
         noise = [seg for seg in dc.segments if not any(seg in clu for clu in clusters)]
-        run_segment_distance_plot_study(specimens, dc, clusters, noise, filechecker)
+        run_segment_distance_plot_study(specimens, dc, clusters, noise, run_dir)
+
+    filechecker.writeReportMetadata(result.from_cache.dccachefn if result.from_cache.isLoaded else None)
 
     if args.interactive:
+        import IPython
+
         IPython.embed()
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

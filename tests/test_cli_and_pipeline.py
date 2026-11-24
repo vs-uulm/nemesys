@@ -443,3 +443,21 @@ def test_nemeftr_production_and_eval_isolated_outputs(tmp_path):
     assert list(eval_nogt_out.rglob("segmentclusters-*.csv"))
     assert list(eval_nogt_out.rglob("semanticTypeHypotheses-*.csv"))
     assert not list(eval_nogt_out.rglob("segment-cluster-statistics.csv"))
+
+
+def test_exploratory_pca_investigations_cli_and_isolation(synthetic_unknown_pcap, tmp_path):
+    exp_mod = _load_script_module("exploratory_pca_investigations.py")
+    parser = exp_mod.build_parser()
+    parsed = parser.parse_args(["--factor-analysis", "--wobble", "-r", "-o", str(tmp_path), "dummy.pcap"])
+    assert parsed.factor_analysis is True
+    assert parsed.wobble is True
+    assert parsed.no_groundtruth is True
+    assert parsed.refinement in exp_mod.PCA_REFINEMENT_CHOICES
+
+    out_dir = tmp_path / "exploratory_out"
+    rc = exp_mod.main([
+        "--common-bounds", "-r", "--no-cache", "-l", str(RAW_LAYER),
+        "-o", str(out_dir), str(synthetic_unknown_pcap),
+    ])
+    assert rc == 0
+    assert (out_dir / "run-metadata.md").is_file()
