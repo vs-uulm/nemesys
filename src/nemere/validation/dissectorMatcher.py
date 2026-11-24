@@ -805,24 +805,24 @@ class DissectorMatcher(AbstractDissectorMatcher):
             -> Tuple[List[int],List[int]]:
         """
         Determines the field ends of an inferred Symbol
-        and the true field ends for the first message in the Symbol
+        and the true field ends for the selected message in the Symbol
         (probably filtering the messages in the Symbol according to a specific given true format).
 
         :param nsymbol: a symbol
         :param tformat: the format tuple (see LabelMessages.dissectAndLabel()).
-            If not given, determines and uses the true format of the first message in the Symbol.
+            If not given, determines and uses the true format of self._message (or the first message in nsymbol).
 
         :return: inferred field ends; true field ends
 
         :raises WatchdogTimeout: If Netzob symbol parsing times out
         """
-        # Fallback, which uses only the first message in the symbol to determine a dissection
+        # Fallback, which uses the matcher's message (defaulting to the first message in the symbol)
         if tformat is None:
             if self.debug:
                 print("Determine true formats for symbol via tshark...")
-            # get the raw message for the first layer 5 message in nsymbol and dissect
-            tformat = list(self._comparator.dissections[self._comparator.messages[nsymbol.messages[0]]])
-            samplemessage = nsymbol.messages[0]
+            # get the raw message for the selected layer 5 message in nsymbol and dissect
+            samplemessage = self._message if self._message in nsymbol.messages else nsymbol.messages[0]
+            tformat = list(self._comparator.dissections[self._comparator.messages[samplemessage]])
         else:
             l2msgs = {self._comparator.messages[msg]: msg for msg in nsymbol.messages}
             tformats = {k: self._comparator.dissections[k] for k in l2msgs.keys()}
@@ -891,9 +891,11 @@ class DissectorMatcher(AbstractDissectorMatcher):
     def calcFMS(self):
         fmslist = list()
         for msg in self._inferredSymbol.messages:
-            # TODO calculate independent FMSs for each symbol member message, since currently
-            #  this does result in an FMS that is identical for all messages within the symbol!
-            fms = super().calcFMS()
+            if msg == self._message:
+                fms = super().calcFMS()
+            else:
+                dm = DissectorMatcher(self._comparator, self._inferredSymbol, msg)
+                fms = AbstractDissectorMatcher.calcFMS(dm)
             fms.symbol = self._inferredSymbol
             fmslist.append(fms)
         return fmslist

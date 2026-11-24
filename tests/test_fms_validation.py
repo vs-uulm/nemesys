@@ -270,6 +270,47 @@ class TestDissectorMatcherUnit(unittest.TestCase):
         self.assertEqual(mc.lookupValues4FieldName("dns.id", messages=[raw2]), ["0002"])
         self.assertEqual(mc.lookupValues4FieldName("dns.id", messages=[]), [])
 
+    def test_dissector_matcher_calc_fms_independent_per_symbol_message(self):
+        """DissectorMatcher.calcFMS computes an independent FormatMatchScore for each message in a Symbol."""
+        from unittest.mock import MagicMock
+        from nemere.core.message import RawMessage
+        from nemere.validation.dissectorMatcher import DissectorMatcher
+
+        # Two 8-byte messages in the same symbol with different true formats
+        raw1, raw2 = RawMessage(b"\x01" * 8), RawMessage(b"\x02" * 8)
+        msg1, msg2 = RawMessage(b"\x01" * 8), RawMessage(b"\x02" * 8)
+
+        # msg1 true field lengths: [2, 2, 4] (ends [2, 4, 8]) -> matches inferred [2, 2, 4] exactly (FMS == 1.0)
+        # msg2 true field lengths: [4, 4] (ends [4, 8]) -> differs from inferred [2, 2, 4] (FMS < 1.0)
+        tformat1 = [("a", 2), ("b", 2), ("c", 4)]
+        tformat2 = [("x", 4), ("y", 4)]
+
+        pm1, pm2 = MagicMock(), MagicMock()
+        pm1.getTypeSequence.return_value = tformat1
+        pm2.getTypeSequence.return_value = tformat2
+
+        mc = object.__new__(MessageComparator)
+        mc._dissections = {raw1: pm1, raw2: pm2}
+        mc._specimens = MagicMock()
+        mc._specimens.messagePool = {msg1: raw1, msg2: raw2}
+        mc.messages = mc._specimens.messagePool
+        mc.debug = False
+
+        symbol = MagicMock()
+        symbol.name = "Sym"
+        symbol.messages = [msg1, msg2]
+        symbol.getMessageCells.return_value = {
+            msg1: [b"\x01\x01", b"\x01\x01", b"\x01\x01\x01\x01"],
+            msg2: [b"\x02\x02", b"\x02\x02", b"\x02\x02\x02\x02"],
+        }
+
+        fms_by_msg = DissectorMatcher.symbolListFMS(mc, [symbol])
+        self.assertEqual(set(fms_by_msg.keys()), {msg1, msg2})
+        self.assertIs(fms_by_msg[msg1].message, msg1)
+        self.assertIs(fms_by_msg[msg2].message, msg2)
+        self.assertAlmostEqual(fms_by_msg[msg1].score, 1.0, places=5)
+        self.assertLess(fms_by_msg[msg2].score, 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()
