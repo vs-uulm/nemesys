@@ -61,7 +61,7 @@ from nemere.inference.nemeftr_pipeline import (
     split_char_segments,
 )
 from nemere.inference.pipeline import resolve_sigma, resolve_tokenizer
-from nemere.inference.segmentHandler import segments2types
+from nemere.inference.segmentHandler import segments_to_types
 from nemere.inference.segments import MessageSegment
 from nemere.inference.templates import (
     ClusterAutoconfException,
@@ -92,7 +92,7 @@ def inferredFEs4segment(
     segmentedMessages: Sequence[Sequence[MessageSegment]],
 ) -> List[int]:
     """Return inferred field end offsets for the message containing ``segment``."""
-    return [infs.nextOffset for infs in inferred4segment(segment, segmentedMessages)]
+    return [infs.next_offset for infs in inferred4segment(segment, segmentedMessages)]
 
 
 def _run_cluster(args: argparse.Namespace) -> int:
@@ -145,7 +145,7 @@ def _run_cluster(args: argparse.Namespace) -> int:
     tokenizer = seg_res.resolved_tokenizer
 
     separateChars = True
-    segments2cluster = dc.rawSegments
+    segments2cluster = dc.raw_segments
     charSegments, nonCharSegs = split_char_segments(segments2cluster)
 
     try:
@@ -156,7 +156,7 @@ def _run_cluster(args: argparse.Namespace) -> int:
         else:
             clusterer = DBSCANsegmentClusterer(dc, nonCharSegs, S=args.sensitivity)
         if isinstance(clusterer, DBSCANsegmentClusterer):
-            clusterer.preventLargeCluster()
+            clusterer.prevent_large_cluster()
     except ClusterAutoconfException as exc:
         print(
             "Initial clustering of the segments in the trace failed using DBSCAN."
@@ -175,7 +175,7 @@ def _run_cluster(args: argparse.Namespace) -> int:
     cauldron.clustersOfUniqueSegments()
 
     fTypeTemplates = cauldron.exportAsTemplates()
-    ftclusters = {ftc.fieldtype: ftc.baseSegments for ftc in fTypeTemplates}
+    ftclusters = {ftc.fieldtype: ftc.base_segments for ftc in fTypeTemplates}
     ftclusters["Noise"] = cauldron.noise
 
     has_gt = isinstance(comparator, MessageComparator) and not args.no_groundtruth
@@ -187,7 +187,7 @@ def _run_cluster(args: argparse.Namespace) -> int:
         combin_report.write(ftclusters, inferenceParams.dict)
 
         indiv_report = IndividualClusterReport(elementsReport.groundtruth, filechecker, reportPath=run_dir)
-        cluDists = {lab: clusterer.distanceCalculator.distancesSubset(clu) for lab, clu in ftclusters.items()}
+        cluDists = {lab: clusterer.distance_calculator.distances_subset(clu) for lab, clu in ftclusters.items()}
         cluDistsMax = {lab: clu.max() if clu.size > 0 else 0.0 for lab, clu in cluDists.items()}
         indiv_report.add_column(cluDistsMax, "$d_max$")
         indiv_report.write(ftclusters, inferenceParams.dict)
@@ -262,7 +262,7 @@ def _run_cluster_eps(args: argparse.Namespace) -> int:
     dc = seg_res.dc
     tokenizer = seg_res.resolved_tokenizer
 
-    charSegments, nonCharSegs = split_char_segments(dc.rawSegments)
+    charSegments, nonCharSegs = split_char_segments(dc.raw_segments)
     has_gt = isinstance(comparator, MessageComparator) and not args.no_groundtruth
 
     for eps in eps_grid:
@@ -275,7 +275,7 @@ def _run_cluster_eps(args: argparse.Namespace) -> int:
             continue
 
         inferenceParams = TitleBuilderSens(tokenizer, seg_res.refinement_label, seg_res.sigma, clusterer)
-        noise, *clusters = clusterer.clusterSimilarSegments(False)
+        noise, *clusters = clusterer.cluster_similar_segments(False)
         print(f"{len(clusters)} clusters generated from {len(dc.segments)} distinct segments")
 
         if charSegments:
@@ -288,7 +288,7 @@ def _run_cluster_eps(args: argparse.Namespace) -> int:
             ftype.fieldtype = f"tf{cLabel:02d}"
             fTypeTemplates.append(ftype)
 
-        ftclusters = {ftc.fieldtype: ftc.baseSegments for ftc in fTypeTemplates}
+        ftclusters = {ftc.fieldtype: ftc.base_segments for ftc in fTypeTemplates}
         ftclusters["Noise"] = uniqueNoise
 
         if has_gt:
@@ -299,7 +299,7 @@ def _run_cluster_eps(args: argparse.Namespace) -> int:
             combin_report.write(ftclusters, inferenceParams.dict)
 
             indiv_report = IndividualClusterReport(elementsReport.groundtruth, filechecker, reportPath=run_dir)
-            cluDists = {lab: clusterer.distanceCalculator.distancesSubset(clu) for lab, clu in ftclusters.items()}
+            cluDists = {lab: clusterer.distance_calculator.distances_subset(clu) for lab, clu in ftclusters.items()}
             cluDistsMax = {lab: clu.max() if clu.size > 0 else 0.0 for lab, clu in cluDists.items()}
             indiv_report.add_column(cluDistsMax, "$d_max$")
             indiv_report.write(ftclusters, inferenceParams.dict)
@@ -365,9 +365,9 @@ def _run_true_fields(args: argparse.Namespace) -> int:
     assert isinstance(comparator, MessageComparator)
 
     print("Clustering...")
-    clusterer = DBSCANsegmentClusterer(dc, dc.rawSegments, S=args.sensitivity)
-    clusterer.preventLargeCluster()
-    clusterer.min_samples = round(math.sqrt(len(clusterer.distanceCalculator.segments)))
+    clusterer = DBSCANsegmentClusterer(dc, dc.raw_segments, S=args.sensitivity)
+    clusterer.prevent_large_cluster()
+    clusterer.min_samples = round(math.sqrt(len(clusterer.distance_calculator.segments)))
     inferenceParams = TitleBuilderSens("tshark", None, None, clusterer)
 
     titleFormat = f"tshark {clusterer} S {args.sensitivity:.1f}"
@@ -384,8 +384,8 @@ def _run_true_fields(args: argparse.Namespace) -> int:
     titleFormat = "{} ({}, {}-{})".format(
         cauldron.analysisLabel(),
         DISTANCE_METHOD,
-        dc.thresholdFunction.__name__,
-        "".join(f"{k}{v}" for k, v in dc.thresholdArgs.items()) if dc.thresholdArgs else "",
+        dc.threshold_function.__name__,
+        "".join(f"{k}{v}" for k, v in dc.threshold_args.items()) if dc.threshold_args else "",
     )
 
     if args.with_plots:
@@ -394,7 +394,7 @@ def _run_true_fields(args: argparse.Namespace) -> int:
         labels = numpy.array([cauldron.label4segment(seg) for seg in dc.segments])
         if len(set(labels)) > 20:
             consolidate_labels(labels)
-        sdp.plotManifoldDistances(dc.segments, dc.distanceMatrix, labels)
+        sdp.plotManifoldDistances(dc.segments, dc.distance_matrix, labels)
         sdp.writeOrShowFigure(run_dir)
         del sdp
 
@@ -405,7 +405,7 @@ def _run_true_fields(args: argparse.Namespace) -> int:
             (analysisLabel + " (regular clusters)", cauldron.regularClusters.clusters),
             (analysisLabel + " (singular clusters)", cauldron.singularClusters.clusters),
         ]
-        typeDict = segments2types(dc.rawSegments)
+        typeDict = segments_to_types(dc.raw_segments)
         for pagetitle, segmentClusters in paginatedGroups:
             plot_multi_segment_lines(
                 segmentClusters,
@@ -498,12 +498,12 @@ def _run_true_fields_eps(args: argparse.Namespace) -> int:
     for eps in eps_grid:
         min_samples = max(2, round(math.log(max(len(dc.segments), 2))))
         try:
-            clusterer = DBSCANsegmentClusterer(dc, dc.rawSegments, min_samples=min_samples, eps=eps)
+            clusterer = DBSCANsegmentClusterer(dc, dc.raw_segments, min_samples=min_samples, eps=eps)
         except ClusterAutoconfException as exc:
             print(f"Clustering with eps={eps:.2f} failed. Exception:\n", exc)
             continue
 
-        clusterer.min_samples = round(math.sqrt(len(clusterer.distanceCalculator.segments)))
+        clusterer.min_samples = round(math.sqrt(len(clusterer.distance_calculator.segments)))
         inferenceParams = TitleBuilder("tshark", None, None, clusterer)
         titleFormat = f"{DISTANCE_METHOD} (eps {eps:.3f}, ms {clusterer.min_samples})"
 
@@ -511,12 +511,12 @@ def _run_true_fields_eps(args: argparse.Namespace) -> int:
             plot_1nn_histogram(specimens, dc, clusterer, titleFormat, filechecker, run_dir)
 
         cauldron = TypedSegmentClusterCauldron(clusterer, ANALYSIS_METHOD)
-        segmentGroups = cauldron.segments2clusteredTypes()
+        segmentGroups = cauldron.segments_to_clustered_types()
         titleFormat = f"{segmentGroups[0][0]} ({DISTANCE_METHOD}, eps {eps:.3f}, ms {clusterer.min_samples})"
 
         uniqueClusters = []
         for cLabel, elements in segmentGroups[0][1]:
-            uniqueSegments = {(sLabel, dc.segments[dc.segments2index([tSegment])[0]]) for sLabel, tSegment in elements}
+            uniqueSegments = {(sLabel, dc.segments[dc.segments_to_index([tSegment])[0]]) for sLabel, tSegment in elements}
             uniqueClusters.append((str(cLabel), sorted(uniqueSegments, key=lambda x: x[1].values)))
         mixedSegments = [
             seg
@@ -544,7 +544,7 @@ def _run_true_fields_eps(args: argparse.Namespace) -> int:
             labels = numpy.array([label_for_segment(uniqueGroups, seg) for seg in dc.segments])
             if len(set(labels)) > 20:
                 consolidate_labels(labels)
-            sdp.plotManifoldDistances(dc.segments, dc.distanceMatrix, labels)
+            sdp.plotManifoldDistances(dc.segments, dc.distance_matrix, labels)
             sdp.writeOrShowFigure(run_dir)
             del sdp
 
@@ -604,13 +604,13 @@ def _run_visualize(args: argparse.Namespace) -> int:
     dc = MemmapDC(filteredSegments)
 
     print("Generate type groups and templates...")
-    typegroups = segments2types(filteredSegments)
+    typegroups = segments_to_types(filteredSegments)
     typelabels = list(typegroups.keys())
-    templates = TemplateGenerator.generateTemplatesForClusters(dc, [typegroups[ft] for ft in typelabels])
+    templates = TemplateGenerator.generate_templates_for_clusters(dc, [typegroups[ft] for ft in typelabels])
 
     labels = ["Noise"] * len(dc.segments)
     for label, tmpl in zip(typelabels, templates):
-        labels[dc.segments2index([tmpl.medoid])[0]] = label
+        labels[dc.segments_to_index([tmpl.medoid])[0]] = label
 
     print("Plot dissimilarities...")
     sdp = DistancesPlotter(specimens, "distances-templatecenters", args.interactive)
@@ -620,10 +620,10 @@ def _run_visualize(args: argparse.Namespace) -> int:
     print("Plot histograms...")
     mmp = MultiMessagePlotter(specimens, "histo-templatecenters", len(templates), isInteractive=args.interactive)
     for figIdx, (typlabl, typlate) in enumerate(zip(typelabels, templates)):
-        match = [di for di, _ in typlate.distancesToMixedLength(dc)]
+        match = [di for di, _ in typlate.distances_to_mixed_length(dc)]
         filtermismatch = [typegroups[tl] for tl in typelabels if tl != typlabl]
         mismatchtemplate = Template(typlate.medoid, list(chain.from_iterable(filtermismatch)))
-        mismatch = [di for di, _ in mismatchtemplate.distancesToMixedLength(dc)]
+        mismatch = [di for di, _ in mismatchtemplate.distances_to_mixed_length(dc)]
         mmp.histoToSubfig(figIdx, [match, mismatch], bins=numpy.linspace(0, 1, 20), label=[typlabl, "not " + typlabl])
     mmp.writeOrShowFigure(run_dir)
 

@@ -42,7 +42,7 @@ from nemere.inference.pipeline import (
     is_pca_refinement,
     run_cached_pipeline,
 )
-from nemere.inference.segmentHandler import wobbleSegmentInMessage
+from nemere.inference.segmentHandler import wobble_segment_in_message
 from nemere.inference.segments import MessageSegment
 from nemere.inference.templates import (
     ClusterAutoconfException,
@@ -83,8 +83,8 @@ def run_factor_analysis_study(fTypeContexts: Iterable[FieldTypeContext]) -> None
 
     any_evaluated = False
     for ftc in fTypeContexts:
-        print(f"\n--- Field Type Cluster {ftc.fieldtype} (Length: {ftc.length}, Segments: {len(ftc.baseSegments)}) ---")
-        paddedValues = ftc.paddedValues()
+        print(f"\n--- Field Type Cluster {ftc.fieldtype} (Length: {ftc.length}, Segments: {len(ftc.base_segments)}) ---")
+        paddedValues = ftc.padded_values()
         nonConstPVals = paddedValues[:, ftc.stdev > 0]
 
         if nonConstPVals.shape[1] > 1:
@@ -135,15 +135,15 @@ def run_boundary_wobble_study(interestingClusters: Sequence[RelocatePCA]) -> Non
     print("=" * 80)
 
     for cluster in interestingClusters:
-        print(f"\n--- Wobbling Segments in Cluster {cluster.similarSegments.fieldtype} ---")
+        print(f"\n--- Wobbling Segments in Cluster {cluster.similar_segments.fieldtype} ---")
         wobbles = []
-        for element in [cluster.similarSegments]:
+        for element in [cluster.similar_segments]:
             if isinstance(element, Template):
-                segments = element.baseSegments
+                segments = element.base_segments
             else:
-                segments = getattr(element, "baseSegments", [element])
+                segments = getattr(element, "base_segments", [element])
             for seg in segments:
-                wobbles.extend(wobbleSegmentInMessage(seg))
+                wobbles.extend(wobble_segment_in_message(seg))
 
         if not wobbles:
             print("No segments available for wobbling.")
@@ -152,12 +152,12 @@ def run_boundary_wobble_study(interestingClusters: Sequence[RelocatePCA]) -> Non
         wobDC = DelegatingDC(wobbles)
         wobClusterer = DBSCANsegmentClusterer(wobDC)
         wobClusterer.eps = wobClusterer.eps * 0.8
-        _, *wobClusters = wobClusterer.clusterSimilarSegments(False)
+        _, *wobClusters = wobClusterer.cluster_similar_segments(False)
 
         print(f"Generated {len(wobClusters)} wobbled clusters from {len(wobbles)} perturbed segments.")
         stats = []
         for clunu, wobclu in enumerate(wobClusters):
-            subset = wobDC.distancesSubset(wobclu)
+            subset = wobDC.distances_subset(wobclu)
             max_d = subset.max() if subset.size > 0 else 0.0
             mean_d = tril(subset).mean() if subset.size > 0 else 0.0
             stats.append((clunu, len(wobclu), max_d, mean_d))
@@ -197,21 +197,21 @@ def run_common_bounds_study(
         return
 
     for sc in non_relevant:
-        baseOffs = {bs: sc.similarSegments.baseOffset(bs) for bs in sc.similarSegments.baseSegments}
+        baseOffs = {bs: sc.similar_segments.base_offset(bs) for bs in sc.similar_segments.base_segments}
         fromEnd = {
-            bs: sc.similarSegments.maxLen - sc.similarSegments.baseOffset(bs) - bs.length
-            for bs in sc.similarSegments.baseSegments
+            bs: sc.similar_segments.max_len - sc.similar_segments.base_offset(bs) - bs.length
+            for bs in sc.similar_segments.base_segments
         }
         if len(set(baseOffs.values())) > 1 or len(set(fromEnd.values())) > 1:
-            print(f"\n--- Subcluster {sc.similarSegments.fieldtype} (Non-Relevant, size={len(sc.similarSegments.baseSegments)}) ---")
+            print(f"\n--- Subcluster {sc.similar_segments.fieldtype} (Non-Relevant, size={len(sc.similar_segments.base_segments)}) ---")
             print(f"Unique base offsets: {set(baseOffs.values())}, Unique offsets from end: {set(fromEnd.values())}")
             table = [
                 (bs.bytes.hex()[:16] + "...", baseOffs[bs], fromEnd[bs])
-                for bs in sc.similarSegments.baseSegments[:10]
+                for bs in sc.similar_segments.base_segments[:10]
             ]
             print(tabulate(table, headers=["Segment Hex", "Base Offset", "From End"]))
-            if len(sc.similarSegments.baseSegments) > 10:
-                print(f"  ... and {len(sc.similarSegments.baseSegments) - 10} more segments.")
+            if len(sc.similar_segments.base_segments) > 10:
+                print(f"  ... and {len(sc.similar_segments.base_segments) - 10} more segments.")
 
     print("\nConclusion: Base offset variances across non-relevant clusters do not warrant secondary heuristics.")
 
@@ -233,13 +233,13 @@ def run_segment_distance_plot_study(
     start_t = time.time()
     clustermask = {}
     for cluN, segL in enumerate(clusters):
-        valid_segs = [s for s in segL if s in dc._seg2idx or (hasattr(dc, "reprMap") and s in dc.reprMap)]
+        valid_segs = [s for s in segL if s in dc._seg2idx or (hasattr(dc, "repr_map") and s in dc.repr_map)]
         if valid_segs:
-            for segid in dc.segments2index(valid_segs):
+            for segid in dc.segments_to_index(valid_segs):
                 clustermask[segid] = cluN
-    valid_noise = [s for s in noise if s in dc._seg2idx or (hasattr(dc, "reprMap") and s in dc.reprMap)]
+    valid_noise = [s for s in noise if s in dc._seg2idx or (hasattr(dc, "repr_map") and s in dc.repr_map)]
     if valid_noise:
-        for segid in dc.segments2index(valid_noise):
+        for segid in dc.segments_to_index(valid_noise):
             clustermask[segid] = "Noise"
     labels = numpy.array([clustermask.get(segid, "Noise") for segid in range(len(dc.segments))])
 
@@ -356,12 +356,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     collectedSubclusters = result.collected_subclusters
     pca_clusters = [sc for sc in collectedSubclusters if isinstance(sc, RelocatePCA)]
 
-    relevantSubclusters, _, _ = RelocatePCA.filterRelevantClusters(
-        [sc.similarSegments for sc in pca_clusters]
+    relevantSubclusters, _, _ = RelocatePCA.filter_relevant_clusters(
+        [sc.similar_segments for sc in pca_clusters]
     )
 
     if args.factor_analysis or args.all:
-        fTypeContexts = [sc.similarSegments for sc in pca_clusters]
+        fTypeContexts = [sc.similar_segments for sc in pca_clusters]
         run_factor_analysis_study(fTypeContexts)
 
     if args.wobble or args.all:
@@ -372,7 +372,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         run_common_bounds_study(collectedSubclusters, relevantSubclusters)
 
     if args.plot_segment_distances or args.all:
-        clusters = [sc.similarSegments.baseSegments for sc in pca_clusters]
+        clusters = [sc.similar_segments.base_segments for sc in pca_clusters]
         noise = [seg for seg in dc.segments if not any(seg in clu for clu in clusters)]
         run_segment_distance_plot_study(specimens, dc, clusters, noise, run_dir)
 

@@ -12,7 +12,7 @@ from scipy.special import comb
 from nemere.core.message import AbstractMessage, RawMessage
 
 from nemere.alignment.hirschbergAlignSegments import HirschbergOnSegmentSimilarity
-from nemere.inference.segmentHandler import matrixFromTpairs
+from nemere.inference.segmentHandler import matrix_from_tpairs
 from nemere.inference.segments import MessageSegment
 from nemere.inference.templates import DistanceCalculator, MemmapDC
 
@@ -69,7 +69,7 @@ class SegmentedMessages(object):
         # for use in the methods (i. e., _nwScores)
         self._segmentSimilaritiesScoreDomain = HirschbergOnSegmentSimilarity.scoreDomainSimilarityMatrix(
             # convert dc.distanceMatrix from being a distance to a similarity measure
-            self._dc.similarityMatrix())
+            self._dc.similarity_matrix())
         self._segmentedMessages = segmentedMessages  # type: Sequence[Tuple[MessageSegment]]
         self._similarities = self._calcSimilarityMatrix()
         self._distances = self._calcDistanceMatrix(self._similarities)
@@ -103,7 +103,7 @@ class SegmentedMessages(object):
         self._score_mismatch = HirschbergOnSegmentSimilarity.SCORE_MISMATCH
 
         # Precompute indexed representations of all messages (O(M) instead of O(M^2))
-        indexed_messages = [self._dc.segments2index(msg) for msg in self._segmentedMessages]
+        indexed_messages = [self._dc.segments_to_index(msg) for msg in self._segmentedMessages]
 
         workers = (cpu_count() - 1) if cpu_count() else 1
         use_parallel = parallelAlignment and len(self._segmentedMessages) > 10 and workers > 1
@@ -227,12 +227,12 @@ class SegmentedMessages(object):
         """
         nwscores = self._nwScores()
         print("Calculate message similarity from alignment scores...")
-        similarityMatrix = matrixFromTpairs(
+        similarityMatrix = matrix_from_tpairs(
             nwscores, self._segmentedMessages, incomparable=min(self._score_gap, self._score_match, self._score_mismatch))
         # The maximal self-score of a sequence is reached when aligned with itself.
         # Its score is the sum of its element matches.
         for i, msg in enumerate(self._segmentedMessages):
-            indices = self._dc.segments2index(msg)
+            indices = self._dc.segments_to_index(msg)
             # The diagonal of self._segmentSimilaritiesScoreDomain contains the score_match for each element.
             similarityMatrix[i, i] = sum(self._segmentSimilaritiesScoreDomain[indices, indices])
         return similarityMatrix
@@ -352,7 +352,7 @@ class SegmentedMessages(object):
                 idx_j = idx_i
 
         if len(idx_i) == 0 or len(idx_j) == 0:
-            return MemmapDC.largeFilled((len(idx_i), len(idx_j)))
+            return MemmapDC.large_filled((len(idx_i), len(idx_j)))
 
         return numpy.ascontiguousarray(self._similarities[numpy.ix_(idx_i, idx_j)])
 
@@ -393,7 +393,7 @@ class SegmentedMessages(object):
         :return:
         """
         if len(msgcluster) == 1:
-            return numpy.array([self._dc.segments2index(msgcluster[0])]), [tuple(msgcluster[0])]
+            return numpy.array([self._dc.segments_to_index(msgcluster[0])]), [tuple(msgcluster[0])]
 
         # calculate the sum of distances from each message to each other message in the cluster
         # subdist = self.distancesSubset(msgcluster)
@@ -401,7 +401,7 @@ class SegmentedMessages(object):
         sumOfDistances = [sum(row) for row in subdist]
         # find the most central element in the cluster (the "most common message")
         commonidx = sumOfDistances.index(min(sumOfDistances))
-        commonmsg = self._dc.segments2index(msgcluster[commonidx])
+        commonmsg = self._dc.segments_to_index(msgcluster[commonidx])
 
         # calculate distances of each element in the cluster to the "common element"
         distToCommon = [(idx, dst) for idx, dst in enumerate(subdist[commonidx]) if idx != commonidx]
@@ -409,7 +409,7 @@ class SegmentedMessages(object):
         distToCommon.sort(key=lambda x: x[1])
 
         # calculate alignments to commonmsg
-        subhirsch = HirschbergOnSegmentSimilarity(self._dc.similarityMatrix())
+        subhirsch = HirschbergOnSegmentSimilarity(self._dc.similarity_matrix())
         clusteralignment = numpy.array([commonmsg], dtype=numpy.int64)
         # simple progressive alignment
         for idx, dst in distToCommon:
@@ -421,7 +421,7 @@ class SegmentedMessages(object):
                         if gapaligned > -1:
                             gappedcommon[alpos] = gapaligned
                             break
-            commonaligned, currentaligned = subhirsch.align(gappedcommon, self._dc.segments2index(msgcluster[idx]))
+            commonaligned, currentaligned = subhirsch.align(gappedcommon, self._dc.segments_to_index(msgcluster[idx]))
 
             # add gap in already aligned messages
             for gappos, seg in enumerate(commonaligned):

@@ -40,18 +40,18 @@ class ClusterAligner(object):
             if fcK == fcL:
                 return 1.0
             # Symmetrize DYN-DYN similarity: (sim(A, B) + sim(B, A)) / 2.0
-            sim_KL = 1.0 - 0.4 * fcL.distToNearest(fcK.baseSegments, calc)
-            sim_LK = 1.0 - 0.4 * fcK.distToNearest(fcL.baseSegments, calc)
+            sim_KL = 1.0 - 0.4 * fcL.dist_to_nearest(fcK.base_segments, calc)
+            sim_LK = 1.0 - 0.4 * fcK.dist_to_nearest(fcL.base_segments, calc)
             return float((sim_KL + sim_LK) / 2.0)
         elif isinstance(fcK, Template) and isinstance(fcL, MessageSegment):
             mod = 0.6 if set(fcL.bytes) != {0} else 0.1
-            return float(1.0 - fcK.distToNearest(fcL, calc) * mod)
+            return float(1.0 - fcK.dist_to_nearest(fcL, calc) * mod)
         elif isinstance(fcL, Template) and isinstance(fcK, MessageSegment):
             mod = 0.6 if set(fcK.bytes) != {0} else 0.1
-            return float(1.0 - fcL.distToNearest(fcK, calc) * mod)
+            return float(1.0 - fcL.dist_to_nearest(fcK, calc) * mod)
         elif isinstance(fcK, MessageSegment) and isinstance(fcL, MessageSegment):
             mod = 0.4 if (set(fcK.bytes) != {0} or set(fcL.bytes) != {0}) else 0.1
-            return float(1.0 - calc.pairDistance(fcK, fcL) * mod)
+            return float(1.0 - calc.pair_distance(fcK, fcL) * mod)
         return 0.0
 
     def generateHirsch(self, mmg=(0, -1, 5)):
@@ -70,7 +70,7 @@ class ClusterAligner(object):
                     statDynFields[clunu].append(fvalsGapless[0])
                 else:
                     dynTemp = Template(tuple(ClusterMerger.FC_DYN), fvalsGapless)
-                    dynTemp.medoid = self.dc.findMedoid(dynTemp.baseSegments)
+                    dynTemp.medoid = self.dc.find_medoid(dynTemp.base_segments)
                     statDynFields[clunu].append(dynTemp)
         # generate a similarity matrix for field-classes (static-dynamic)
         statDynValues = list(set(chain.from_iterable(statDynFields.values())))
@@ -198,10 +198,10 @@ class ClusterMerger(ClusterAligner):
                     # check if all are statics to the left or to the right
                     if fid > 0 and isinstance(alignedFC[0][fid - 1], MessageSegment) \
                             and isinstance(alignedFC[1][fid - 1], MessageSegment):
-                        mergeLeft = self.dc.pairDistance(alignedFC[0][fid - 1], alignedFC[1][fid - 1])
+                        mergeLeft = self.dc.pair_distance(alignedFC[0][fid - 1], alignedFC[1][fid - 1])
                     if fid < len(alignedFC[0]) - 1 and isinstance(alignedFC[0][fid + 1], MessageSegment) \
                             and isinstance(alignedFC[1][fid + 1], MessageSegment):
-                        mergeRight = self.dc.pairDistance(alignedFC[0][fid + 1], alignedFC[1][fid + 1])
+                        mergeRight = self.dc.pair_distance(alignedFC[0][fid + 1], alignedFC[1][fid + 1])
                     if mergeLeft is None and mergeRight is None:
                         continue
 
@@ -234,7 +234,7 @@ class ClusterMerger(ClusterAligner):
                     for seg in self.dc.segments:
                         if tuple(seg.values) == mergedValues:
                             # use any segment, regardless of origin
-                            mergedSTA = seg.baseSegments[0] if isinstance(seg, Template) else seg
+                            mergedSTA = seg.base_segments[0] if isinstance(seg, Template) else seg
                             break
                     if mergedSTA is None:
                         notMergedValues = (bytes(newFC[sab][mid].values).hex(), bytes(newFC[sab][rid].values).hex()) \
@@ -292,16 +292,16 @@ class ClusterMerger(ClusterAligner):
              isinstance(afcA, MessageSegment) and set(afcA.bytes) == {0},
              isinstance(afcB, MessageSegment) and set(afcB.bytes) == {0},
              isinstance(afcA, Template) and isinstance(afcB, MessageSegment) and afcB.bytes in [bs.bytes for bs in
-                                                                                                afcA.baseSegments],
+                                                                                                afcA.base_segments],
              isinstance(afcB, Template) and isinstance(afcA, MessageSegment) and afcA.bytes in [bs.bytes for bs in
-                                                                                                afcB.baseSegments],
-             self.dynStaDistThreshold > afcA.distToNearest(afcB, self.dc)
+                                                                                                afcB.base_segments],
+             self.dynStaDistThreshold > afcA.dist_to_nearest(afcB, self.dc)
                  if isinstance(afcA, Template) and isinstance(afcB, MessageSegment)
-                 else self.dynStaDistThreshold > afcB.distToNearest(afcA, self.dc)
+                 else self.dynStaDistThreshold > afcB.dist_to_nearest(afcA, self.dc)
                  if isinstance(afcB, Template) and isinstance(afcA, MessageSegment)
                  else False,
 
-             self.mismatchGrace > self.dc.pairDistance(afcA, afcB)
+             self.mismatchGrace > self.dc.pair_distance(afcA, afcB)
                  if isinstance(afcA, MessageSegment) and isinstance(afcB, MessageSegment)
                  else False
              )
@@ -327,18 +327,18 @@ class ClusterMerger(ClusterAligner):
              isinstance(afcA, MessageSegment) and set(afcA.bytes) == {0},
              isinstance(afcB, MessageSegment) and set(afcB.bytes) == {0},
              isinstance(afcA, Template) and isinstance(afcB, MessageSegment) and afcB.bytes in [bs.bytes for bs in
-                                                                                                afcA.baseSegments],
+                                                                                                afcA.base_segments],
              isinstance(afcB, Template) and isinstance(afcA, MessageSegment) and afcA.bytes in [bs.bytes for bs in
-                                                                                                afcB.baseSegments],
-             (afcA.maxDistToMedoid(self.dc) + (1 - afcA.maxDistToMedoid(self.dc)) * self.mismatchGrace >
-                   self.dc.pairDistance(afcA.medoid, afcB))
+                                                                                                afcB.base_segments],
+             (afcA.max_dist_to_medoid(self.dc) + (1 - afcA.max_dist_to_medoid(self.dc)) * self.mismatchGrace >
+                   self.dc.pair_distance(afcA.medoid, afcB))
                  if isinstance(afcA, Template) and isinstance(afcB, MessageSegment)
-                 else (afcB.maxDistToMedoid(self.dc) + (1 - afcB.maxDistToMedoid(self.dc)) * self.mismatchGrace >
-                       self.dc.pairDistance(afcB.medoid, afcA))
+                 else (afcB.max_dist_to_medoid(self.dc) + (1 - afcB.max_dist_to_medoid(self.dc)) * self.mismatchGrace >
+                       self.dc.pair_distance(afcB.medoid, afcA))
                  if isinstance(afcB, Template) and isinstance(afcA, MessageSegment)
                  else False,
 
-             self.mismatchGrace > self.dc.pairDistance(afcA, afcB)
+             self.mismatchGrace > self.dc.pair_distance(afcA, afcB)
                  if isinstance(afcA, MessageSegment) and isinstance(afcB, MessageSegment)
                  else False
              )
@@ -519,7 +519,7 @@ class ClusterMerger(ClusterAligner):
                             # set the current static value to the STA-field values for the DYN template
                             staValues[dynT] = custva
                             clunuPairs[dynT] = clunuPair
-                        elif staValues[dynT].values != custva.values and self.dc.pairDistance(staValues[dynT], custva) > self.staMismatchDistThreshold:
+                        elif staValues[dynT].values != custva.values and self.dc.pair_distance(staValues[dynT], custva) > self.staMismatchDistThreshold:
                             #
                             # staMismatch = True
                             #
@@ -529,11 +529,11 @@ class ClusterMerger(ClusterAligner):
                             #     removeFromMatchingClusters.append(clunuPair)
                             #
                             # print("prevValue {} and {} currentValues".format(staValues[dynT], custva))
-                            if staValues[dynT].values not in [bsv.values for bsv in dynT.baseSegments]:
+                            if staValues[dynT].values not in [bsv.values for bsv in dynT.base_segments]:
                                 # and dc.pairDistance(dynT.medoid, staValues[dynT]) > 0.15:
                                 print("remove", clunuPairs[dynT], "because of", staValues[dynT])
                                 removeFromMatchingClusters.append(clunuPairs[dynT])
-                            if custva.values not in [bsv.values for bsv in dynT.baseSegments]:
+                            if custva.values not in [bsv.values for bsv in dynT.base_segments]:
                                 # and dc.pairDistance(dynT.medoid, custva) > 0.15:
                                 print("remove", clunuPair, "because of", custva)
                                 removeFromMatchingClusters.append(clunuPair)
@@ -618,7 +618,7 @@ class ClusterClusterer(ClusterAligner):
         self.distances = self.calcClusterDistances()
 
     def calcClusterDistances(self, mmg=(0, -1, 5)):
-        from nemere.inference.segmentHandler import matrixFromTpairs
+        from nemere.inference.segmentHandler import matrix_from_tpairs
 
         fclassHirsch, statDynFields, statDynValues = self.generateHirsch(mmg)
 
@@ -630,7 +630,7 @@ class ClusterClusterer(ClusterAligner):
                             for clunuA, clunuB in clusterpairs]
 
         # arrange similarity matrix from nwscores
-        similarityMatrix = matrixFromTpairs(nwscores, self.clusterOrder)
+        similarityMatrix = matrix_from_tpairs(nwscores, self.clusterOrder)
         # fill diagonal with max similarity per pair
         for ij, clu in enumerate(self.clusterOrder):
             # The max similarity for a pair is len(shorter) * self._score_match

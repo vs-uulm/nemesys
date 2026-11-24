@@ -71,7 +71,7 @@ class MessageAnalyzer(ABC):
         return [numpy.nan] * self.startskip + self._values
 
     @property
-    def valuesRaw(self):
+    def values_raw(self):
         """
         :return: the values of this analysis without adding a startskip
         """
@@ -96,11 +96,11 @@ class MessageAnalyzer(ABC):
 
 
     @property
-    def analysisParams(self):
+    def analysis_params(self):
         return self._analysisArgs
 
 
-    def setAnalysisParams(self, *args):
+    def set_analysis_params(self, *args):
         assert isinstance(args, Iterable)
         self._analysisArgs = args
 
@@ -115,7 +115,7 @@ class MessageAnalyzer(ABC):
 
 
     @staticmethod
-    def findExistingAnalysis(analyzerclass: Type[MA], unit: int,
+    def find_existing_analysis(analyzerclass: Type[MA], unit: int,
                              message: AbstractMessage, analysisArgs: Union[Any, Tuple]=None) -> MA:
         """
         Efficiently obtain an analyzer by looking for an already existing identical object instance.
@@ -135,21 +135,21 @@ class MessageAnalyzer(ABC):
             if analysisArgs is None:
                 analysisArgs = tuple()
             try:
-                ac.setAnalysisParams(*analysisArgs)
+                ac.set_analysis_params(*analysisArgs)
             except TypeError as e:
                 raise TypeError(str(e) + ' - Class: {}, Parameters: {}'.format(type(ac), analysisArgs))
             ac.analyze()
             return ac
 
     @staticmethod
-    def _convertSegmentSequenceAnalyzers(segments: Sequence['MessageSegment'], targetAnalyzer: Type['MessageAnalyzer'],
+    def _convert_segment_sequence_analyzers(segments: Sequence['MessageSegment'], targetAnalyzer: Type['MessageAnalyzer'],
                          targetArguments=None):
-        return [MessageSegment(MessageAnalyzer.findExistingAnalysis(
+        return [MessageSegment(MessageAnalyzer.find_existing_analysis(
             targetAnalyzer, MessageAnalyzer.U_BYTE, seg.message, targetArguments), seg.offset, seg.length)
             for seg in segments]
 
     @staticmethod
-    def convertAnalyzers(segmentsPerMsg: Sequence[Union[Sequence['MessageSegment'],'MessageSegment']],
+    def convert_analyzers(segmentsPerMsg: Sequence[Union[Sequence['MessageSegment'],'MessageSegment']],
                          targetAnalyzer: Type['MessageAnalyzer'], targetArguments=()):
         """
         Converts a list of given MessageSegments or a list of lists of MessageSegments with any MessageAnalyzer used in
@@ -158,14 +158,14 @@ class MessageAnalyzer(ABC):
         the target analyzer with the given targetArguments.
 
         >>> from nemere.core.loader import SpecimenLoader
-        >>> from nemere.inference.segmentHandler import bcDeltaGaussMessageSegmentation
+        >>> from nemere.inference.segmentHandler import bc_delta_gauss_message_segmentation
         >>> from nemere.inference.segments import MessageSegment, MessageAnalyzer
         >>> from nemere.inference.analyzers import Value
         >>> specimens = SpecimenLoader("data/deduped-orig/ntp_SMIA-20111010_deduped-100.pcap", 4)
-        >>> segmentsPerMsg = bcDeltaGaussMessageSegmentation(specimens, 1.2)
+        >>> segmentsPerMsg = bc_delta_gauss_message_segmentation(specimens, 1.2)
         Segmentation by inflections of sigma-1.2-gauss-filtered bit-variance.
-        >>> vps = MessageAnalyzer.convertAnalyzers(segmentsPerMsg, Value)
-        >>> anothervps = MessageAnalyzer.convertAnalyzers(vps, Value)
+        >>> vps = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
+        >>> anothervps = MessageAnalyzer.convert_analyzers(vps, Value)
         >>> vps == anothervps
         True
 
@@ -178,17 +178,17 @@ class MessageAnalyzer(ABC):
             targetArguments = ()
         if all(isinstance(msg, Sequence) for msg in segmentsPerMsg):
             # everything is already in desired target analyzer: return untouched
-            if all(isinstance(seg.analyzer, targetAnalyzer) and targetArguments == seg.analyzer.analysisParams
+            if all(isinstance(seg.analyzer, targetAnalyzer) and targetArguments == seg.analyzer.analysis_params
                    for msg in segmentsPerMsg for seg in msg):
                 return segmentsPerMsg
-            return [MessageAnalyzer._convertSegmentSequenceAnalyzers(msg, targetAnalyzer, targetArguments)
+            return [MessageAnalyzer._convert_segment_sequence_analyzers(msg, targetAnalyzer, targetArguments)
                     for msg in segmentsPerMsg]
         else:
             # everything is already in desired target analyzer: return untouched
-            if all(isinstance(seg.analyzer, targetAnalyzer) and targetArguments == seg.analyzer.analysisParams
+            if all(isinstance(seg.analyzer, targetAnalyzer) and targetArguments == seg.analyzer.analysis_params
                    for seg in segmentsPerMsg):
                 return segmentsPerMsg
-            return MessageAnalyzer._convertSegmentSequenceAnalyzers(segmentsPerMsg, targetAnalyzer, targetArguments)
+            return MessageAnalyzer._convert_segment_sequence_analyzers(segmentsPerMsg, targetAnalyzer, targetArguments)
 
     def ngrams(self, n: int):
         """
@@ -199,7 +199,7 @@ class MessageAnalyzer(ABC):
 
 
     @staticmethod
-    def nibblesFromBytes(bytesequence: bytes) -> List[int]:
+    def nibbles_from_bytes(bytesequence: bytes) -> List[int]:
         """
         Returns a byte sequence representing the nibbles of the input byte sequence.
         Only the 4 least significent bits of the output are set, the first 4 bits are zero.
@@ -214,7 +214,7 @@ class MessageAnalyzer(ABC):
 
 
     @staticmethod
-    def tokenDelta(tokenlist, unitsize=U_BYTE):
+    def token_delta(tokenlist, unitsize=U_BYTE):
         """
         Relative differences between subsequent token values.
 
@@ -224,7 +224,7 @@ class MessageAnalyzer(ABC):
             raise ValueError("Needs at least two tokens to determine a delta. Message is {}".format(tokenlist))
 
         if unitsize == MessageAnalyzer.U_NIBBLE:
-            tokens = MessageAnalyzer.nibblesFromBytes(tokenlist)
+            tokens = MessageAnalyzer.nibbles_from_bytes(tokenlist)
         else:
             tokens = tokenlist
 
@@ -232,7 +232,7 @@ class MessageAnalyzer(ABC):
 
 
     @staticmethod
-    def localMaxima(sequence) -> Tuple[List, List]:
+    def local_maxima(sequence) -> Tuple[List, List]:
         """
         Determine local maxima of sequence.
 
@@ -258,7 +258,7 @@ class MessageAnalyzer(ABC):
 
 
     @staticmethod
-    def localMinima(sequence) -> Tuple[List, List]:
+    def local_minima(sequence) -> Tuple[List, List]:
         """
         Determine local minima of sequence.
 
@@ -284,7 +284,7 @@ class MessageAnalyzer(ABC):
 
 
     @staticmethod
-    def zeroSequences(sequence) -> Tuple[List, List]:
+    def zero_sequences(sequence) -> Tuple[List, List]:
         """
         Determine begins and ends of sequences of zeros in value.
 
@@ -305,7 +305,7 @@ class MessageAnalyzer(ABC):
 
 
     @staticmethod
-    def plateouStart(sequence) -> Tuple[List, List]:
+    def plateau_start(sequence) -> Tuple[List, List]:
         """
         Determine begins of sequences of plateaus in value.
 
@@ -324,7 +324,7 @@ class MessageAnalyzer(ABC):
         return plateau
 
     @staticmethod
-    def separateNaNs(sequence) -> Tuple[List, List]:
+    def separate_nans(sequence) -> Tuple[List, List]:
         """
         Split sequences of NaNs off values to separate segments.
 
@@ -351,7 +351,7 @@ class MessageAnalyzer(ABC):
         return nansep
 
     @staticmethod
-    def reduceNoise(data: list, radius: int):
+    def reduce_noise(data: list, radius: int):
         """
         **depreciated**
 
@@ -394,7 +394,7 @@ class MessageAnalyzer(ABC):
 
 
     @staticmethod
-    def calcEntropy(tokens, alphabet_len = 2):
+    def calc_entropy(tokens, alphabet_len = 2):
         """
         Calculates the entropy within `tokens`.
 
@@ -416,7 +416,7 @@ class MessageAnalyzer(ABC):
         return entropy
 
 
-    def valueDistance(self):
+    def value_distance(self):
         """
         min/max/mean distance of bytes occurring multiple times
 
@@ -488,7 +488,7 @@ class AbstractSegment(ABC):
         return self.length
 
     T = TypeVar('T')
-    def fillCandidate(self, candidate: T) -> T:
+    def fill_candidate(self, candidate: T) -> T:
         """
         If applicable, this method shall ensure that the candidate segment has a filled analyzer that is compatible to
         the one of the current segment instance. Otherwise it should asure that the value property is set to meaningful
@@ -598,7 +598,7 @@ class CorrelatedSegment(AbstractSegment):
     #     """
     #     return int(numpy.nanargmax(self.values))
 
-    def bestMatch(self):
+    def best_match(self):
         """
         :return: index of best match
         """
@@ -607,7 +607,7 @@ class CorrelatedSegment(AbstractSegment):
         else:
             return int(numpy.nanargmin(self.values))
 
-    def fieldCandidate(self):
+    def field_candidate(self):
         """
         Cuts the best fit part from haystack into a separate segment.
 
@@ -617,7 +617,7 @@ class CorrelatedSegment(AbstractSegment):
 
         # TODO There could be more than one close match...
         # and multiple segments/field candidates of the same type, therefore matching the same feature
-        return MessageSegment(NoneAnalysis(self.haystack.message), self.bestMatch(), len(self.feature.values))
+        return MessageSegment(NoneAnalysis(self.haystack.message), self.best_match(), len(self.feature.values))
 
     @property
     def analyzer(self):
@@ -650,8 +650,8 @@ class MessageSegment(AbstractSegment):
 
         # calculate values by the given analysis method, if not provided
         if analyzer.values is None:
-            self._analyzer = MessageAnalyzer.findExistingAnalysis(type(analyzer), analyzer.unit,
-                                                                 analyzer.message, analyzer.analysisParams)
+            self._analyzer = MessageAnalyzer.find_existing_analysis(type(analyzer), analyzer.unit,
+                                                                 analyzer.message, analyzer.analysis_params)
         else:
             self._analyzer = analyzer  # type: MessageAnalyzer
             """kind of the generation method for the contained analysis values"""
@@ -703,7 +703,7 @@ class MessageSegment(AbstractSegment):
 
 
     @property
-    def nextOffset(self):
+    def next_offset(self):
         """
         :return: Offset of the subsequent segment (or pointing one position after the message end)
         """
@@ -745,33 +745,33 @@ class MessageSegment(AbstractSegment):
         return numpy.nanstd(self.values)
 
 
-    def fillCandidate(self, candidate: Union['MessageSegment', AbstractMessage]):
+    def fill_candidate(self, candidate: Union['MessageSegment', AbstractMessage]):
         if isinstance(candidate, MessageSegment):
             # any correlation makes only sense for values originating from the same analysis method.
             if type(candidate.analyzer) != type(self.analyzer) \
-                    or candidate.analyzer.analysisParams != self.analyzer.analysisParams:
+                    or candidate.analyzer.analysis_params != self.analyzer.analysis_params:
                 raise ValueError('The analysis methods of this MessageSegment [{} ({})] and '
                                  'the haystack to correlate it to [{} ({})] are not compatible.'.format(
-                    type(self.analyzer).__name__, ', '.join([str(a) for a in self.analyzer.analysisParams])
-                        if isinstance(candidate.analyzer.analysisParams, Iterable) else 'no parameters',
-                    type(candidate.analyzer).__name__, ', '.join([str(a) for a in candidate.analyzer.analysisParams])
-                        if isinstance(candidate.analyzer.analysisParams, Iterable) else 'no parameters'
+                    type(self.analyzer).__name__, ', '.join([str(a) for a in self.analyzer.analysis_params])
+                        if isinstance(candidate.analyzer.analysis_params, Iterable) else 'no parameters',
+                    type(candidate.analyzer).__name__, ', '.join([str(a) for a in candidate.analyzer.analysis_params])
+                        if isinstance(candidate.analyzer.analysis_params, Iterable) else 'no parameters'
                 ))
             if candidate.values is None:
                 candidate.analyzer.analyze()
         if isinstance(candidate, AbstractMessage):  # make a segment from the whole message
-            analyzer = MessageAnalyzer.findExistingAnalysis(
-                type(self.analyzer), self.analyzer.unit, candidate, self.analyzer.analysisParams)
+            analyzer = MessageAnalyzer.find_existing_analysis(
+                type(self.analyzer), self.analyzer.unit, candidate, self.analyzer.analysis_params)
             candidate = MessageSegment(analyzer, 0, len(candidate.data))
         return candidate
 
 
-    def newAnalysis(self, analyzer: Type[MessageAnalyzer], *analysisParams):
+    def new_analysis(self, analyzer: Type[MessageAnalyzer], *analysisParams):
         """
         :return: Another type of analysis for this message segment
             The analysis parameters need to be set afterwards, if necessary.
         """
-        return MessageSegment(MessageAnalyzer.findExistingAnalysis(
+        return MessageSegment(MessageAnalyzer.find_existing_analysis(
             analyzer, self.analyzer.unit, self.analyzer.message, analysisParams), self.offset, self.length)
 
 
@@ -784,7 +784,7 @@ class MessageSegment(AbstractSegment):
                 if isinstance(self.values, Iterable) and isinstance(self.values[0], float) else str(self.values)
 
         return 'MessageSegment {} bytes at ({}, {}): {:.16}{}'.format(
-            self.length, self.offset, self.nextOffset, self.bytes.hex(),
+            self.length, self.offset, self.next_offset, self.bytes.hex(),
             '...' if self.length > 8 else '') + \
             ' | values: {}'.format(printValues if printValues else 'not set')
 

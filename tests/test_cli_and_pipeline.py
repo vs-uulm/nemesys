@@ -248,12 +248,12 @@ def test_eval_cli_deviation_plot(small_dns_pcap, tmp_path):
 
 def test_single_message_plotter_legacy_methods(synthetic_unknown_pcap, tmp_path):
     import matplotlib.pyplot as plt
-    from nemere.inference.segmentHandler import symbolsFromSegments
+    from nemere.inference.segmentHandler import symbols_from_segments
     from nemere.visualization.singlePlotter import SingleMessagePlotter
 
     specimens = SpecimenLoader(str(synthetic_unknown_pcap), layer=RAW_LAYER)
     direct = run_direct_segmentation(specimens, analyzer="bcdg", sigma=0.6, refinement="original")
-    symbols = symbolsFromSegments(direct.refined_messages)
+    symbols = symbols_from_segments(direct.refined_messages)
 
     # plotAnalysis (single sequence + compareValue + multi sequence)
     plt.figure()

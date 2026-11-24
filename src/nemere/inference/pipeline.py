@@ -20,21 +20,21 @@ from nemere.core.pcap_importer import TOP_LAYER
 from nemere.inference.analyzers import BitCongruenceDeltaGauss, BitCongruenceDeltaGaussLE, ValueVariance
 from nemere.inference.formatRefinement import RelocatePCA
 from nemere.inference.segmentHandler import (
-    baseRefinements,
-    bcDeltaGaussMessageSegmentation,
-    bcDeltaGaussMessageSegmentationLE,
-    charRefinements,
-    entropymergeZeroCharPCAmocoSFrefinements,
-    nemetylRefinements,
-    originalRefinements,
-    pcaMocoRefinements,
-    pcaMocoSFrefinements,
-    pcaPcaRefinements,
-    pcaRefinements,
-    zeroBaseRefinements,
-    zeroPCARefinements,
-    zerocharPCAmocoRefinements,
-    zerocharPCAmocoSFrefinements,
+    base_refinements,
+    bc_delta_gauss_message_segmentation,
+    bc_delta_gauss_message_segmentation_le,
+    char_refinements,
+    entropymerge_zero_char_pca_moco_sf_refinements,
+    nemetyl_refinements,
+    original_refinements,
+    pca_moco_refinements,
+    pca_moco_sf_refinements,
+    pca_pca_refinements,
+    pca_refinements,
+    zero_base_refinements,
+    zero_pca_refinements,
+    zerochar_pca_moco_refinements,
+    zerochar_pca_moco_sf_refinements,
 )
 from nemere.inference.segments import MessageSegment
 from nemere.inference.templates import (
@@ -58,68 +58,68 @@ class RefinementSpec:
 
 REFINEMENT_REGISTRY: Dict[str, RefinementSpec] = {
     "original": RefinementSpec(
-        func=originalRefinements,
+        func=original_refinements,
         description="WOOT 2018 paper: merge/resplit consecutive printable chars",
     ),
     "base": RefinementSpec(
-        func=baseRefinements,
+        func=base_refinements,
         description="Merge/resplit chars + CropDistinct (moco) + CumulativeCharMerger",
     ),
     "nemetyl": RefinementSpec(
-        func=nemetylRefinements,
+        func=nemetyl_refinements,
         description="INFOCOM 2020 paper: base + SplitFixed(0, 1)",
     ),
     "zero": RefinementSpec(
-        func=zeroBaseRefinements,
+        func=zero_base_refinements,
         accepts_little_endian=True,
         description="BlendZeroSlices + base",
     ),
     "zeroPCA": RefinementSpec(
-        func=zeroPCARefinements,
+        func=zero_pca_refinements,
         uses_pca=True,
         accepts_little_endian=True,
         description="BlendZeroSlices + base + 1-pass PCA",
     ),
     "PCA1": RefinementSpec(
-        func=pcaRefinements,
+        func=pca_refinements,
         uses_pca=True,
         accepts_little_endian=True,
         description="1-pass PCA refinement",
     ),
     "PCA": RefinementSpec(
-        func=pcaPcaRefinements,
+        func=pca_pca_refinements,
         uses_pca=True,
         accepts_little_endian=True,
         description="2-pass PCA refinement",
     ),
     "PCAmoco": RefinementSpec(
-        func=pcaMocoRefinements,
+        func=pca_moco_refinements,
         uses_pca=True,
         accepts_little_endian=True,
         description="2-pass PCA + CropDistinct (moco)",
     ),
     "PCAmocoSF": RefinementSpec(
-        func=pcaMocoSFrefinements,
+        func=pca_moco_sf_refinements,
         uses_pca=True,
         accepts_little_endian=True,
         description="1-pass PCA + CropDistinct + SplitFixed v2 (applicable to zeros tokenizer)",
     ),
     "zerocharPCAmoco": RefinementSpec(
-        func=zerocharPCAmocoRefinements,
+        func=zerochar_pca_moco_refinements,
         uses_pca=True,
         accepts_little_endian=True,
         accepts_trace=True,
         description="BlendZeroSlices + CropChars + 2-pass PCA + moco",
     ),
     "zerocharPCAmocoSF": RefinementSpec(
-        func=zerocharPCAmocoSFrefinements,
+        func=zerochar_pca_moco_sf_refinements,
         uses_pca=True,
         accepts_little_endian=True,
         accepts_trace=True,
         description="BlendZeroSlices + CropChars + PCA + moco + SplitFixed v2",
     ),
     "emzcPCAmocoSF": RefinementSpec(
-        func=entropymergeZeroCharPCAmocoSFrefinements,
+        func=entropymerge_zero_char_pca_moco_sf_refinements,
         uses_pca=True,
         accepts_little_endian=True,
         accepts_trace=True,
@@ -359,18 +359,18 @@ def run_direct_segmentation(
     start = time.time()
     if analyzer == "bcdg":
         if little_endian:
-            raw_messages = bcDeltaGaussMessageSegmentationLE(specimens, sigma)
+            raw_messages = bc_delta_gauss_message_segmentation_le(specimens, sigma)
             inference_title = f"bcDeltaGaussLE{sigma:.1f}"
         else:
-            raw_messages = bcDeltaGaussMessageSegmentation(specimens, sigma)
+            raw_messages = bc_delta_gauss_message_segmentation(specimens, sigma)
             inference_title = f"bcDeltaGauss{sigma:.1f}"
     elif analyzer == "value-variance":
         raw_messages = []
         for l4msg in specimens.message_pool.keys():
             ana = ValueVariance(l4msg)
-            ana.setAnalysisParams(steepness)
+            ana.set_analysis_params(steepness)
             ana.analyze()
-            raw_messages.append(ana.messageSegmentation())
+            raw_messages.append(ana.message_segmentation())
         inference_title = f"ValueVariance{steepness}"
     else:
         raise ValueError(f"Unknown analyzer {analyzer!r}. Expected 'bcdg' or 'value-variance'.")
@@ -379,7 +379,7 @@ def run_direct_segmentation(
     if refinement is None or refinement == "none":
         refined_messages: List[Sequence[MessageSegment]] = raw_messages
     elif refinement == "char":
-        refined_messages = charRefinements(raw_messages)
+        refined_messages = char_refinements(raw_messages)
     elif refinement in REFINEMENT_REGISTRY:
         spec = REFINEMENT_REGISTRY[refinement]
         if spec.uses_pca:

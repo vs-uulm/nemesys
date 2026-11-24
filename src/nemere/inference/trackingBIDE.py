@@ -49,23 +49,23 @@ class BIDEracker(object):
         # length: subsequence: (count, message: offset)  (last dict is "support" of length - 1)
         self._subsequenceLookup = dict()
         self._sequenceCount = len(sequences)
-        self.fillL1(sequences)
-        self.printExtensions()
-        self.iterateExtensions()
+        self.fill_l1(sequences)
+        self.print_extensions()
+        self.iterate_extensions()
 
     @property
-    def minSupport(self):
+    def min_support(self):
         """
         :return: Min support threshold: fixed ratio of the number of sequences
         """
         return self._sequenceCount * type(self).MIN_SUPPORT
 
-    def countAllOccurences(self):
+    def count_all_occurrences(self):
         allcounts = {byteValue: count for freqSeq in self._subsequenceLookup.values()
                      for byteValue, (count, occurrences) in freqSeq.items()}
         return sorted(allcounts.items(), key=lambda x: x[1])
 
-    def fillL1(self, sequences: Iterable[HashableByteSequence]):
+    def fill_l1(self, sequences: Iterable[HashableByteSequence]):
         # fill L1 (all one-byte sequences and their positions)
         self._subsequenceLookup[1] = dict()
         for sequence in sequences:
@@ -89,13 +89,13 @@ class BIDEracker(object):
         #         # remove subsequence just added in k if it is not frequent
         #         del subsequenceLookup[1][byteValue]
 
-    def iterateExtensions(self):
+    def iterate_extensions(self):
         logger = logging.getLogger(__name__)
         k = 2
         # iterate ks as long as there are common sequences with length k
         while len(self._subsequenceLookup[k - 1]) > 0:
             self._subsequenceLookup[k] = dict()
-            minSupport = self.minSupport
+            minSupport = self.min_support
             # debug
             if isinstance(self, DynamicBIDEracker):
                 logger.debug(f"k {k:4d} | knee {minSupport:.2f}")
@@ -217,14 +217,14 @@ class BIDEracker(object):
                                     del self._subsequenceLookup[locK][byteValue][1][sequence]
             k += 1
 
-    def printExtensions(self, start=1):
+    def print_extensions(self, start=1):
         for kLoc in range(start, max(self._subsequenceLookup.keys())):
             print("### k:", kLoc)
             print(tabulate(
                 sorted([(cn, bv.hex()) for bv, (cn, sp) in self._subsequenceLookup[kLoc].items()], key=lambda x: x[0])))
 
 
-    def mostFrequent(self, start=1) -> Dict[bytes, Tuple[int, Dict[HashableByteSequence, List[int]]]]:
+    def most_frequent(self, start=1) -> Dict[bytes, Tuple[int, Dict[HashableByteSequence, List[int]]]]:
         """
         :param start: minimum substring length (k) to include
         :return: dict of {byte value: (occurrence count, occurrences in terms of {byte sequence: list of offsets})}
@@ -256,13 +256,13 @@ class DynamicBIDEracker(BIDEracker):
         super().__init__(sequences)
 
     @property
-    def minSupport(self):
+    def min_support(self):
         """
         Dynamically determine min support.
         :return: Min support dynamically determined from the kee of the occurrences distribution.
         """
         # determine k's min support by counting all occurrences
-        allocc = self.countAllOccurences()
+        allocc = self.count_all_occurrences()
         knee = numpy.percentile([count for byteValue, count in allocc], self._percentile)
         return knee
 

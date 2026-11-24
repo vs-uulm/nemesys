@@ -123,7 +123,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     try:
         clusterer = DBSCANadjepsClusterer(dc, nonCharSegs, S=args.sensitivity)
-        clusterer.preventLargeCluster()
+        clusterer.prevent_large_cluster()
     except ClusterAutoconfException as exc:
         print(
             "Initial clustering of the segments in the trace failed. "
@@ -137,7 +137,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.with_plots:
         plot_knee_diagnostics(clusterer, filechecker, run_dir)
 
-    noise, *clusters = clusterer.clusterSimilarSegments(False)
+    noise, *clusters = clusterer.cluster_similar_segments(False)
     inferenceParams = TitleBuilderSens(tokenizer, seg_res.refinement_label, seg_res.sigma, clusterer)
     print(f"{len(clusters)} clusters generated from {len(dc.segments)} distinct segments")
 
@@ -175,16 +175,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         clustermask = {
             segid: f"{ftt}: {clusterStatsLookup[ftt]} seg.s"
             for ftt in selectedClusters
-            for segid in dc.segments2index(ftclusters[ftt])
+            for segid in dc.segments_to_index(ftclusters[ftt])
         }
         clustermask.update({
             segid: "Noise"
-            for segid in dc.segments2index([bs for ftt in omittedClusters for bs in ftclusters[ftt]])
+            for segid in dc.segments_to_index([bs for ftt in omittedClusters for bs in ftclusters[ftt]])
         })
         labels = numpy.array([clustermask[segid] for segid in range(len(dc.segments))])
 
         sdp = DistancesPlotter(specimens, atitle, False)
-        sdp.plotManifoldDistances(dc.segments, dc.distanceMatrix, labels)
+        sdp.plotManifoldDistances(dc.segments, dc.distance_matrix, labels)
         sdp.writeOrShowFigure(run_dir)
         del sdp
 

@@ -17,17 +17,17 @@ from nemere.core.evaluationHelpers import (
 from nemere.core.loader import SpecimenLoader
 from nemere.core.pcap_importer import TOP_LAYER
 from nemere.inference.segmentHandler import (
-    originalRefinements,
-    baseRefinements,
-    nemetylRefinements,
-    pcaRefinements,
-    pcaPcaRefinements,
-    zeroBaseRefinements,
-    zerocharPCAmocoSFrefinements,
-    pcaMocoRefinements,
-    pcaMocoSFrefinements,
-    zerocharPCAmocoRefinements,
-    entropymergeZeroCharPCAmocoSFrefinements,
+    original_refinements,
+    base_refinements,
+    nemetyl_refinements,
+    pca_refinements,
+    pca_pca_refinements,
+    zero_base_refinements,
+    zerochar_pca_moco_sf_refinements,
+    pca_moco_refinements,
+    pca_moco_sf_refinements,
+    zerochar_pca_moco_refinements,
+    entropymerge_zero_char_pca_moco_sf_refinements,
 )
 
 
@@ -278,58 +278,58 @@ def configure_refinement_by_name(
 
     if is_nemesys_or_bide:
         if refinement_name == "original":
-            from_cache.configure_refinement(originalRefinements)
+            from_cache.configure_refinement(original_refinements)
         elif refinement_name == "base":
-            from_cache.configure_refinement(baseRefinements)
+            from_cache.configure_refinement(base_refinements)
         elif refinement_name == "nemetyl":
-            from_cache.configure_refinement(nemetylRefinements)
+            from_cache.configure_refinement(nemetyl_refinements)
         elif refinement_name == "zero":
-            from_cache.configure_refinement(zeroBaseRefinements)
+            from_cache.configure_refinement(zero_base_refinements)
         elif refinement_name == "zeroPCA":
             kw = _build_kwargs()
             from_cache.configure_refinement(
-                lambda i: pcaRefinements(zeroBaseRefinements(i), **kw)
+                lambda i: pca_refinements(zero_base_refinements(i), **kw)
             )
         elif refinement_name == "PCA":
             kw = _build_kwargs()
             kw.pop("trace", None)
-            from_cache.configure_refinement(pcaPcaRefinements, **kw)
+            from_cache.configure_refinement(pca_pca_refinements, **kw)
         elif refinement_name == "PCA1":
             kw = _build_kwargs()
             kw.pop("trace", None)
-            from_cache.configure_refinement(pcaRefinements, **kw)
+            from_cache.configure_refinement(pca_refinements, **kw)
         elif refinement_name == "PCAmoco":
             kw = _build_kwargs()
             kw.pop("trace", None)
-            from_cache.configure_refinement(pcaMocoRefinements, **kw)
+            from_cache.configure_refinement(pca_moco_refinements, **kw)
         elif refinement_name == "PCAmocoSF":
             kw = _build_kwargs()
             kw.pop("trace", None)
-            from_cache.configure_refinement(pcaMocoSFrefinements, **kw)
+            from_cache.configure_refinement(pca_moco_sf_refinements, **kw)
         elif refinement_name == "zerocharPCAmoco":
-            from_cache.configure_refinement(zerocharPCAmocoRefinements, **_build_kwargs())
+            from_cache.configure_refinement(zerochar_pca_moco_refinements, **_build_kwargs())
         elif refinement_name == "zerocharPCAmocoSF":
-            from_cache.configure_refinement(zerocharPCAmocoSFrefinements, **_build_kwargs())
+            from_cache.configure_refinement(zerochar_pca_moco_sf_refinements, **_build_kwargs())
         elif refinement_name == "emzcPCAmocoSF":
-            from_cache.configure_refinement(entropymergeZeroCharPCAmocoSFrefinements, **_build_kwargs())
+            from_cache.configure_refinement(entropymerge_zero_char_pca_moco_sf_refinements, **_build_kwargs())
     elif is_zeros:
         if refinement_name == "zero" or refinement_name == "base":
-            from_cache.configure_refinement(zeroBaseRefinements)
+            from_cache.configure_refinement(zero_base_refinements)
         elif refinement_name == "zeroPCA":
             kw = _build_kwargs()
-            from_cache.configure_refinement(pcaPcaRefinements, **kw)
+            from_cache.configure_refinement(pca_pca_refinements, **kw)
         elif refinement_name == "PCA1":
             kw = _build_kwargs()
             kw.pop("trace", None)
-            from_cache.configure_refinement(pcaRefinements, **kw)
+            from_cache.configure_refinement(pca_refinements, **kw)
         elif refinement_name == "PCAmocoSF":
             kw = _build_kwargs()
             kw.pop("trace", None)
-            from_cache.configure_refinement(pcaMocoSFrefinements, **kw)
+            from_cache.configure_refinement(pca_moco_sf_refinements, **kw)
         elif refinement_name == "zerocharPCAmocoSF":
-            from_cache.configure_refinement(zerocharPCAmocoSFrefinements, **_build_kwargs())
+            from_cache.configure_refinement(zerochar_pca_moco_sf_refinements, **_build_kwargs())
         elif refinement_name == "emzcPCAmocoSF":
-            from_cache.configure_refinement(entropymergeZeroCharPCAmocoSFrefinements, **_build_kwargs())
+            from_cache.configure_refinement(entropymerge_zero_char_pca_moco_sf_refinements, **_build_kwargs())
 
 
 @dataclass

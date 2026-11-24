@@ -11,7 +11,7 @@ from networkx import Graph
 from networkx.algorithms.components.connected import connected_components
 from tabulate import tabulate
 
-from nemere.inference.segmentHandler import segments2types, filterChars
+from nemere.inference.segmentHandler import segments_to_types, filter_chars
 from nemere.inference.segments import MessageSegment, TypedSegment, AbstractSegment
 from nemere.inference.templates import DelegatingDC, AbstractClusterer, Template, TypedTemplate, FieldTypeTemplate
 from nemere.core.loader import SpecimenLoader
@@ -146,12 +146,12 @@ class SegmentClusterCauldron(object):
         self.clusterer = clusterer
 
         print("Clustering segments...")
-        self.noise, *self.clusters = clusterer.clusterSimilarSegments(False)
+        self.noise, *self.clusters = clusterer.cluster_similar_segments(False)
         if any(isinstance(seg, Template) for seg in clusterer.segments):
             distinct = "distinct "
         else:
-            dc = self.clusterer.distanceCalculator
-            self.noise = list({ dc.segments[dc.segments2index([tSegment])[0]] for tSegment in self.noise })
+            dc = self.clusterer.distance_calculator
+            self.noise = list({ dc.segments[dc.segments_to_index([tSegment])[0]] for tSegment in self.noise })
             distinct = ""
         print("{} clusters generated from {} {}segments".format(len(self.clusters), len(clusterer.segments), distinct))
         self.unisegClusters  = None  # type: Union[None, SegmentClusters]
@@ -169,7 +169,7 @@ class SegmentClusterCauldron(object):
         for idx, seg in reversed(list(enumerate(self.noise.copy()))):  # type: int, MessageSegment
             freqThresh = math.log(len(self.clusterer.segments))
             if isinstance(seg, Template):
-                if len(seg.baseSegments) > freqThresh:
+                if len(seg.base_segments) > freqThresh:
                     self.clusters.append([self.noise.pop(idx)])  # .baseSegments
 
     def appendCharSegments(self, charSegments: List[AbstractSegment]):
@@ -198,14 +198,14 @@ class SegmentClusterCauldron(object):
             ( self._clusterLabel(segs), type(self)._segmentsLabels(segs) )
             for segs in self.clusters
         ]
-        dc = self.clusterer.distanceCalculator
+        dc = self.clusterer.distance_calculator
         self.unisegClusters = SegmentClusters(dc)
         for cLabel, elements in segmentClusters:
             # consolidates multiple (raw) segments in their respective templates,
             #     while using a set to distinguish multiple identical templates with different labels
             # TODO this is somewhat strange, since it assumes that the same segment
             #  can appear multiple times across clusters. I don't remember, why I thought this is necessary.
-            uniqueSegments = {(sLabel, dc.segments[dc.segments2index([tSegment])[0]])
+            uniqueSegments = {(sLabel, dc.segments[dc.segments_to_index([tSegment])[0]])
                               for sLabel, tSegment in elements}
             self.unisegClusters.append((cLabel, sorted(uniqueSegments, key=lambda x: x[1].values)))
         self.__mixed()
@@ -235,19 +235,19 @@ class SegmentClusterCauldron(object):
         """
         Fill lists with clusters that contain at least three distinct values (regular) and less (singular).
         """
-        self.regularClusters = SegmentClusters(self.clusterer.distanceCalculator)
-        self.singularClusters = SegmentClusters(self.clusterer.distanceCalculator)
+        self.regularClusters = SegmentClusters(self.clusterer.distance_calculator)
+        self.singularClusters = SegmentClusters(self.clusterer.distance_calculator)
         for uc in self.unisegClusters:
             if len({seg[1].bytes for seg in uc[1]}) > 3:
                 self.regularClusters.append(uc)
             else:
                 self.singularClusters.append(uc)
         # redundantly store regular clusters before any mering and splitting
-        self.originalRegularClusters = SegmentClusters(self.clusterer.distanceCalculator)
+        self.originalRegularClusters = SegmentClusters(self.clusterer.distance_calculator)
         self.originalRegularClusters.extend(self.regularClusters)
         self.regularClusters.mergeOnDensity()
         self.regularClusters.splitOnOccurrence()
-        self.unisegClusters = SegmentClusters(self.clusterer.distanceCalculator)
+        self.unisegClusters = SegmentClusters(self.clusterer.distance_calculator)
         self.unisegClusters.extend(self.regularClusters)
         self.unisegClusters.extend(self.singularClusters)
 
@@ -290,7 +290,7 @@ class SegmentClusterCauldron(object):
             cLabel.analysis_title = self._analysisTitle
             cLabel.lengthsString = " ".join(SegmentClusterCauldron.truncateList({seg.length for seg in cluster}))
             cLabel.clusterSize = len(cluster)
-            cLabel.maxDist = self.clusterer.distanceCalculator.distancesSubset(cluster).max()
+            cLabel.maxDist = self.clusterer.distance_calculator.distances_subset(cluster).max()
             return cLabel
 
     def exportAsTemplates(self):
@@ -311,9 +311,9 @@ class SegmentClusterCauldron(object):
                 "+".join(self.singularClusters[i][0].clusterNumber for i in self.singularClusters.clusterIndices))
             singularLabel.analysis_title = "singular"
             singularLabel.clusterSize = sum(
-                len(e.baseSegments) if isinstance(e, Template) else 1 for e in singularElements)
+                len(e.base_segments) if isinstance(e, Template) else 1 for e in singularElements)
             # noinspection PyArgumentList
-            singularLabel.maxDist = self.clusterer.distanceCalculator.distancesSubset(singularElements).max()
+            singularLabel.maxDist = self.clusterer.distance_calculator.distances_subset(singularElements).max()
             singularLabel.lengthsString = " ".join(SegmentClusterCauldron.truncateList({
                 seg.length for seg in singularElements}))
             ftype = FieldTypeTemplate(singularElements)
@@ -342,7 +342,7 @@ class TypedSegmentClusterCauldron(SegmentClusterCauldron):
             "annotated with there true data type. See annotateFieldTypes()"
         super().__init__(clusterer,analysisTitle)
 
-    def segments2clusteredTypes(self):
+    def segments_to_clustered_types(self):
         """
         :return: List/Tuple structure of annotated analyses, clusters, and segments.
         List [ of
@@ -378,7 +378,7 @@ class TypedSegmentClusterCauldron(SegmentClusterCauldron):
     @staticmethod
     def _segmentsLabels(cluster: List[TypedSegment]):
         """Generate a label for each segment in the given cluster. The order of segments is NOT retained!"""
-        typeGroups = segments2types(cluster)
+        typeGroups = segments_to_types(cluster)
         labeledSegments = list()
         for ftype, tsegs in typeGroups.items():  # [label, segments]
             occurence = len(tsegs)
@@ -405,7 +405,7 @@ class TypedSegmentClusterCauldron(SegmentClusterCauldron):
         :param cluster: List of typed segments
         :return: Sorted list of most frequent types as tuples of a type and its count.
         """
-        typeGroups = segments2types(cluster)
+        typeGroups = segments_to_types(cluster)
         return sorted(((ftype, len(tsegs)) for ftype, tsegs in typeGroups.items()),
                                    key=lambda x: -x[1])
 
@@ -424,7 +424,7 @@ class TypedSegmentClusterCauldron(SegmentClusterCauldron):
         #  and we need to check all groups/clusters for the basesegments of the template (seg).
         if isinstance(seg, Template):
             inGroup = None  # type: Union[None, str]
-            for bs in seg.baseSegments:
+            for bs in seg.base_segments:
                 if bs in self.noise:
                     inGroup = str(self._clusterLabel(self.noise))
                 for i in self.unisegClusters.clusterIndices:
@@ -574,7 +574,7 @@ class SegmentClusterContainer(MutableSequence):
         :param i: Cluster index.
         :return: Dissimilarity matrix for the cluster with the given index.
         """
-        return self._distanceCalculator.distancesSubset(self.clusterElements(i))
+        return self._distanceCalculator.distances_subset(self.clusterElements(i))
 
     def __repr__(self):
         """
@@ -598,9 +598,9 @@ class SegmentClusterContainer(MutableSequence):
         cLabel = ClusterLabel(clusterNumber)
         cLabel.analysis_title = analysisTitle
         cLabel.lengthsString = " ".join(SegmentClusterCauldron.truncateList({seg.length for l, seg in subc}))
-        cLabel.clusterSize = sum(len(e.baseSegments) if isinstance(e, Template) else 1 for e in subc)
+        cLabel.clusterSize = sum(len(e.base_segments) if isinstance(e, Template) else 1 for e in subc)
         # noinspection PyArgumentList
-        cLabel.maxDist = self._distanceCalculator.distancesSubset([seg for l, seg in subc]).max()
+        cLabel.maxDist = self._distanceCalculator.distances_subset([seg for l, seg in subc]).max()
         if hasGT:
             # noinspection PyTypeChecker
             typedSegs = [seg for l, seg in subc]  # type: List[TypedSegment]
@@ -628,7 +628,7 @@ class SegmentClusterContainer(MutableSequence):
                 subcA = list()  # type: List[Tuple[str, Union[AbstractSegment, Template]]]
                 subcB = list()  # type: List[Tuple[str, Union[AbstractSegment, Template]]]
                 for l,e in self[i][1]:
-                    if isinstance(e, Template) and len(e.baseSegments) > pivot:
+                    if isinstance(e, Template) and len(e.base_segments) > pivot:
                         subcA.append((l,e))
                     else:
                         subcB.append((l,e))
@@ -657,7 +657,7 @@ class SegmentClusterContainer(MutableSequence):
         maxdists = [self.maxDist(i) for i in self.clusterIndices]
 
         trils = [self.trilFlat(i) for i in self.clusterIndices]
-        cpDists = { (i, j): self._distanceCalculator.distancesSubset(self.clusterElements(i), self.clusterElements(j))
+        cpDists = { (i, j): self._distanceCalculator.distances_subset(self.clusterElements(i), self.clusterElements(j))
             for i, j in combinations(self.clusterIndices, 2) }
 
         # In case of empty dissimilarities, the median may be requested from an empty list.
@@ -765,7 +765,7 @@ class SegmentClusterContainer(MutableSequence):
         :param i: Cluster index
         :return: The numbers of occurrences of distinct values (not the values themselves!)
         """
-        return [len(e.baseSegments) if isinstance(e, Template) else 1 for e in self.clusterElements(i)]
+        return [len(e.base_segments) if isinstance(e, Template) else 1 for e in self.clusterElements(i)]
 
     def occurrenceSum(self, i: int):
         """
@@ -931,7 +931,7 @@ class SegmentClusterContainer(MutableSequence):
         :param i: Cluster index.
         :return: Number of character segments in cluster i.
         """
-        return len(filterChars(self.clusterElements(i)))
+        return len(filter_chars(self.clusterElements(i)))
 
     @staticmethod
     def mostFrequentTypes(cluster: List[Tuple[str, TypedSegment]]):
@@ -957,7 +957,7 @@ class SegmentClusterContainer(MutableSequence):
         cmi = self.clusterElements(i)
         idxi = sorted(range(len(cmi)), key=lambda x: dfari[x])
         sfari = [cmi[e] for e in idxi]
-        return self._distanceCalculator.distancesSubset(sfari)
+        return self._distanceCalculator.distances_subset(sfari)
 
     def traceMeanDiff(self, i: int):
         """
@@ -1185,7 +1185,7 @@ class SegmentClusters(SegmentClusterContainer):
         postfix = ""
         fnLabels = None
         if comparator:
-            fnLabels = [set([comparator.lookupField(bs)[1] for bs in seg.baseSegments]
+            fnLabels = [set([comparator.lookupField(bs)[1] for bs in seg.base_segments]
                             if isinstance(seg, Template) else [comparator.lookupField(seg)[1]]) for seg in dists]
             fnLabels = [next(iter(fl)) if len(fl) == 1 else repr(fl)[1:-1].replace("'", "") for fl in fnLabels]
             postfix = "-fnLabeled"
@@ -1249,7 +1249,7 @@ class SegmentClusters(SegmentClusterContainer):
                 if len(self.clusterElements(i)) < sampleSize:
                     print("Ignoring cluster", cl, "with element count", len(self.clusterElements(i)))
                     continue
-                dists = self._distanceCalculator.distancesSubset(
+                dists = self._distanceCalculator.distances_subset(
                     numpy.random.choice(self.clusterElements(i), sampleSize, False))
             else:
                 dists = self.dcSubMatrix(i)
@@ -1544,7 +1544,7 @@ class SegmentClusters(SegmentClusterContainer):
         maxdists = [self.maxDist(i) for i in self.clusterIndices]
 
         trils = [self.trilFlat(i) for i in self.clusterIndices]
-        cpDists = { (i, j): self._distanceCalculator.distancesSubset(self.clusterElements(i), self.clusterElements(j))
+        cpDists = { (i, j): self._distanceCalculator.distances_subset(self.clusterElements(i), self.clusterElements(j))
             for i, j in combinations(self.clusterIndices, 2) }
         # plt.plot(*ecdf(next(iter(cpDists.values())).flat))
 

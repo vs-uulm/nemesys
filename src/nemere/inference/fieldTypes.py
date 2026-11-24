@@ -31,7 +31,7 @@ class BaseTypeMemento(object):
         return self.__length
 
     @property
-    def typeID(self, short=True):
+    def type_id(self, short=True):
         """
         :param short: Use only the last half (4 bytes) of the hash
         :return: As an identifier use the hash of the fieldtype value
@@ -40,7 +40,7 @@ class BaseTypeMemento(object):
         return tid[-8:] if short else tid
 
     def __repr__(self):
-        return "FieldTypeMemento " + self.typeID + " for " + self.fieldtype
+        return "FieldTypeMemento " + self.type_id + " for " + self.fieldtype
 
 
 class FieldTypeMemento(BaseTypeMemento):
@@ -70,10 +70,10 @@ class FieldTypeMemento(BaseTypeMemento):
     'from inference.templates import FieldTypeTemplate'
     # noinspection PyUnresolvedReferences
     @staticmethod
-    def fromTemplate(ftt: 'FieldTypeTemplate'):
+    def from_template(ftt: 'FieldTypeTemplate'):
         ftm = FieldTypeMemento(ftt.mean, ftt.stdev, ftt.cov, ftt.fieldtype,
-                               type(ftt.baseSegments[0].analyzer), ftt.baseSegments[0].analyzer.analysisParams,
-                               ftt.baseSegments[0].analyzer.unit,
+                               type(ftt.base_segments[0].analyzer), ftt.base_segments[0].analyzer.analysis_params,
+                               ftt.base_segments[0].analyzer.unit,
                                confidenceWeight=ftt._confidenceWeight)
         return ftm
 
@@ -128,26 +128,26 @@ class FieldTypeMemento(BaseTypeMemento):
         return self._mean - self.stdev
 
     @property
-    def analyzerClass(self) -> Type[MessageAnalyzer]:
+    def analyzer_class(self) -> Type[MessageAnalyzer]:
         """
         :return: The type of the analyzer
         """
         return self._analyzerClass
 
-    def recreateAnalyzer(self, message: AbstractMessage) -> MessageAnalyzer:
+    def recreate_analyzer(self, message: AbstractMessage) -> MessageAnalyzer:
         """
         Recreate an analyzer of the type and configuration given in this memento instance.
 
         :param message: The message to create the analyzer for.
         :return: The newly created analyzer instance.
         """
-        return MessageAnalyzer.findExistingAnalysis(self._analyzerClass, self._unit, message, self._analysisParams)
+        return MessageAnalyzer.find_existing_analysis(self._analyzerClass, self._unit, message, self._analysisParams)
 
     def __len__(self):
         return len(self._mean)
 
     @property
-    def typeID(self, short=True) -> str:
+    def type_id(self, short=True) -> str:
         """
         :param short: Use only the last half (4 bytes) of the hash
         :return: As an identifier use the hash of the mean values
@@ -156,7 +156,7 @@ class FieldTypeMemento(BaseTypeMemento):
         return tid[-8:] if short else tid
 
     @property
-    def codePersist(self) -> str:
+    def code_persist(self) -> str:
         """:return: Python code to persist this Memento"""
         weightArg = f", confidenceWeight={self._confidenceWeight}" if self._confidenceWeight is not None else ""
         return "{}(numpy.array({}), numpy.array({}), numpy.array({}), '{}', {}, {}, {}{})".format(
@@ -179,7 +179,7 @@ class FieldTypeMemento(BaseTypeMemento):
         return scipy.spatial.distance.mahalanobis(self.mean, vector, self.picov)
 
     @property
-    def confidenceWeight(self) -> float:
+    def confidence_weight(self) -> float:
         """
         Multiplier applied to the Mahalanobis distance in :meth:`confidence`.
         Defaults to 2.0 for ``fieldtype == "id"`` (reducing confidence because smaller values
@@ -189,8 +189,8 @@ class FieldTypeMemento(BaseTypeMemento):
             return self._confidenceWeight
         return 2.0 if self.fieldtype == "id" else 1.0
 
-    @confidenceWeight.setter
-    def confidenceWeight(self, value: Optional[float]):
+    @confidence_weight.setter
+    def confidence_weight(self, value: Optional[float]):
         self._confidenceWeight = None if value is None else float(value)
 
     def confidence(self, vector: Iterable[float]) -> numpy.ndarray:
@@ -200,7 +200,7 @@ class FieldTypeMemento(BaseTypeMemento):
             Computed as ``self.mahalanobis(vector) * self.confidenceWeight``
             (smaller value => higher confidence).
         """
-        return self.mahalanobis(vector) * self.confidenceWeight
+        return self.mahalanobis(vector) * self.confidence_weight
 
 
 
@@ -225,7 +225,7 @@ class RecognizedVariableLengthField(object):
             self.template.fieldtype, self.position, self.end, self.confidence)
 
 
-    def isOverlapping(self, otherField: 'RecognizedField') -> bool:
+    def is_overlapping(self, otherField: 'RecognizedField') -> bool:
         """
         Determines whether the current recognized field overlaps with a given other field.
 
@@ -240,7 +240,7 @@ class RecognizedVariableLengthField(object):
             return False
 
 
-    def toSegment(self, fallbackAnalyzer:Type[MessageAnalyzer]=Value,
+    def to_segment(self, fallbackAnalyzer:Type[MessageAnalyzer]=Value,
                   fallbackUnit: int=MessageAnalyzer.U_BYTE, fallbackParams: Tuple=()) -> TypedSegment:
         """
         Convertes this object to a MessageSegment. Uses the analyzer stored in the object's template
@@ -252,11 +252,11 @@ class RecognizedVariableLengthField(object):
         :return: A segment anotated with this templates fieldtype.
         """
         if isinstance(self.template, FieldTypeMemento):
-            analyzer = self.template.recreateAnalyzer(self.message)
+            analyzer = self.template.recreate_analyzer(self.message)
         else:
             # With out a FieldTypeMemento we have no information about the original analyzer, and probably there never
             #   has existed any, e.g. for char and flag heuristics. Therefore define a fallback.
-            analyzer = MessageAnalyzer.findExistingAnalysis(
+            analyzer = MessageAnalyzer.find_existing_analysis(
                 fallbackAnalyzer, fallbackUnit, self.message, fallbackParams)
         return TypedSegment(analyzer, self.position, len(self.template), self.template.fieldtype)
 
@@ -289,25 +289,25 @@ class ValueFieldTypeRecognizer(ABC):
     The templates to recognize must be provided in a subclass into the class variable `fieldtypeTemplates` as
     list of `FieldTypeMemento`s.
     """
-    fieldtypeTemplates = None  # type: List[FieldTypeMemento]
+    fieldtype_templates = None  # type: List[FieldTypeMemento]
 
     def __init__(self, analyzer: MessageAnalyzer):
         self._analyzer = analyzer
-        for ftt in type(self).fieldtypeTemplates:
-            assert ftt.analyzerClass == type(analyzer), \
+        for ftt in type(self).fieldtype_templates:
+            assert ftt.analyzer_class == type(analyzer), \
                 "The given analyzer is not compatible to the existing templates."
 
     @property
     def message(self):
         return self._analyzer.message
 
-    def findInMessage(self, fieldtypeTemplate: FieldTypeMemento):
+    def find_in_message(self, fieldtypeTemplate: FieldTypeMemento):
         """
 
         :param fieldtypeTemplate:
         :return: list of (position, confidence) for all offsets.
         """
-        assert fieldtypeTemplate.analyzerClass == type(self._analyzer)
+        assert fieldtypeTemplate.analyzer_class == type(self._analyzer)
 
         # position, confidence
         posCon = list()
@@ -321,13 +321,13 @@ class ValueFieldTypeRecognizer(ABC):
 
         return posCon
 
-    def charsInMessage(self) -> List[RecognizedField]:
+    def chars_in_message(self) -> List[RecognizedField]:
         """
         Mark recognized char sequences.
 
         :return: list of recognized char sequences with the constant confidence of 0.2
         """
-        from nemere.inference.segmentHandler import isExtendedCharSeq
+        from nemere.inference.segmentHandler import is_extended_char_seq
 
         confidence = 0.2
         offset = 0
@@ -344,7 +344,7 @@ class ValueFieldTypeRecognizer(ABC):
                     and b"\x00\x00" not in self.message.data[offset:offset + minLen]:
                 add2len = 0
                 while offset + minLen + add2len <= len(self.message.data) \
-                        and isExtendedCharSeq(self.message.data[offset:offset + minLen + add2len], minLen=6):
+                        and is_extended_char_seq(self.message.data[offset:offset + minLen + add2len], minLen=6):
                     add2len += 1
                     # end chunk if zero byte or double zero for a likely UTF16 is hit
                     # // xx 00 00
@@ -357,7 +357,7 @@ class ValueFieldTypeRecognizer(ABC):
                         break
                 chunkLen = minLen + add2len - 1
                 chunk = self.message.data[offset:offset + chunkLen]
-                if isExtendedCharSeq(chunk, minLen=6):
+                if is_extended_char_seq(chunk, minLen=6):
                     recognizedChars.append(
                         RecognizedField(self.message, BaseTypeMemento("chars", chunkLen), offset, confidence))
                     offset += minLen + add2len
@@ -367,7 +367,7 @@ class ValueFieldTypeRecognizer(ABC):
                 offset += 1
         return recognizedChars
 
-    def flagsInMessage(self) -> List[RecognizedField]:
+    def flags_in_message(self) -> List[RecognizedField]:
         """
         Mark probable flag byte pairs.
         Recognizes probable flag bytes by not exceeding the number of 2 bits set per byte.
@@ -399,7 +399,7 @@ class ValueFieldTypeRecognizer(ABC):
             offset += 1
         return recognizedFlags
 
-    def recognizedFields(self, confidenceThreshold = None) -> Dict[FieldTypeMemento, List[RecognizedField]]:
+    def recognized_fields(self, confidenceThreshold = None) -> Dict[FieldTypeMemento, List[RecognizedField]]:
         """
         Most probable inferred field structure: The field template positions with the highest confidence for a match.
         Iterate starting from the most confident match and removing all further matches that overlap with this high
@@ -414,14 +414,14 @@ class ValueFieldTypeRecognizer(ABC):
         """
         applConfThre = confidenceThreshold
         mostConfident = dict()
-        for ftMemento in type(self).fieldtypeTemplates:
+        for ftMemento in type(self).fieldtype_templates:
             if confidenceThreshold is None:
                 applConfThre = 20/numpy.log(ftMemento.stdev.mean())
-            confidences = self.findInMessage(ftMemento)
+            confidences = self.find_in_message(ftMemento)
             mostConfident[ftMemento] = [RecognizedField(self.message, ftMemento, pos, con)
                                         for pos, con in enumerate(confidences) if con < applConfThre]
-        mostConfident[BaseTypeMemento("chars")] = self.charsInMessage()
-        mostConfident[BaseTypeMemento("flags")] = self.flagsInMessage()
+        mostConfident[BaseTypeMemento("chars")] = self.chars_in_message()
+        mostConfident[BaseTypeMemento("flags")] = self.flags_in_message()
         return mostConfident
 
 

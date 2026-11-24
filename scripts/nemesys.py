@@ -33,7 +33,7 @@ from nemere.inference.pipeline import (
     run_cached_pipeline,
     run_direct_segmentation,
 )
-from nemere.inference.segmentHandler import symbolsFromSegments
+from nemere.inference.segmentHandler import symbols_from_segments
 from nemere.inference.templates import ClusterAutoconfException
 from nemere.visualization.simplePrint import SegmentPrinter
 
@@ -127,9 +127,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         collected_subclusters = result.collected_subclusters
         print(f"Segmented and refined in {result.refinement_time:.3f}s")
 
-        pca_relocators = [a.similarSegments for a in collected_subclusters if isinstance(a, RelocatePCA)]
+        pca_relocators = [a.similar_segments for a in collected_subclusters if isinstance(a, RelocatePCA)]
         if pca_relocators:
-            relevant_subclusters, _eigen_vnv, _scree_knees = RelocatePCA.filterRelevantClusters(pca_relocators)
+            relevant_subclusters, _eigen_vnv, _scree_knees = RelocatePCA.filter_relevant_clusters(pca_relocators)
 
         report_ts_dir = filechecker.report_with_timestamp(result.refinement_title)
         if collected_subclusters:
@@ -164,9 +164,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         tikz_folder = args.output_dir or defaultReportFolder
 
     symbols: Optional[List[Symbol]] = (
-        symbolsFromSegments(segmentsPerMsg) if segmentsPerMsg is not None else None
+        symbols_from_segments(segmentsPerMsg) if segmentsPerMsg is not None else None
     )
-    refinedSymbols: List[Symbol] = symbolsFromSegments(refinedPerMsg)
+    refinedSymbols: List[Symbol] = symbols_from_segments(refinedPerMsg)
 
     # Output visualization of at most 100 messages on terminal and short messages into TikZ file
     segprint = SegmentPrinter(refinedPerMsg)

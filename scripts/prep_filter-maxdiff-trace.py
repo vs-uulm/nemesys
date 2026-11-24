@@ -25,7 +25,7 @@ from nemere.validation.dissectorMatcher import MessageComparator
 from nemere.validation import DissectionInvalidError
 from nemere.inference.segments import MessageSegment
 from nemere.inference.analyzers import Value
-from nemere.inference.segmentHandler import bcDeltaGaussMessageSegmentation, baseRefinements
+from nemere.inference.segmentHandler import bc_delta_gauss_message_segmentation, base_refinements
 from nemere.inference.templates import DelegatingDC, Template
 
 
@@ -72,10 +72,10 @@ def canberraDissimFilter(specimens: BaseLoader, packetcount: int):
     dc = DelegatingDC(oneSegPerMsg)
     # get packetcount largest mean dissimilarities from matrix -> msg-indices.
     preFilteredMsgs = [msg for msg, meanDiss in
-        sorted(((msg, meanDiss) for msg, meanDiss in zip(dc.segments, dc.distanceMatrix.mean(axis=0))),
+        sorted(((msg, meanDiss) for msg, meanDiss in zip(dc.segments, dc.distance_matrix.mean(axis=0))),
                key=lambda x: x[1])[-packetcount:]]
     # replace all templates by one of their base segments. The other messages are duplicates and should be removed.
-    filteredMsgs = [msg.baseSegments[0] if isinstance(msg, Template) else msg for msg in preFilteredMsgs]
+    filteredMsgs = [msg.base_segments[0] if isinstance(msg, Template) else msg for msg in preFilteredMsgs]
     return filteredMsgs
 
 # noinspection PyShadowingNames
@@ -195,8 +195,8 @@ if __name__ == '__main__':
     # get segments from messages and their common values
     specimens = SpecimenLoader(pcapfilename, args.layer)
     if args.filter in filterOptions[1:]:  # only the second two filters need segments.
-        segmentsPerMsg = bcDeltaGaussMessageSegmentation(specimens, sigma)
-        refinedPerMsg = baseRefinements(segmentsPerMsg)
+        segmentsPerMsg = bc_delta_gauss_message_segmentation(specimens, sigma)
+        refinedPerMsg = base_refinements(segmentsPerMsg)
 
     print("Filter messages by", end=" ")
     filterduration = time.time()

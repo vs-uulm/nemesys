@@ -124,9 +124,9 @@ def markSegmentInMessage(segment: Union[MessageSegment, Template]):
     :param segment: The segment to be marked. The message is implicitly extracted from the object.
     """
     if isinstance(segment, MessageSegment):
-        printMarkedBytesInMessage(segment.message, segment.offset, segment.nextOffset)
+        printMarkedBytesInMessage(segment.message, segment.offset, segment.next_offset)
     else:
-        for bs in segment.baseSegments:
+        for bs in segment.base_segments:
             markSegmentInMessage(bs)
 
 
@@ -145,7 +145,7 @@ def markSegNearMatch(segment: Union[Iterable[MessageSegment], MessageSegment, Te
         marked within the print of the message it is originated from.
     """
     if isinstance(segment, Template):
-        segs = segment.baseSegments
+        segs = segment.base_segments
     elif isinstance(segment, Iterable):
         segs = segment
     else:
@@ -155,11 +155,11 @@ def markSegNearMatch(segment: Union[Iterable[MessageSegment], MessageSegment, Te
     for seg in segs:
         inf4seg = inferred4segment(seg, segmentedMessages)
         if isinstance(withContext, int):
-            context = (seg.offset - withContext, seg.nextOffset + withContext)
+            context = (seg.offset - withContext, seg.next_offset + withContext)
         else:
             context = None
         cprinter = ComparingPrinter(comparator, [inf4seg])
-        cprinter.toConsole([seg.message], (seg.offset, seg.nextOffset), context)
+        cprinter.toConsole([seg.message], (seg.offset, seg.next_offset), context)
 
     # # # # # Alternatives and usage examples:
     #
@@ -238,7 +238,7 @@ class SegmentPrinter(object):
     def _prepareMark(mark: Union[Tuple[int,int], MessageSegment], absSlice: Tuple[int,int]):
         if mark is not None:
             if isinstance(mark, MessageSegment):
-                mark = mark.offset, mark.nextOffset
+                mark = mark.offset, mark.next_offset
             assert mark[0] >= absSlice[0], repr(mark) + "not valid with message slice" + repr(absSlice)
             assert mark[1] <= absSlice[1], repr(mark) + "not valid with message slice" + repr(absSlice)
         return mark
@@ -258,7 +258,7 @@ class SegmentPrinter(object):
         return ifs
 
     def _inferredFieldEnds(self, message: AbstractMessage):
-        ife = [seg.nextOffset for seg in self._segmentedMessages[message]]
+        ife = [seg.next_offset for seg in self._segmentedMessages[message]]
         return ife
 
     def toConsole(self, selectMessages: Iterable[AbstractMessage]=None, mark: Union[Tuple[int,int], MessageSegment]=None,
@@ -376,7 +376,7 @@ class SegmentPrinter(object):
             # have a frame around each inferred field
             fitnodes = list()
             for seg in isegs:
-                nextoffsetnode = seg.nextOffset if seg.nextOffset <= len(seg.message.data) else len(seg.message.data)
+                nextoffsetnode = seg.next_offset if seg.next_offset <= len(seg.message.data) else len(seg.message.data)
                 fitnodes.append(
                     f'\\node[fit=(m{msgid}f{seg.offset + 1})(m{msgid}f{nextoffsetnode}), tfe] {{}};'
                 )
@@ -484,7 +484,7 @@ class FieldtypeHelper(object):
     @classmethod
     def _recurseSegments2Labels(cls, template: Template):
         """Used by classes like FieldtypeComparingPrinter"""
-        for bs in template.baseSegments:
+        for bs in template.base_segments:
             if isinstance(bs, MessageSegment):
                 yield bs
             else:
@@ -500,7 +500,7 @@ class FieldtypeHelper(object):
         self.segmented_messages = sortedSegments
 
     def _recurseTemplates(self, template: Template):
-        for bs in template.baseSegments:
+        for bs in template.base_segments:
             if isinstance(bs, MessageSegment):
                 self.segmented_messages[bs.message].append(bs)
             else:

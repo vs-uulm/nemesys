@@ -446,27 +446,27 @@ True field type colors:\\\\
         # the largest true offset smaller or equal to the given segment start
         beforeOff = max([0] + [trueOff for trueOff in fieldSequence if trueOff <= segment.offset])
         # the smallest true offset larger or equal to the given segment end
-        afterOff = min([trueOff for trueOff in fieldSequence if trueOff >= segment.nextOffset] +
+        afterOff = min([trueOff for trueOff in fieldSequence if trueOff >= segment.next_offset] +
                        [len(segment.message.data)])
         # true offsets fully enclosed in the inferred segment
-        enclosed = sorted(trueOff for trueOff in fieldSequence if segment.offset < trueOff < segment.nextOffset)
+        enclosed = sorted(trueOff for trueOff in fieldSequence if segment.offset < trueOff < segment.next_offset)
 
         # longest overlap
         overlapStart, overlapEnd = 0, 0
-        for start, end in zip([segment.offset] + enclosed, enclosed + [segment.nextOffset]):
+        for start, end in zip([segment.offset] + enclosed, enclosed + [segment.next_offset]):
             if overlapEnd - overlapStart < end - start:
                 overlapStart, overlapEnd = start, end
 
         # if more than half of the longest overlap is outside of the inferred segment, there is no type match
         if overlapStart == segment.offset and (overlapEnd - beforeOff)/(overlapEnd - overlapStart) <= .5 \
-                or overlapEnd == segment.nextOffset and (afterOff - overlapStart)/(overlapEnd - overlapStart) <= .5:
+                or overlapEnd == segment.next_offset and (afterOff - overlapStart)/(overlapEnd - overlapStart) <= .5:
             # no true field with sufficient overlap exists
             return 0.0, segment
 
         overlapRatio = (overlapEnd - overlapStart) / segment.length
 
         assert overlapEnd > 0, "No possible overlap could be found. Investigate!"
-        trueEnd = afterOff if overlapEnd == segment.nextOffset else overlapEnd
+        trueEnd = afterOff if overlapEnd == segment.next_offset else overlapEnd
 
         if not trueEnd in fieldSequence:
             print("Field sequence is not matching any possible overlap. Investigate!")
@@ -760,7 +760,7 @@ class BaseDissectorMatcher(AbstractDissectorMatcher):
 
         self.__messageSegments = messageSegments
         """Message in segments from inference"""
-        self._inferredFields = [0] + [seg.nextOffset for seg in messageSegments]
+        self._inferredFields = [0] + [seg.next_offset for seg in messageSegments]
         if self._inferredFields[-1] < len(self._message.data):
             self._inferredFields += [len(self._message.data)]
 

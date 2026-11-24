@@ -33,7 +33,7 @@ class ParametersNotSet(ValueError):
     pass
 
 
-def _filterCutPositions(cutCandidates: List[int]) -> List[int]:
+def _filter_cut_positions(cutCandidates: List[int]) -> List[int]:
     """
     Filter candidate cut positions so only segments longer than 1 byte are created,
     while always preserving start (0) and message end for non-empty messages.
@@ -84,12 +84,12 @@ class BitCongruence(MessageAnalyzer):
         :return: list of congruences from index i = 1 to n between bits of i-1 and i
         """
         tokenlist = self._message.data
-        self._values = BitCongruence.bitCongruenceBetweenTokens(tokenlist)
+        self._values = BitCongruence.bit_congruence_between_tokens(tokenlist)
         super().analyze()
 
 
     @staticmethod
-    def bitCongruenceBetweenTokens(tokenlist: Union[List, bytes]):
+    def bit_congruence_between_tokens(tokenlist: Union[List, bytes]):
         """
         Bitwise congruence: Simple Matching [Sokal & Michener]
 
@@ -135,7 +135,7 @@ class BitCongruenceGauss(BitCongruence):
         super().__init__(message, unit)
         self._bcvalues = None
 
-    def setAnalysisParams(self, sigma=1.5):
+    def set_analysis_params(self, sigma=1.5):
         if isinstance(sigma, tuple):
             self._analysisArgs = sigma[0]
         elif isinstance(sigma, float):
@@ -157,7 +157,7 @@ class BitCongruenceGauss(BitCongruence):
             return None
         return [0.0] * self.startskip + self._bcvalues
 
-    def messageSegmentation(self) -> List[MessageSegment]:
+    def message_segmentation(self) -> List[MessageSegment]:
         """
         Segment message by determining local minima of sigma-1.5-gauss-filtered bit-congruence.
 
@@ -165,9 +165,9 @@ class BitCongruenceGauss(BitCongruence):
         >>> tstmsg = '19040aec0000027b000012850a6400c8d23d06a2535ed71ed23d09faa4673315d23d09faa1766325d23d09faa17b4b10'
         >>> l4m = L4NetworkMessage(bytes.fromhex(tstmsg))
         >>> hbg = BitCongruenceGauss(l4m)
-        >>> hbg.setAnalysisParams()
+        >>> hbg.set_analysis_params()
         >>> hbg.analyze()
-        >>> spm = hbg.messageSegmentation()
+        >>> spm = hbg.message_segmentation()
         >>> # noinspection PyUnresolvedReferences
         >>> print(b''.join([seg.bytes for seg in spm]).hex() == spm[0].message.data.hex())
         True
@@ -179,17 +179,17 @@ class BitCongruenceGauss(BitCongruence):
                 raise ValueError('No values or analysis parameters set.')
             self.analyze()
 
-        bclmins = self.pinpointMinima()
+        bclmins = self.pinpoint_minima()
 
         cutCandidates = [0] + [int(b) for b in bclmins] + [len(self._message.data)]  # add the message end
-        cutPositions = _filterCutPositions(cutCandidates)
+        cutPositions = _filter_cut_positions(cutCandidates)
 
         segments = list()
         for lmaxCurr, lmaxNext in zip(cutPositions[:-1], cutPositions[1:]):
             segments.append(MessageSegment(self, lmaxCurr, lmaxNext-lmaxCurr))
         return segments
 
-    def pinpointMinima(self):
+    def pinpoint_minima(self):
         """
         Pinpoint the exact positions of local minima within the scope of each smoothed local minimum.
         The exact position is looked for in self.bitcongruences.
@@ -197,7 +197,7 @@ class BitCongruenceGauss(BitCongruence):
         :return: One exact local minium m in the interval ( center(m_n-1, m_n), center(m_n, m_n+1) )
             for each n in (0, smoothed local minimum, -1)
         """
-        localminima = MessageAnalyzer.localMinima(self.values)  # List[idx], List[min]
+        localminima = MessageAnalyzer.local_minima(self.values)  # List[idx], List[min]
         # localmaxima = MessageAnalyzer.localMaxima(self.values)  # List[idx], List[max]
         # for lminix in range(len(localminima)):
         #     localminima[lminix]
@@ -228,7 +228,7 @@ class BitCongruenceDelta(BitCongruence):
         """
         super().analyze()
         self._bcvalues = self._values
-        self._values = MessageAnalyzer.tokenDelta(self._values)
+        self._values = MessageAnalyzer.token_delta(self._values)
         assert self._startskip + len(self._values) == len(self._message.data), \
             "{} + {} != {}".format(self._startskip, len(self._values), len(self._message.data))
 
@@ -250,7 +250,7 @@ class BitCongruenceDeltaGauss(BitCongruenceDelta):
         super().__init__(message, unit)
         self._bcdvalues = None
 
-    def setAnalysisParams(self, sigma=1.5):
+    def set_analysis_params(self, sigma=1.5):
         self._analysisArgs = (sigma, )
 
     def analyze(self):
@@ -276,7 +276,7 @@ class BitCongruenceDeltaGauss(BitCongruenceDelta):
             return None
         return [numpy.nan] * self.startskip + self._bcdvalues
 
-    def messageSegmentation(self) -> List[MessageSegment]:
+    def message_segmentation(self) -> List[MessageSegment]:
         """
         Segment message by determining inflection points of sigma-s-gauss-filtered bit-congruence.
         The cut position is the delta max of the unsmoothed bcd in the scope of a min/max (rising) pair.
@@ -291,7 +291,7 @@ class BitCongruenceDeltaGauss(BitCongruenceDelta):
             self.analyze()
 
         # cut one byte before the inflection
-        inflectionPoints = self.inflectionPoints()
+        inflectionPoints = self.inflection_points()
         inflectionCuts = [ int(i)-1 for i in inflectionPoints[0]]
 
         # # cut one byte before the plateau
@@ -306,7 +306,7 @@ class BitCongruenceDeltaGauss(BitCongruenceDelta):
         cutCandidates = [0] + inflectionCuts \
                         + [len(self._message.data)]  # add the message end
         # cut only where a segment is of a length larger than 1
-        cutPositions = _filterCutPositions(cutCandidates)
+        cutPositions = _filter_cut_positions(cutCandidates)
 
         segments = list()
         for cutCurr, cutNext in zip(cutPositions[:-1], cutPositions[1:]):
@@ -318,13 +318,13 @@ class BitCongruenceDeltaGauss(BitCongruenceDelta):
         :return: all extrema of the smoothed bcd, each described by a tuple of its index and bool (min is False)
         """
         bcdNR = self.values
-        lmin = MessageAnalyzer.localMinima(bcdNR)
-        lmax = MessageAnalyzer.localMaxima(bcdNR)
+        lmin = MessageAnalyzer.local_minima(bcdNR)
+        lmax = MessageAnalyzer.local_maxima(bcdNR)
         nrExtrema = sorted(
             [(i, False) for i in lmin[0]] + [(i, True) for i in lmax[0]], key=lambda k: k[0])
         return nrExtrema
 
-    def risingDeltas(self) -> List[Tuple[int, numpy.ndarray]]:
+    def rising_deltas(self) -> List[Tuple[int, numpy.ndarray]]:
         """
         the deltas in the original bcd (so: 2nd delta) between minima and maxima in smoothed bcd
 
@@ -338,7 +338,7 @@ class BitCongruenceDeltaGauss(BitCongruenceDelta):
         # risingdeltas[-1][0] >= len(self.bcdeltas)
         return risingdeltas
 
-    def inflectionPoints(self) -> Tuple[List[int], List[float]]:
+    def inflection_points(self) -> Tuple[List[int], List[float]]:
         """
         adjusted approximation of the inflection points at rising edges of the smoothed bcd.
         The approximation is that we are using the maximum delta of the unsmoothed bcd
@@ -346,16 +346,16 @@ class BitCongruenceDeltaGauss(BitCongruenceDelta):
 
         :return: The indices and values of the approximated inflections.
         """
-        inflpt = [ offset + int(numpy.nanargmax(wd)) for offset, wd in self.risingDeltas() ]
+        inflpt = [ offset + int(numpy.nanargmax(wd)) for offset, wd in self.rising_deltas() ]
         inflvl = [ self.values[pkt] for pkt in inflpt ]
         return inflpt, inflvl
 
-    def bcHighPlateaus(self):
+    def bc_high_plateaus(self):
         """
         :return: Plateaus in the bit congruence at high level (> 0.8)
         """
         plateauElevation = 0.8
-        plat = MessageAnalyzer.plateouStart(self.bitcongruences)
+        plat = MessageAnalyzer.plateau_start(self.bitcongruences)
 
         # filter for plateaus of high bit congruence
         hiPlat = ([], [])
@@ -391,7 +391,7 @@ class BitCongruenceLE(BitCongruence):
         :return: list of congruences from index i = 1 to n between bits of i-1 and i
         """
         tokenlist = self._message.data[::-1]
-        self._values = BitCongruence.bitCongruenceBetweenTokens(tokenlist)
+        self._values = BitCongruence.bit_congruence_between_tokens(tokenlist)
         super().analyze()
 
 class BitCongruenceDeltaLE(BitCongruenceLE, BitCongruenceDelta):
@@ -414,7 +414,7 @@ class BitCongruenceDeltaGaussLE(BitCongruenceDeltaLE, BitCongruenceDeltaGauss):
             return None
         return self._bcdvalues[::-1] + [numpy.nan] * self.startskip
 
-    def messageSegmentation(self) -> List[MessageSegment]:
+    def message_segmentation(self) -> List[MessageSegment]:
         """
         Segment message by determining inflection points of sigma-s-gauss-filtered bit-congruence.
         The cut position is the delta max of the unsmoothed bcd in the scope of a min/max (rising) pair.
@@ -431,14 +431,14 @@ class BitCongruenceDeltaGaussLE(BitCongruenceDeltaLE, BitCongruenceDeltaGauss):
         # CAVE: all following is in reversed index order!
 
         # cut one byte before the inflection
-        inflectionPoints = self.inflectionPoints()
+        inflectionPoints = self.inflection_points()
         inflectionCuts = [ int(i)-1 for i in inflectionPoints[0]]
 
         # get candidates to cut segments from message
         cutCandidates = [0] + inflectionCuts \
                         + [len(self._message.data)]  # add the message end
         # cut only where a segment is of a length larger than 1
-        cutPositions = _filterCutPositions(cutCandidates)
+        cutPositions = _filter_cut_positions(cutCandidates)
 
         segments = list()
         # zip(cutPositions[::-1][:-1], cutPositions[::-1][1:]) is in simpler terms:
@@ -455,13 +455,13 @@ class BitCongruenceDeltaGaussLE(BitCongruenceDeltaLE, BitCongruenceDeltaGauss):
         :return: all extrema of the smoothed bcd, each described by a tuple of its index and bool (min is False)
         """
         bcdNR = self.values[::-1]  # values is in message byte order and with added nans for missing values
-        lmin = MessageAnalyzer.localMinima(bcdNR)
-        lmax = MessageAnalyzer.localMaxima(bcdNR)
+        lmin = MessageAnalyzer.local_minima(bcdNR)
+        lmax = MessageAnalyzer.local_maxima(bcdNR)
         nrExtrema = sorted(
             [(i, False) for i in lmin[0]] + [(i, True) for i in lmax[0]], key=lambda k: k[0])
         return nrExtrema
 
-    def risingDeltas(self) -> List[Tuple[int, numpy.ndarray]]:
+    def rising_deltas(self) -> List[Tuple[int, numpy.ndarray]]:
         """
         in reversed index order!
         the deltas in the original bcd (so: 2nd delta) between minima and maxima in smoothed bcd
@@ -476,7 +476,7 @@ class BitCongruenceDeltaGaussLE(BitCongruenceDeltaLE, BitCongruenceDeltaGauss):
         # risingdeltas[-1][0] >= len(self.bcdeltas)
         return risingdeltas
 
-    def inflectionPoints(self) -> Tuple[List[int], List[float]]:
+    def inflection_points(self) -> Tuple[List[int], List[float]]:
         """
         in reversed index order!
         adjusted approximation of the inflection points at rising edges of the smoothed bcd.
@@ -485,17 +485,17 @@ class BitCongruenceDeltaGaussLE(BitCongruenceDeltaLE, BitCongruenceDeltaGauss):
 
         :return: The indices and values of the approximated inflections.
         """
-        inflpt = [ offset + int(numpy.nanargmax(wd)) for offset, wd in self.risingDeltas() ]
+        inflpt = [ offset + int(numpy.nanargmax(wd)) for offset, wd in self.rising_deltas() ]
         inflvl = [ self.bcdeltas[::-1][pkt] for pkt in inflpt ]
         return inflpt, inflvl
 
-    def bcHighPlateaus(self):
+    def bc_high_plateaus(self):
         """
         in reversed index order!
         :return: Plateaus in the bit congruence at high level (> 0.8)
         """
         plateauElevation = 0.8
-        plat = MessageAnalyzer.plateouStart(self.bitcongruences[::-1])
+        plat = MessageAnalyzer.plateau_start(self.bitcongruences[::-1])
 
         # filter for plateaus of high bit congruence
         hiPlat = ([], [])
@@ -520,7 +520,7 @@ class BitCongruence2ndDelta(BitCongruenceDelta):
         :return: list of amplitudes of bit congruences from index i = 1 to n between bits of i-1 and i
         """
         super().analyze()
-        self._values = MessageAnalyzer.tokenDelta(self._values)
+        self._values = MessageAnalyzer.token_delta(self._values)
 
 
 class BitCongruenceBetweenNgrams(BitCongruence):
@@ -531,7 +531,7 @@ class BitCongruenceBetweenNgrams(BitCongruence):
         super().__init__(message, unit)
         self._n = None
 
-    def setAnalysisParams(self, n: Union[int, Tuple[int]]):
+    def set_analysis_params(self, n: Union[int, Tuple[int]]):
         self._n = n if not isinstance(n, tuple) else n[0]
         self._startskip = self._n
 
@@ -544,7 +544,7 @@ class BitCongruenceBetweenNgrams(BitCongruence):
         if not self._n:
             raise ParametersNotSet('Analysis parameter missing: N-gram size ("n").')
         tokenlist = list(self.ngrams(self._n))
-        self._values = BitCongruence.bitCongruenceBetweenTokens(tokenlist)
+        self._values = BitCongruence.bit_congruence_between_tokens(tokenlist)
         MessageAnalyzer.analyze(self)
 
 
@@ -557,7 +557,7 @@ class BitCongruenceNgramMean(BitCongruence):
         self._n = None
         self._ngramMean = list()
 
-    def setAnalysisParams(self, n: Union[int, Tuple[int]]):
+    def set_analysis_params(self, n: Union[int, Tuple[int]]):
         self._n = int(n) if not isinstance(n, tuple) else int(n[0])
         self._startskip = self._n
 
@@ -590,7 +590,7 @@ class BitCongruenceNgramStd(BitCongruence):
     _n = None
     _ngramVar = list()
 
-    def setAnalysisParams(self, n: Union[int, Tuple[int]]):
+    def set_analysis_params(self, n: Union[int, Tuple[int]]):
         self._n = int(n) if not isinstance(n, tuple) else int(n[0])
         self._startskip = self._n
 
@@ -618,7 +618,7 @@ class BitCongruenceNgramStd(BitCongruence):
         return [0.0] * self.startskip + self._ngramVar
 
 
-    def messageSegmentation(self):
+    def message_segmentation(self):
         """
 
         :return: Segmentation of this message based on this analyzer's type.
@@ -640,7 +640,7 @@ class BitCongruenceNgramStd(BitCongruence):
 
         # prevent 1 byte segments, since they do not contain usable congruence!
         cutCandidates = [0] + [int(b) for b in bclmins] + [len(self._message.data)]  # add the message end
-        cutPositions = _filterCutPositions(cutCandidates)
+        cutPositions = _filter_cut_positions(cutCandidates)
 
         segments = list()
         for lmaxCurr, lmaxNext in zip(cutPositions[:-1], cutPositions[1:]):
@@ -676,17 +676,17 @@ class PivotBitCongruence(BitCongruence):
         super().__init__(message, unit)
         self._meanThreshold = .02
 
-    def setAnalysisParams(self, args):
+    def set_analysis_params(self, args):
         if isinstance(args, tuple):
             self._meanThreshold = args[0]
         else:
             self._meanThreshold = args
 
     @property
-    def analysisParams(self):
+    def analysis_params(self):
         return self._meanThreshold,
 
-    def _recursiveFixedPivotMean(self, segment: MessageSegment):
+    def _recursive_fixed_pivot_mean(self, segment: MessageSegment):
         """
         Recursively split the segment in half, calculate the mean for the values of each of the two resulting
         sub-segments, and compare each of them to the original segments mean. If a sub-segment is sufficiently
@@ -708,11 +708,11 @@ class PivotBitCongruence(BitCongruence):
             # test for recursion conditions
             returnSegments = list()
             if abs(leftSegment.mean() - mymean) > self._meanThreshold:  # still different
-                returnSegments.extend(self._recursiveFixedPivotMean(leftSegment))
+                returnSegments.extend(self._recursive_fixed_pivot_mean(leftSegment))
             else:
                 returnSegments.append(leftSegment)
             if abs(rightSegment.mean() - mymean) > self._meanThreshold:  # still different
-                returnSegments.extend(self._recursiveFixedPivotMean(rightSegment))
+                returnSegments.extend(self._recursive_fixed_pivot_mean(rightSegment))
             else:
                 returnSegments.append(rightSegment)
             # if abs(lsm - rsm) > .1:  # still different
@@ -720,8 +720,8 @@ class PivotBitCongruence(BitCongruence):
         else:
             return [segment]
 
-    def messageSegmentation(self) -> List[MessageSegment]:
-        segments = self._recursiveDynamicSlidedMean(MessageSegment(BitCongruence(self.message), 0, len(self._message.data)))
+    def message_segmentation(self) -> List[MessageSegment]:
+        segments = self._recursive_dynamic_slided_mean(MessageSegment(BitCongruence(self.message), 0, len(self._message.data)))
         sortedSegments = sorted(segments, key=lambda x: x.offset)
         # varPerSeg = list()
         # for segment in sortedSegments:
@@ -740,7 +740,7 @@ class PivotBitCongruence(BitCongruence):
 
     __debug = False
 
-    def _recursiveDynamicPivotStd(self, segment: MessageSegment):
+    def _recursive_dynamic_pivot_std(self, segment: MessageSegment):
         """
         Recursively split the segment at positions shifting from 2 to n-2, calculate the standard deviation for the
         values of each of the two resulting sub-segments, and compare each of them to the original segments deviation.
@@ -788,7 +788,7 @@ class PivotBitCongruence(BitCongruence):
             if abs(leftSegment.stdev() - myvar) > weightedThresh:  # still different
                 if self.__debug:
                     print('split left', leftSegment.offset)
-                returnSegments.extend(self._recursiveDynamicPivotStd(leftSegment))
+                returnSegments.extend(self._recursive_dynamic_pivot_std(leftSegment))
             else:
                 if self.__debug:
                     print('left finished', abs(rightSegment.stdev() - myvar))
@@ -796,7 +796,7 @@ class PivotBitCongruence(BitCongruence):
             if abs(rightSegment.stdev() - myvar) > weightedThresh:  # still different
                 if self.__debug:
                     print('split right', rightSegment.offset)
-                returnSegments.extend(self._recursiveDynamicPivotStd(rightSegment))
+                returnSegments.extend(self._recursive_dynamic_pivot_std(rightSegment))
             else:
                 if self.__debug:
                     print('right finished', abs(rightSegment.stdev() - myvar))
@@ -807,7 +807,7 @@ class PivotBitCongruence(BitCongruence):
         else:
             return [segment]
 
-    def _recursiveDynamicSlidedMean(self, segment: MessageSegment):
+    def _recursive_dynamic_slided_mean(self, segment: MessageSegment):
         """
         Recursively split the segment at positions shifting from 2 to n-2, calculate the mean for the
         values of each of the two resulting sub-segments, and compare each of them to the original segment's mean.
@@ -855,7 +855,7 @@ class PivotBitCongruence(BitCongruence):
             if abs(leftSegment.mean() - parentMean) > weightedThresh:  # still different
                 if self.__debug:
                     print('split left', leftSegment.offset)
-                returnSegments.extend(self._recursiveDynamicSlidedMean(leftSegment))
+                returnSegments.extend(self._recursive_dynamic_slided_mean(leftSegment))
             else:
                 if self.__debug:
                     print('left finished', abs(rightSegment.mean() - parentMean))
@@ -863,7 +863,7 @@ class PivotBitCongruence(BitCongruence):
             if abs(rightSegment.mean() - parentMean) > weightedThresh:  # still different
                 if self.__debug:
                     print('split right', rightSegment.offset)
-                returnSegments.extend(self._recursiveDynamicSlidedMean(rightSegment))
+                returnSegments.extend(self._recursive_dynamic_slided_mean(rightSegment))
             else:
                 if self.__debug:
                     print('right finished', abs(rightSegment.mean() - parentMean))
@@ -880,7 +880,7 @@ class SlidingNmeanBitCongruence(BitCongruence):
     Slide a window of given size over the message and calculate means of the bit congruences of the windows.
     """
 
-    def setAnalysisParams(self, halfWindow = (2,)):
+    def set_analysis_params(self, halfWindow = (2,)):
         if isinstance(halfWindow, int):
             self._analysisArgs = (halfWindow,)
         else:
@@ -954,7 +954,7 @@ class SlidingNbcDeltaGauss(SlidingNbcDelta):
         """Sensitivity threshold for the smoothed extrema."""
         self._startskip += 1
 
-    def setAnalysisParams(self, horizon=2, sigma=1.5):
+    def set_analysis_params(self, horizon=2, sigma=1.5):
         self._analysisArgs = (horizon, sigma)
 
     def analyze(self):
@@ -976,7 +976,7 @@ class SlidingNbcDeltaGauss(SlidingNbcDelta):
             return None
         return [numpy.nan] * (self.startskip - 1) + self._bcvalues
 
-    def messageSegmentation(self) -> List[MessageSegment]:
+    def message_segmentation(self) -> List[MessageSegment]:
         """
         Segment message by determining local extrema of sigma-s-gauss-filtered sliding n-byte-mean bit-congruence.
 
@@ -984,9 +984,9 @@ class SlidingNbcDeltaGauss(SlidingNbcDelta):
         >>> tstmsg = '19040aec0000027b000012850a6400c8d23d06a2535ed71ed23d09faa4673315d23d09faa1766325d23d09faa17b4b10'
         >>> l4m = L4NetworkMessage(bytes.fromhex(tstmsg))
         >>> hbg = HorizonBitcongruenceGauss(l4m)
-        >>> hbg.setAnalysisParams()
+        >>> hbg.set_analysis_params()
         >>> hbg.analyze()
-        >>> spm = hbg.messageSegmentation()
+        >>> spm = hbg.message_segmentation()
         >>> print(b''.join([seg.bytes for seg in spm]).hex() == spm[0].message.data.hex())
         True
 
@@ -997,19 +997,19 @@ class SlidingNbcDeltaGauss(SlidingNbcDelta):
                 raise ValueError('No values or analysis parameters set.')
             self.analyze()
 
-        bcd = MessageAnalyzer.findExistingAnalysis(BitCongruenceDelta, MessageAnalyzer.U_BYTE, self.message)
+        bcd = MessageAnalyzer.find_existing_analysis(BitCongruenceDelta, MessageAnalyzer.U_BYTE, self.message)
 
         # all local minima
-        bclmins = self.pinpointMinima()
+        bclmins = self.pinpoint_minima()
         # local maxima, if bc[e] < bc[e+1] or bc[e] > 2*s2mbc[e] for all e in cadidate indices
-        bclmaxs = self.pinpointMaxima()
+        bclmaxs = self.pinpoint_maxima()
         bcdmaxs = [e for e in bclmaxs if bcd.values[e+1] > bcd.values[e] or bcd.values[e] > 2 * self.bitcongruences[e]]
         minmax = bclmins
         for bdm in bcdmaxs:  # only keep bcdmaxs if not in scope if min
             if bdm + 1 not in minmax and bdm - 1 not in minmax:
                 minmax.append(bdm)
          # starts of plateaus of bit congruences
-        bcplats = MessageAnalyzer.plateouStart(self.bitcongruences)[0]  # bcd.values
+        bcplats = MessageAnalyzer.plateau_start(self.bitcongruences)[0]  # bcd.values
         for bps in bcplats:  # only keep platoustarts if not in scope if min or max
             if bps + 1 not in minmax and bps - 1 not in minmax:
                 minmax.append(bps)
@@ -1021,14 +1021,14 @@ class SlidingNbcDeltaGauss(SlidingNbcDelta):
         cutCandidates = [0] + [int(b) for b in relevantPositions if not numpy.isnan(b)] \
                         + [len(self._message.data)]  # add the message end
         # cut only where a segment is of a length larger than 1
-        cutPositions = _filterCutPositions(cutCandidates)
+        cutPositions = _filter_cut_positions(cutCandidates)
 
         segments = list()
         for lmaxCurr, lmaxNext in zip(cutPositions[:-1], cutPositions[1:]):
             segments.append(MessageSegment(self, lmaxCurr, lmaxNext-lmaxCurr))
         return segments
 
-    def pinpointMinima(self):
+    def pinpoint_minima(self):
         """
         Pinpoint the exact positions of local minima within the scope of each smoothed local minimum.
         The exact position is looked for in self.bitcongruences.
@@ -1039,7 +1039,7 @@ class SlidingNbcDeltaGauss(SlidingNbcDelta):
         """
         from itertools import compress
 
-        localminima = MessageAnalyzer.localMinima(self.values)  # List[idx], List[min]
+        localminima = MessageAnalyzer.local_minima(self.values)  # List[idx], List[min]
         allovermin = min(localminima[1])
         minSmsk = [True if e < self._sensitivity * allovermin else False for e in localminima[1]]
         lminAO = [0] + list(compress(localminima[0], minSmsk)) + [len(self._message.data)]
@@ -1047,7 +1047,7 @@ class SlidingNbcDeltaGauss(SlidingNbcDelta):
         bclmins = [medl + numpy.argmin(self.bitcongruences[medl:medr]) for medl, medr in zip(lminMed[:-1], lminMed[1:])]
         return bclmins
 
-    def pinpointMaxima(self):
+    def pinpoint_maxima(self):
         """
         Pinpoint the exact positions of local maxima within the scope of each smoothed local maximum.
         The exact position is looked for in self.bitcongruences.
@@ -1058,7 +1058,7 @@ class SlidingNbcDeltaGauss(SlidingNbcDelta):
         """
         from itertools import compress
 
-        localmaxima = MessageAnalyzer.localMaxima(self.values)  # List[idx], List[max]
+        localmaxima = MessageAnalyzer.local_maxima(self.values)  # List[idx], List[max]
         allovermax = max(localmaxima[1])
         maxSmsk = [True if e > self._sensitivity * allovermax else False for e in localmaxima[1]]
         lmaxAO = [0] + list(compress(localmaxima[0], maxSmsk)) + [len(self._message.data)]
@@ -1099,14 +1099,14 @@ class HorizonBitcongruence(BitCongruence):
     >>> # input/maxdiff-fromOrig/ntp_SMIA-20111010_maxdiff-100.pcap
     >>> comparator = MessageComparator(specimens, layer=4)
     >>> l4, rm = next(iter(comparator.messages.items()))
-    >>> analyzer = MessageAnalyzer.findExistingAnalysis(HorizonBitcongruence, MessageAnalyzer.U_BYTE, l4, (2,))
+    >>> analyzer = MessageAnalyzer.find_existing_analysis(HorizonBitcongruence, MessageAnalyzer.U_BYTE, l4, (2,))
     >>> a = []
     >>> for l4,rm in comparator.messages.items():
     ...     a.append((len(l4.data), comparator.fieldEndsPerMessage(rm)[-1]))
 
 
     """
-    def setAnalysisParams(self, horizon):
+    def set_analysis_params(self, horizon):
         if isinstance(horizon, tuple):
             self._analysisArgs = horizon
         else:
@@ -1128,7 +1128,7 @@ class HorizonBitcongruence(BitCongruence):
         horizon = self._analysisArgs[0]
 
         tokenlist = self._message.data  # tokenlist could also be list of ngrams.
-        bitcongruences = BitCongruence.bitCongruenceBetweenTokens(tokenlist)
+        bitcongruences = BitCongruence.bit_congruence_between_tokens(tokenlist)
 
         mbhBitVar = list()
         for idx, token in enumerate(bitcongruences[horizon:], horizon):
@@ -1149,7 +1149,7 @@ class HorizonBitcongruenceGauss(HorizonBitcongruence):
         super().__init__(message, unit)
         self._bcvalues = None
 
-    def setAnalysisParams(self, horizon=2, sigma=1.5):
+    def set_analysis_params(self, horizon=2, sigma=1.5):
         self._analysisArgs = (horizon, sigma)
 
     def analyze(self):
@@ -1167,7 +1167,7 @@ class HorizonBitcongruenceGauss(HorizonBitcongruence):
             return None
         return [0.0] * self.startskip + self._bcvalues
 
-    def messageSegmentation(self) -> List[MessageSegment]:
+    def message_segmentation(self) -> List[MessageSegment]:
         """
         Segment message by determining local maxima of sigma-1.5-gauss-filtered 2-byte-horizon bit-congruence.
 
@@ -1175,9 +1175,9 @@ class HorizonBitcongruenceGauss(HorizonBitcongruence):
         >>> tstmsg = '19040aec0000027b000012850a6400c8d23d06a2535ed71ed23d09faa4673315d23d09faa1766325d23d09faa17b4b10'
         >>> l4m = L4NetworkMessage(bytes.fromhex(tstmsg))
         >>> hbg = HorizonBitcongruenceGauss(l4m)
-        >>> hbg.setAnalysisParams()
+        >>> hbg.set_analysis_params()
         >>> hbg.analyze()
-        >>> spm = hbg.messageSegmentation()
+        >>> spm = hbg.message_segmentation()
         >>> # noinspection PyUnresolvedReferences
         >>> print(b''.join([seg.bytes for seg in spm]).hex() == spm[0].message.data.hex())
         True
@@ -1189,11 +1189,11 @@ class HorizonBitcongruenceGauss(HorizonBitcongruence):
                 raise ValueError('No values or analysis parameters set.')
             self.analyze()
 
-        bclmins = self.pinpointMinima()
+        bclmins = self.pinpoint_minima()
 
         # prevent 1 byte segments, since they do not contain usable congruence!
         cutCandidates = [0] + [int(b) for b in bclmins] + [len(self._message.data)]  # add the message end
-        cutPositions = _filterCutPositions(cutCandidates)
+        cutPositions = _filter_cut_positions(cutCandidates)
 
 
         segments = list()
@@ -1201,7 +1201,7 @@ class HorizonBitcongruenceGauss(HorizonBitcongruence):
             segments.append(MessageSegment(self, lmaxCurr, lmaxNext-lmaxCurr))
         return segments
 
-    def pinpointMinima(self):
+    def pinpoint_minima(self):
         """
         Pinpoint the exact positions of local minima within the scope of each smoothed local minimum.
         The exact position is looked for in self.bitcongruences.
@@ -1209,7 +1209,7 @@ class HorizonBitcongruenceGauss(HorizonBitcongruence):
         :return: One exact local minium m in the interval ( center(m_n-1, m_n), center(m_n, m_n+1) )
             for each n in (0, smoothed local minimum, -1)
         """
-        localminima = MessageAnalyzer.localMinima(self.values)  # List[idx], List[min]
+        localminima = MessageAnalyzer.local_minima(self.values)  # List[idx], List[min]
         # localmaxima = MessageAnalyzer.localMaxima(self.values)  # List[idx], List[max]
         # for lminix in range(len(localminima)):
         #     localminima[lminix]
@@ -1295,17 +1295,17 @@ class Autocorrelation(MessageAnalyzer):
         return -len(self.message.data) * self._am.domain[0], \
                 len(self.message.data) * self._am.domain[1]
 
-    def setAnalysisParams(self, analysisMethod: Type[MessageAnalyzer], *analysisArgs):
-        self._am = MessageAnalyzer.findExistingAnalysis(analysisMethod, MessageAnalyzer.U_BYTE,
+    def set_analysis_params(self, analysisMethod: Type[MessageAnalyzer], *analysisArgs):
+        self._am = MessageAnalyzer.find_existing_analysis(analysisMethod, MessageAnalyzer.U_BYTE,
                                                         self._message, analysisArgs)
         # self._am = analysisMethod(self._message)  # type: MessageAnalyzer
         # self._am.setAnalysisParams(*analysisArgs)
 
     @property
-    def analysisParams(self):
-        if isinstance(self._am.analysisParams, tuple):
-            return (type(self._am),) + self._am.analysisParams
-        return type(self._am), self._am.analysisParams
+    def analysis_params(self):
+        if isinstance(self._am.analysis_params, tuple):
+            return (type(self._am),) + self._am.analysis_params
+        return type(self._am), self._am.analysis_params
 
     def analyze(self):
         """
@@ -1313,7 +1313,7 @@ class Autocorrelation(MessageAnalyzer):
         """
         if not self._am:
             raise ParametersNotSet('Analysis method missing.')
-        results = self._am.valuesRaw
+        results = self._am.values_raw
         correlation = numpy.correlate(results, results, 'full')
         self._values = [numpy.nan] * self._am.startskip + correlation.tolist()
         super().analyze()
@@ -1330,7 +1330,7 @@ class CumulatedValueProgression(MessageAnalyzer):
     def analyze(self):
         valuecumulation = [0]  # initial value
         if self._unit == MessageAnalyzer.U_NIBBLE:
-            tokens = self.nibblesFromBytes(self._message.data)
+            tokens = self.nibbles_from_bytes(self._message.data)
         else:
             tokens = self._message.data
 
@@ -1368,7 +1368,7 @@ class EntropyWithinNgrams(MessageAnalyzer):
         super().__init__(message, unit)
         self._n = None
 
-    def setAnalysisParams(self, n: Union[int, Tuple[int]]):
+    def set_analysis_params(self, n: Union[int, Tuple[int]]):
         self._n = int(n if not isinstance(n, tuple) else n[0])
         self._startskip = self._n
 
@@ -1376,11 +1376,11 @@ class EntropyWithinNgrams(MessageAnalyzer):
         ngramEntropies = list()
         for gram in [gram for gram in self.ngrams(self._n)]:
             if self._unit == MessageAnalyzer.U_NIBBLE:
-                tokens = MessageAnalyzer.nibblesFromBytes(gram)
+                tokens = MessageAnalyzer.nibbles_from_bytes(gram)
             else:
                 tokens = gram
 
-            ngramEntropies.append(MessageAnalyzer.calcEntropy(tokens))  # should work for bytes
+            ngramEntropies.append(MessageAnalyzer.calc_entropy(tokens))  # should work for bytes
         self._values = ngramEntropies
 
 
@@ -1406,7 +1406,7 @@ class ValueVariance(MessageAnalyzer):
         extrema = 255 if self.unit == MessageAnalyzer.U_BYTE else 128
         return -extrema, extrema
 
-    def setAnalysisParams(self, steepness=(200,)):
+    def set_analysis_params(self, steepness=(200,)):
         """
         200 is a decent tradeoff.
         A larger value (220) benefits only NTP.
@@ -1427,16 +1427,16 @@ class ValueVariance(MessageAnalyzer):
         """
         Relative variance of single message bytes.
         """
-        self._values = MessageAnalyzer.tokenDelta(list(self._message.data), self._unit)
+        self._values = MessageAnalyzer.token_delta(list(self._message.data), self._unit)
 
-    def messageSegmentation(self) -> List[MessageSegment]:
+    def message_segmentation(self) -> List[MessageSegment]:
         if not self.values:
             self.analyze()
 
         # value drop or rise more than steepness threshold in one step, split at highest abs(value)
-        sc = self.steepChanges()
+        sc = self.steep_changes()
         # and value drop to or rise from 0, split at the non-zero value
-        zb = self.zeroBorders()
+        zb = self.zero_borders()
 
         cutat = numpy.add(sorted(set(sc + zb)), self._startskip).tolist()
         if not cutat or cutat[0] != 0:
@@ -1450,7 +1450,7 @@ class ValueVariance(MessageAnalyzer):
             segments.append(MessageSegment(self, cutCurr, cutNext-cutCurr))
         return segments
 
-    def steepChanges(self):
+    def steep_changes(self):
         """
         value drop or rise more than steepness in one step, split at highest abs(value)
 
@@ -1460,7 +1460,7 @@ class ValueVariance(MessageAnalyzer):
                  for ix, (vl, vr) in enumerate(zip(self._values[:-1], self._values[1:]))
                  if abs(vr-vl) > self.steepness]
 
-    def zeroBorders(self):
+    def zero_borders(self):
         """
         value drop to or rise from 0, split at the non-zero value
 
@@ -1487,8 +1487,8 @@ class VarianceAmplitude(MessageAnalyzer):
             * intra message
             * TODO across messages
         """
-        self._values = MessageAnalyzer.tokenDelta(
-            MessageAnalyzer.tokenDelta(
+        self._values = MessageAnalyzer.token_delta(
+            MessageAnalyzer.token_delta(
                 list(self._message.data), self._unit))
 
 
@@ -1517,7 +1517,7 @@ class ValueFrequency(MessageAnalyzer):
                 bucket[char] = 1
         self._values = bucket
 
-    def mostFrequent(self):
+    def most_frequent(self):
         """
         Most frequent byte values
 
@@ -1548,9 +1548,9 @@ class Value(MessageAnalyzer):
                  epsfact: Union[float, str, Tuple] = 0.3):
         super().__init__(message, unit)
         self._epsfact = None
-        self.setAnalysisParams(epsfact)
+        self.set_analysis_params(epsfact)
 
-    def setAnalysisParams(self, epsfact: Union[float, str, Tuple] = 0.3):
+    def set_analysis_params(self, epsfact: Union[float, str, Tuple] = 0.3):
         """
         Configure the steepness threshold factor.
 
@@ -1565,10 +1565,10 @@ class Value(MessageAnalyzer):
     def epsfact(self) -> float:
         """Return configured epsfact or infer dynamically from data variance."""
         if self._epsfact == "auto" or self._epsfact is None:
-            return self._inferEpsFact()
+            return self._infer_eps_fact()
         return float(self._epsfact)
 
-    def _inferEpsFact(self) -> float:
+    def _infer_eps_fact(self) -> float:
         """Dynamically infer epsfact threshold from sequence variance and dynamic range."""
         vals = self.values
         if not vals or len(vals) < 2:
@@ -1591,9 +1591,9 @@ class Value(MessageAnalyzer):
         if self.unit == MessageAnalyzer.U_BYTE:
             return list(self.message.data)
         else:
-            return MessageAnalyzer.nibblesFromBytes(self.message.data)
+            return MessageAnalyzer.nibbles_from_bytes(self.message.data)
 
-    def messageSegmentation(self, epsfact: Optional[Union[float, str]] = None) -> List[MessageSegment]:
+    def message_segmentation(self, epsfact: Optional[Union[float, str]] = None) -> List[MessageSegment]:
         """
         Segment message based on steep value changes.
 
@@ -1604,9 +1604,9 @@ class Value(MessageAnalyzer):
             self.analyze()
 
         factor = self.epsfact if epsfact is None else (
-            self._inferEpsFact() if epsfact == "auto" else float(epsfact)
+            self._infer_eps_fact() if epsfact == "auto" else float(epsfact)
         )
-        sc = self.steepChanges(factor)
+        sc = self.steep_changes(factor)
 
         cutat = numpy.add(sorted(set(sc)), self._startskip).tolist()
         if len(cutat) == 0 or cutat[0] != 0:
@@ -1619,7 +1619,7 @@ class Value(MessageAnalyzer):
             segments.append(MessageSegment(self, cutCurr, cutNext-cutCurr))
         return segments
 
-    def steepChanges(self, epsfact: Optional[float] = None):
+    def steep_changes(self, epsfact: Optional[float] = None):
         """
         From the top of the value range to the bottom of the value range directly.
 
@@ -1647,6 +1647,6 @@ class Entropy(SegmentAnalyzer):
     """
     def value(self, start, end):
         if self._unit == MessageAnalyzer.U_NIBBLE:
-            return [MessageAnalyzer.calcEntropy(MessageAnalyzer.nibblesFromBytes(self.message.data[start:end]))]
+            return [MessageAnalyzer.calc_entropy(MessageAnalyzer.nibbles_from_bytes(self.message.data[start:end]))]
         else:
-            return [MessageAnalyzer.calcEntropy(self.message.data[start:end])]
+            return [MessageAnalyzer.calc_entropy(self.message.data[start:end])]

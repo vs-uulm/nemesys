@@ -24,7 +24,7 @@ from nemere.inference.pipeline import (
     resolve_sigma,
     resolve_tokenizer,
 )
-from nemere.inference.segmentHandler import isExtendedCharSeq
+from nemere.inference.segmentHandler import is_extended_char_seq
 from nemere.inference.segments import AbstractSegment, MessageSegment
 from nemere.inference.templates import DistanceCalculator
 from nemere.validation.dissectorMatcher import BaseComparator
@@ -276,7 +276,7 @@ def split_char_segments(
     char_segments: List[AbstractSegment] = []
     non_char_segments: List[AbstractSegment] = []
     for seg in segments:
-        if isExtendedCharSeq(seg.bytes):
+        if is_extended_char_seq(seg.bytes):
             char_segments.append(seg)
         else:
             non_char_segments.append(seg)
@@ -294,7 +294,7 @@ def deduplicate_clusters(
     """
     unique_all: List[List[AbstractSegment]] = []
     for elements in list(clusters) + [list(noise)]:
-        unique_segs = {dc.segments[dc.segments2index([seg])[0]] for seg in elements}
+        unique_segs = {dc.segments[dc.segments_to_index([seg])[0]] for seg in elements}
         unique_all.append(sorted(unique_segs, key=lambda s: s.values))
 
     counts = Counter(seg for group in unique_all for seg in group)

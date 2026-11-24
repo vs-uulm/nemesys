@@ -15,7 +15,7 @@ from nemere.inference.analyzers import MessageAnalyzer, Value
 from nemere.inference.templates import AbstractClusterer, TypedTemplate, DelegatingDC, MemmapDC
 
 
-def segmentMeans(segmentsPerMsg: List[List[MessageSegment]]):
+def segment_means(segmentsPerMsg: List[List[MessageSegment]]):
     """
     :param segmentsPerMsg: List of Lists of Segments per message
     :return: List of means of the values of each message
@@ -31,7 +31,7 @@ def segmentMeans(segmentsPerMsg: List[List[MessageSegment]]):
     return meanSegments
 
 
-def segmentStdevs(segmentsPerMsg: List[List[MessageSegment]]):
+def segment_stdevs(segmentsPerMsg: List[List[MessageSegment]]):
     """
     :param segmentsPerMsg: List of Lists of Segments per message
     :return: List of deviations of the values of each message
@@ -47,11 +47,11 @@ def segmentStdevs(segmentsPerMsg: List[List[MessageSegment]]):
     return meanSegments
 
 
-def symbolsFromSegments(segmentsPerMsg: Iterable[Sequence[MessageSegment]]) -> List[Symbol]:
+def symbols_from_segments(segmentsPerMsg: Iterable[Sequence[MessageSegment]]) -> List[Symbol]:
     """
     Generate a list of Netzob Symbols from the given lists of segments for each message.
 
-    >>> from nemere.inference.segmentHandler import symbolsFromSegments
+    >>> from nemere.inference.segmentHandler import symbols_from_segments
     >>> from nemere.inference.segments import MessageSegment
     >>> from nemere.inference.analyzers import Value
     >>> from nemere.core.symbol import Symbol
@@ -61,7 +61,7 @@ def symbolsFromSegments(segmentsPerMsg: Iterable[Sequence[MessageSegment]]) -> L
     >>> dummyana = Value(dummymsg)
     >>> testgapped = [[ MessageSegment(dummyana, 0, 2), MessageSegment(dummyana, 5, 2), MessageSegment(dummyana, 7, 6),
     ...                MessageSegment(dummyana, 17, 2) ]]
-    >>> symbol = symbolsFromSegments(testgapped)[0]
+    >>> symbol = symbols_from_segments(testgapped)[0]
     >>> print(symbol.str_data())
     Field | Field | Field | Field    | Field  | Field | Field
     ----- | ----- | ----- | -------- | ------ | ----- | -----
@@ -90,13 +90,13 @@ def symbolsFromSegments(segmentsPerMsg: Iterable[Sequence[MessageSegment]]) -> L
         assert len(segSeq) > 0
         filledGaps = list()
         for segment in segSeq:
-            lastoffset = filledGaps[-1].nextOffset if len(filledGaps) > 0 else 0
+            lastoffset = filledGaps[-1].next_offset if len(filledGaps) > 0 else 0
             if segment.offset > lastoffset:
                 gaplength = segment.offset - lastoffset
                 filledGaps.append(MessageSegment(segment.analyzer, lastoffset, gaplength))
             filledGaps.append(segment)
         # check for required trailing segment
-        lastoffset = filledGaps[-1].nextOffset
+        lastoffset = filledGaps[-1].next_offset
         msglen = len(filledGaps[-1].message.data)
         if lastoffset < msglen:
             gaplength = msglen - lastoffset
@@ -108,7 +108,7 @@ def symbolsFromSegments(segmentsPerMsg: Iterable[Sequence[MessageSegment]]) -> L
              for i,segSeq in enumerate(filledSegments) ]
 
 
-def segmentsFromLabels(analyzer, labels) -> Tuple[TypedSegment]:
+def segments_from_labels(analyzer, labels) -> Tuple[TypedSegment]:
     """
     Segment messages according to true fields from the labels
     and mark each segment with its true type.
@@ -125,7 +125,7 @@ def segmentsFromLabels(analyzer, labels) -> Tuple[TypedSegment]:
     return tuple(segments)
 
 
-def segmentsFromSymbols(symbols: List[Symbol]):
+def segments_from_symbols(symbols: List[Symbol]):
     """
     :param symbols: List of Netzob symbols.
     :return: List of messages represented by a list of segments each.
@@ -147,7 +147,7 @@ def segmentsFromSymbols(symbols: List[Symbol]):
     return segmentedMessages
 
 
-def fixedlengthSegmenter(length: int, specimens: BaseLoader,
+def fixed_length_segmenter(length: int, specimens: BaseLoader,
                          analyzerType: type, analysisArgs: Union[Tuple, None], unit=MessageAnalyzer.U_BYTE, padded=False) \
         -> List[Tuple[MessageSegment]]:
     """
@@ -156,10 +156,10 @@ def fixedlengthSegmenter(length: int, specimens: BaseLoader,
     >>> from nemere.core.loader import SpecimenLoader
     >>> from nemere.validation.dissectorMatcher import MessageComparator
     >>> from nemere.inference.analyzers import Value
-    >>> from nemere.inference.segmentHandler import fixedlengthSegmenter
+    >>> from nemere.inference.segmentHandler import fixed_length_segmenter
     >>> specimens = SpecimenLoader("data/deduped-orig/ntp_SMIA-20111010_deduped-100.pcap", 4)
     >>> comparator = MessageComparator(specimens, 2, True, debug=False)
-    >>> segmentedMessages = fixedlengthSegmenter(4, specimens, Value, None)
+    >>> segmentedMessages = fixed_length_segmenter(4, specimens, Value, None)
     >>> areIdentical = True
     >>> for msgsegs in segmentedMessages:
     ...     msg = msgsegs[0].message
@@ -185,7 +185,7 @@ def fixedlengthSegmenter(length: int, specimens: BaseLoader,
         else:
             lastOffset = (len(l4msg.data) // length) * length
 
-        originalAnalyzer = MessageAnalyzer.findExistingAnalysis(analyzerType, unit, l4msg, analysisArgs)
+        originalAnalyzer = MessageAnalyzer.find_existing_analysis(analyzerType, unit, l4msg, analysisArgs)
         sequence = [
             MessageSegment(originalAnalyzer, offset, length) for offset in range(0, lastOffset, length)
         ]
@@ -199,7 +199,7 @@ def fixedlengthSegmenter(length: int, specimens: BaseLoader,
                 newMessage = copy.copy(originalAnalyzer.message)
                 newMessage.data = newMessage.data + b'\x00' * residuepadd
                 newAnalyzer = type(originalAnalyzer)(newMessage, originalAnalyzer.unit)  # type: MessageAnalyzer
-                newAnalyzer.setAnalysisParams(*originalAnalyzer.analysisParams)
+                newAnalyzer.set_analysis_params(*originalAnalyzer.analysis_params)
                 padd = [numpy.nan] * residuepadd
                 newAnalyzer._values = originalAnalyzer.values + padd
                 newSegment = MessageSegment(newAnalyzer, lastOffset, length)
@@ -215,7 +215,7 @@ def fixedlengthSegmenter(length: int, specimens: BaseLoader,
     return segments
 
 
-def groupByLength(segmentedMessages: Iterable) -> Dict[int, List[MessageSegment]]:
+def group_by_length(segmentedMessages: Iterable) -> Dict[int, List[MessageSegment]]:
     """
     Regroup a list of lists of segments into groups of segments that have equal length
 
@@ -232,7 +232,7 @@ def groupByLength(segmentedMessages: Iterable) -> Dict[int, List[MessageSegment]
     return segsByLen
 
 
-def segments2types(segments: Iterable[TypedSegment]) -> Dict[str, List[TypedSegment]]:
+def segments_to_types(segments: Iterable[TypedSegment]) -> Dict[str, List[TypedSegment]]:
     """
     Rearrange a list of typed segments into a dict of type: list(segments of that type)
 
@@ -251,13 +251,13 @@ def segments2types(segments: Iterable[TypedSegment]) -> Dict[str, List[TypedSegm
     return typegroups
 
 
-def bcDeltaGaussMessageSegmentation(specimens, sigma=0.6) -> List[List[MessageSegment]]:
+def bc_delta_gauss_message_segmentation(specimens, sigma=0.6) -> List[List[MessageSegment]]:
     """
     Segment message by determining inflection points of gauss-filtered bit congruence deltas.
 
     >>> from nemere.core.loader import SpecimenLoader
     >>> sl = SpecimenLoader('data/raw-pcaps/random-100-continuous.pcap', 1)
-    >>> segmentsPerMsg = bcDeltaGaussMessageSegmentation(sl)
+    >>> segmentsPerMsg = bc_delta_gauss_message_segmentation(sl)
     Segmentation by inflections of sigma-0.6-gauss-filtered bit-variance.
     >>> for spm in segmentsPerMsg:
     ...     # noinspection PyUnresolvedReferences
@@ -274,19 +274,19 @@ def bcDeltaGaussMessageSegmentation(specimens, sigma=0.6) -> List[List[MessageSe
     msgSeg = list()
     for l4msg, rmsg in specimens.message_pool.items():
         analyzer = BitCongruenceDeltaGauss(l4msg)
-        analyzer.setAnalysisParams(sigma)
+        analyzer.set_analysis_params(sigma)
         analyzer.analyze()
-        msgSeg.append(analyzer.messageSegmentation())
+        msgSeg.append(analyzer.message_segmentation())
     return msgSeg
 
-def bcDeltaGaussMessageSegmentationLE(specimens, sigma=0.6) -> List[List[MessageSegment]]:
+def bc_delta_gauss_message_segmentation_le(specimens, sigma=0.6) -> List[List[MessageSegment]]:
     """
     Little Endian version of
     Segment message by determining inflection points of gauss-filtered bit congruence deltas.
 
     >>> from nemere.core.loader import SpecimenLoader
     >>> sl = SpecimenLoader('data/raw-pcaps/random-100-continuous.pcap', layer=3)
-    >>> segmentsPerMsg = bcDeltaGaussMessageSegmentationLE(sl)
+    >>> segmentsPerMsg = bc_delta_gauss_message_segmentation_le(sl)
     Segmentation by inflections of sigma-0.6-gauss-filtered bit-variance for little endian.
     >>> for spm in segmentsPerMsg:
     ...     if b''.join([seg.bytes for seg in spm]).hex() != spm[0].message.data.hex():
@@ -302,9 +302,9 @@ def bcDeltaGaussMessageSegmentationLE(specimens, sigma=0.6) -> List[List[Message
     msgSeg = list()
     for l4msg, rmsg in specimens.message_pool.items():
         analyzer = BitCongruenceDeltaGaussLE(l4msg)
-        analyzer.setAnalysisParams(sigma)
+        analyzer.set_analysis_params(sigma)
         analyzer.analyze()
-        msgSeg.append(analyzer.messageSegmentation())
+        msgSeg.append(analyzer.message_segmentation())
     return msgSeg
 
 
@@ -326,10 +326,10 @@ def refinements(segmentsPerMsg: List[List[MessageSegment]], **kwargs) -> List[Li
     # for compatibility with different refinment methods with and without kwargs, remove dummy argument
     if list(kwargs.keys()) == ["unused"]:
         kwargs = {}
-    return originalRefinements(segmentsPerMsg, **kwargs)
+    return original_refinements(segmentsPerMsg, **kwargs)
 
 
-def pcaMocoRefinements(segmentsPerMsg: List[List[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
+def pca_moco_refinements(segmentsPerMsg: List[List[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
     """
     Refine the segmentation using specific improvements for the feature:
     Inflections of gauss-filtered bit-congruence deltas.
@@ -350,25 +350,25 @@ def pcaMocoRefinements(segmentsPerMsg: List[List[MessageSegment]], **kwargs) -> 
     # refinedSegmentedMessages = RelocatePCA.refineSegments(charPass1, dc)
 
     # pcaRound = charRefinements(segmentsPerMsg)
-    pcaRound = MessageAnalyzer.convertAnalyzers(segmentsPerMsg, Value)
+    pcaRound = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
     for _ in range(2):
         refinementDC = DelegatingDC(list(chain.from_iterable(pcaRound)))
-        pcaRound = RelocatePCA.refineSegments(pcaRound, refinementDC, **kwargs)
+        pcaRound = RelocatePCA.refine_segments(pcaRound, refinementDC, **kwargs)
 
     # additionally perform most common values refinement
-    moco = CropDistinct.countCommonValues(pcaRound)
+    moco = CropDistinct.count_common_values(pcaRound)
     print([m.hex() for m in moco])
     refinedSM = list()
     for msg in pcaRound:
         croppedMsg = CropDistinct(msg, moco).split()
         refinedSM.append(croppedMsg)
 
-    charPass2 = charRefinements(refinedSM)
+    charPass2 = char_refinements(refinedSM)
 
     return charPass2
 
 
-def pcaMocoDoubleCharRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
+def pca_moco_double_char_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
                        ) -> List[List[MessageSegment]]:
     """
     perform the char refinements after 2 passes of PCA and moco.
@@ -386,24 +386,24 @@ def pcaMocoDoubleCharRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegmen
         kwargs["collectEvaluationData"] = kwargs["collectedSubclusters"]
         del kwargs["collectedSubclusters"]
 
-    valueSegsPerMsg = MessageAnalyzer.convertAnalyzers(segmentsPerMsg, Value)
+    valueSegsPerMsg = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
 
-    pcaRound = charRefinements(valueSegsPerMsg)
+    pcaRound = char_refinements(valueSegsPerMsg)
     for _ in range(2):
         refinementDC = DelegatingDC(list(chain.from_iterable(pcaRound)))
-        pcaRound = refine.RelocatePCA.refineSegments(pcaRound, refinementDC, **kwargs)
+        pcaRound = refine.RelocatePCA.refine_segments(pcaRound, refinementDC, **kwargs)
 
     # additionally perform most common values refinement
-    moco = refine.CropDistinct.countCommonValues(pcaRound)
+    moco = refine.CropDistinct.count_common_values(pcaRound)
     print([m.hex() for m in moco])
     refinedSM = list()
     for msg in pcaRound:
         croppedMsg = refine.CropDistinct(msg, moco).split()
         refinedSM.append(croppedMsg)
-    return charRefinements(refinedSM)
+    return char_refinements(refinedSM)
 
 
-def pcaRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
+def pca_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
     """
     Refine the segmentation using specific improvements for the feature:
     Inflections of gauss-filtered bit-congruence deltas.
@@ -421,18 +421,18 @@ def pcaRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs)
 
     print("Refine segmentation (PCA refinements)...")
 
-    valueSegsPerMsg = MessageAnalyzer.convertAnalyzers(segmentsPerMsg, Value)
+    valueSegsPerMsg = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
 
     # char refinement before and after
-    charPass1 = charRefinements(valueSegsPerMsg)
+    charPass1 = char_refinements(valueSegsPerMsg)
     refinementDC = DelegatingDC(list(chain.from_iterable(charPass1)))
-    refinedSM = RelocatePCA.refineSegments(charPass1, refinementDC, **kwargs)
-    charPass2 = charRefinements(refinedSM)
+    refinedSM = RelocatePCA.refine_segments(charPass1, refinementDC, **kwargs)
+    charPass2 = char_refinements(refinedSM)
 
     return charPass2
 
 
-def pcaPcaRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
+def pca_pca_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
     """
     Refine the segmentation using specific improvements for the feature:
     Inflections of gauss-filtered bit-congruence deltas.
@@ -452,17 +452,17 @@ def pcaPcaRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwar
 
     # char refinement before and after
     # pcaRound = charRefinements(segmentsPerMsg)
-    pcaRound = MessageAnalyzer.convertAnalyzers(segmentsPerMsg, Value)
+    pcaRound = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
 
     for _ in range(2):
         refinementDC = DelegatingDC(list(chain.from_iterable(pcaRound)))
-        pcaRound = RelocatePCA.refineSegments(pcaRound, refinementDC, **kwargs)
-    refinedSM = charRefinements(pcaRound)
+        pcaRound = RelocatePCA.refine_segments(pcaRound, refinementDC, **kwargs)
+    refinedSM = char_refinements(pcaRound)
 
     return refinedSM
 
 
-def baseRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[List[MessageSegment]]:
+def base_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[List[MessageSegment]]:
     """
     Refine the segmentation using specific improvements for the feature:
     Inflections of gauss-filtered bit-congruence deltas.
@@ -481,7 +481,7 @@ def baseRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[
         charSplited = refine.ResplitConsecutiveChars(charsMerged).split()
         refinedPerMsg.append(charSplited)
 
-    moco = refine.CropDistinct.countCommonValues(refinedPerMsg)
+    moco = refine.CropDistinct.count_common_values(refinedPerMsg)
     newstuff = list()
     for msg in refinedPerMsg:
         croppedMsg = refine.CropDistinct(msg, moco).split()
@@ -491,7 +491,7 @@ def baseRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[
     return newstuff
 
 
-def zeroBaseRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
+def zero_base_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
     """
     Refine segmentation by slicing messages at null-bytes using
     nemere.inference.formatRefinement.BlendZeroSlices
@@ -510,14 +510,14 @@ def zeroBaseRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kw
 
     print("Refine segmentation (zero-slices refinements)...")
 
-    valueSegsPerMsg = MessageAnalyzer.convertAnalyzers(segmentsPerMsg, Value)
+    valueSegsPerMsg = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
 
     combinedRefinedSegments = [refine.BlendZeroSlices(list(msg)).blend(littleEndian=littleEndian)
                                for msg in valueSegsPerMsg]
-    return baseRefinements(combinedRefinedSegments)
+    return base_refinements(combinedRefinedSegments)
 
 
-def zeroPCARefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
+def zero_pca_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
     """
     Refine segmentation by slicing messages at null-bytes using zeroBaseRefinements
     (i. a., nemere.inference.formatRefinement.BlendZeroSlices)
@@ -529,10 +529,10 @@ def zeroPCARefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwa
     :return: refined segments in list per message
     """
     zero_kwargs = {"littleEndian": kwargs["littleEndian"]} if "littleEndian" in kwargs else {}
-    return pcaRefinements(zeroBaseRefinements(segmentsPerMsg, **zero_kwargs), **kwargs)
+    return pca_refinements(zero_base_refinements(segmentsPerMsg, **zero_kwargs), **kwargs)
 
 
-def nemetylRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[List[MessageSegment]]:
+def nemetyl_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[List[MessageSegment]]:
     """
     Refine the segmentation using specific improvements for the feature:
     Inflections of gauss-filtered bit-congruence deltas.
@@ -551,7 +551,7 @@ def nemetylRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> Li
         charSplited = refine.ResplitConsecutiveChars(charsMerged).split()
         refinedPerMsg.append(charSplited)
 
-    moco = refine.CropDistinct.countCommonValues(refinedPerMsg)
+    moco = refine.CropDistinct.count_common_values(refinedPerMsg)
     newstuff = list()
     for msg in refinedPerMsg:
         croppedMsg = refine.CropDistinct(msg, moco).split()
@@ -562,7 +562,7 @@ def nemetylRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> Li
     return newstuff
 
 
-def charRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[Sequence[MessageSegment]]:
+def char_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[Sequence[MessageSegment]]:
     """
     Refine the segmentation using specific improvements for the feature:
     Inflections of gauss-filtered bit-congruence deltas.
@@ -587,7 +587,7 @@ def charRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[
         charSplited = refine.ResplitConsecutiveChars(charsMerged).split()
         refinedPerMsg.append(charSplited)
         # assert correct result
-        if msg[0].offset != charSplited[0].offset or msg[-1].nextOffset != charSplited[-1].nextOffset:
+        if msg[0].offset != charSplited[0].offset or msg[-1].next_offset != charSplited[-1].next_offset:
             raise RuntimeError("Segment bytes where lost!")
 
     newstuff = list()
@@ -595,13 +595,13 @@ def charRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[
         charmerged = refine.CumulativeCharMerger(msg).merge()
         newstuff.append(charmerged)
         # assert correct result
-        if msg[0].offset != charmerged[0].offset or msg[-1].nextOffset != charmerged[-1].nextOffset:
+        if msg[0].offset != charmerged[0].offset or msg[-1].next_offset != charmerged[-1].next_offset:
             raise RuntimeError("Segment bytes where lost!")
 
     return newstuff
 
 
-def originalRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[List[MessageSegment]]:
+def original_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[List[MessageSegment]]:
     """
     Refine the segmentation according to the WOOT2018 paper method using specific improvements for the feature:
     Inflections of gauss-filtered bit-congruence deltas.
@@ -623,7 +623,7 @@ def originalRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> L
     return refinedPerMsg
 
 
-def zerocharPCAmocoRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
+def zerochar_pca_moco_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
                        ) -> List[List[MessageSegment]]:
     """
     Refine segmentation by slicing messages at null-bytes using zeroBaseRefinements
@@ -644,17 +644,17 @@ def zerocharPCAmocoRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]
 
     print("Refine segmentation (zero-slices, char, 2xPCA, moco refinements)...")
 
-    valueSegsPerMsg = MessageAnalyzer.convertAnalyzers(segmentsPerMsg, Value)
+    valueSegsPerMsg = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
 
     # .blend(True) to omit single zeros: in most cases (dns, nbns, smb), quality deteriorates.
     zeroSlicedMessages = [refine.BlendZeroSlices(list(msg)).blend(False, littleEndian) for msg in valueSegsPerMsg]
     pcaRound = [refine.CropChars(segs).split() for segs in zeroSlicedMessages]
     for _ in range(2):
         refinementDC = MemmapDC(list(chain.from_iterable(pcaRound)))
-        pcaRound = refine.RelocatePCA.refineSegments(pcaRound, refinementDC, **kwargs)
+        pcaRound = refine.RelocatePCA.refine_segments(pcaRound, refinementDC, **kwargs)
 
     # additionally perform most common values refinement
-    moco = refine.CropDistinct.countCommonValues(pcaRound)
+    moco = refine.CropDistinct.count_common_values(pcaRound)
     print([m.hex() for m in moco])
     refinedSM = list()
     for msg in pcaRound:
@@ -669,7 +669,7 @@ def zerocharPCAmocoRefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]
     # now needs recalculation of segment distances in dc
 
 
-def pcaMocoSFrefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
+def pca_moco_sf_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
                                  ) -> List[List[MessageSegment]]:
     """
     Refine the segmentation according to the (unpublished) NEMEPCA paper method using specific improvements
@@ -697,13 +697,13 @@ def pcaMocoSFrefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **k
 
     print("Refine segmentation (PCA, CropDistinct, SplitFixedv2 refinements)...")
 
-    pcaRound = MessageAnalyzer.convertAnalyzers(segmentsPerMsg, Value)
+    pcaRound = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
     for _ in range(1):
         refinementDC = MemmapDC(list(chain.from_iterable(pcaRound)))
-        pcaRound = refine.RelocatePCA.refineSegments(pcaRound, refinementDC, **kwargs)
+        pcaRound = refine.RelocatePCA.refine_segments(pcaRound, refinementDC, **kwargs)
 
     # additionally perform most common values refinement
-    moco = refine.CropDistinct.countCommonValues(pcaRound)
+    moco = refine.CropDistinct.count_common_values(pcaRound)
     print([m.hex() for m in moco])
     refinedSM = list()
     for msg in pcaRound:
@@ -717,7 +717,7 @@ def pcaMocoSFrefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **k
             refinedSM.append(croppedMsg)
     return refinedSM
 
-def zerocharPCAmocoSFrefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
+def zerochar_pca_moco_sf_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
                                  ) -> List[List[MessageSegment]]:
     """
     Refine the segmentation with a slightly simpler method than in the NEMEPCA paper (DSN 2022)
@@ -749,14 +749,14 @@ def zerocharPCAmocoSFrefinements(segmentsPerMsg: Sequence[Sequence[MessageSegmen
 
     print("Refine segmentation (NullBytes, CropChars)...")
 
-    valueSegsPerMsg = MessageAnalyzer.convertAnalyzers(segmentsPerMsg, Value)
+    valueSegsPerMsg = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
 
     # .blend(True) to omit single zeros: in most cases (dns, nbns, smb), quality deteriorates.
     zeroSlicedMessages = [refine.BlendZeroSlices(list(msg)).blend(False, littleEndian) for msg in valueSegsPerMsg]
     pcaRound = [refine.CropChars(segs).split() for segs in zeroSlicedMessages]
-    return pcaMocoSFrefinements(pcaRound, **kwargs)
+    return pca_moco_sf_refinements(pcaRound, **kwargs)
 
-def entropymergeZeroCharPCAmocoSFrefinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
+def entropymerge_zero_char_pca_moco_sf_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
                                  ) -> List[List[MessageSegment]]:
     """
     Refine the segmentation according to the NEMEPCA (CNS 2022 paper) method using specific improvements
@@ -785,14 +785,14 @@ def entropymergeZeroCharPCAmocoSFrefinements(segmentsPerMsg: Sequence[Sequence[M
     import nemere.inference.formatRefinement as refine
 
     print("Refine segmentation (Merge consecutive random segments)...")
-    valueSegsPerMsg = MessageAnalyzer.convertAnalyzers(segmentsPerMsg, Value)
+    valueSegsPerMsg = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
     entropyMergedMessages = None
     newMergedMessages = valueSegsPerMsg
     # repeat merging as long as there are segments to merge left that match the conditions
     while newMergedMessages != entropyMergedMessages:
         entropyMergedMessages = newMergedMessages
         newMergedMessages = [refine.EntropyMerger(list(msg)).merge() for msg in entropyMergedMessages]
-    refinedMessages = zerocharPCAmocoSFrefinements(newMergedMessages, **kwargs)
+    refinedMessages = zerochar_pca_moco_sf_refinements(newMergedMessages, **kwargs)
     return refinedMessages
     # return [refine.EntropyMerger(list(msg)).merge() for msg in refinedMessages]
 
@@ -803,7 +803,7 @@ def entropymergeZeroCharPCAmocoSFrefinements(segmentsPerMsg: Sequence[Sequence[M
 
 
 T = TypeVar('T')
-def matrixFromTpairs(distances: Iterable[Tuple[T,T,float]], segmentOrder: Sequence[T], identity=0, incomparable=1,
+def matrix_from_tpairs(distances: Iterable[Tuple[T,T,float]], segmentOrder: Sequence[T], identity=0, incomparable=1,
                      simtrx: numpy.ndarray=None) -> numpy.ndarray:
     """
     Arrange the representation of the pairwise similarities of the input parameter in an symmetric array.
@@ -830,8 +830,8 @@ def matrixFromTpairs(distances: Iterable[Tuple[T,T,float]], segmentOrder: Sequen
     else:
         # reduce memory footprint by limiting precision to 16 bit float
         # https://docs.scipy.org/doc/numpy-1.13.0/user/basics.types.html?highlight=float16
-        if numsegs * numsegs > MemmapDC.maxMemMatrix:
-            simtrx = MemmapDC.largeFilled((numsegs, numsegs), filler=incomparable)
+        if numsegs * numsegs > MemmapDC.max_mem_matrix:
+            simtrx = MemmapDC.large_filled((numsegs, numsegs), filler=incomparable)
         else:
             simtrx = numpy.ones((numsegs, numsegs), dtype=numpy.float16)
             if incomparable != 1:
@@ -870,7 +870,7 @@ def matrixFromTpairs(distances: Iterable[Tuple[T,T,float]], segmentOrder: Sequen
     return simtrx
 
 
-def segments2clusteredTypes(clusterer: AbstractClusterer, analysisTitle: str,
+def segments_to_clustered_types(clusterer: AbstractClusterer, analysisTitle: str,
                             singularTemplates=True, charSegments:List[AbstractSegment]=None) \
         -> List[Tuple[str, List[Tuple[str, List[Tuple[str, TypedSegment]]]]]]:
     """
@@ -902,7 +902,7 @@ def segments2clusteredTypes(clusterer: AbstractClusterer, analysisTitle: str,
     from math import log
     from .templates import Template
     print("Clustering segments...")
-    noise, *clusters = clusterer.clusterSimilarSegments(False)
+    noise, *clusters = clusterer.cluster_similar_segments(False)
 
     if charSegments is not None and len(charSegments) > 0:
         clusters.append(charSegments)
@@ -913,7 +913,7 @@ def segments2clusteredTypes(clusterer: AbstractClusterer, analysisTitle: str,
         for idx, seg in reversed(list(enumerate(noise.copy()))):  # type: int, MessageSegment
             freqThresh = log(len(clusterer.segments))
             if isinstance(seg, Template):
-                if len(seg.baseSegments) > freqThresh:
+                if len(seg.base_segments) > freqThresh:
                     clusters.append([noise.pop(idx)])  # .baseSegments
 
     print("{} clusters generated from {} segments".format(len(clusters), len(clusterer.segments)))
@@ -927,14 +927,14 @@ def segments2clusteredTypes(clusterer: AbstractClusterer, analysisTitle: str,
         if len(outputLengths) > 5:
             outputLengths = outputLengths[:2] + ["..."] + outputLengths[-2:]
         segLengths.update(noiseSegLengths)
-        noisetypes = {t: len(s) for t, s in segments2types(noise).items()}
+        noisetypes = {t: len(s) for t, s in segments_to_types(noise).items()}
         segmentClusters.append(('{} ({} bytes), Noise: {} Seg.s'.format(
             analysisTitle, " ".join(outputLengths), numNoise),
                                    [("{}: {} Seg.s".format(cseg.fieldtype, noisetypes[cseg.fieldtype]), cseg)
                                     for cseg in noise] )) # ''
     for cnum, segs in enumerate(clusters):
-        clusterDists = clusterer.distanceCalculator.distancesSubset(segs)
-        typegroups = segments2types(segs)
+        clusterDists = clusterer.distance_calculator.distances_subset(segs)
+        typegroups = segments_to_types(segs)
         clusterSegLengths = {seg.length for seg in segs}
         outputLengths = [str(slen) for slen in clusterSegLengths]
         if len(outputLengths) > 5:
@@ -957,7 +957,7 @@ def segments2clusteredTypes(clusterer: AbstractClusterer, analysisTitle: str,
     return segmentClusters
 
 
-def filterSegments(segments: Iterable[MessageSegment]) -> List[MessageSegment]:
+def filter_segments(segments: Iterable[MessageSegment]) -> List[MessageSegment]:
     """
     Filter input segment for only those segments that are adding relevant information for further analysis:
     * filter out segments shorter than 3 bytes
@@ -998,7 +998,7 @@ def filterSegments(segments: Iterable[MessageSegment]) -> List[MessageSegment]:
 
     return filteredSegments
 
-def isExtendedCharSeq(values: bytes, meanCorridor=(50, 115), minLen=6):
+def is_extended_char_seq(values: bytes, meanCorridor=(50, 115), minLen=6):
     """
     :param values: Byte values to test for being a character sequence.
     :param meanCorridor: Corridor of allowed mean values of non-null values in the bytes
@@ -1011,12 +1011,12 @@ def isExtendedCharSeq(values: bytes, meanCorridor=(50, 115), minLen=6):
                 and any(values)
                 and numpy.max(tuple(values)) < 0x7f
                 and meanCorridor[0] <= numpy.mean(nonzeros) <= meanCorridor[1]
-                and 0.33 > len(locateNonPrintable(bytes(nonzeros))) / vallen
+                and 0.33 > len(locate_non_printable(bytes(nonzeros))) / vallen
                 # # above solution evaluated with only smb having a minor increase in false positives compared to below
                 # and 0.66 > len(locateNonPrintable(values)) / vallen  # from smb one-char-many-zeros segments
             )
 
-def filterChars(segments: Iterable[AbstractSegment], meanCorridor=(50, 115), minLen=6):
+def filter_chars(segments: Iterable[AbstractSegment], meanCorridor=(50, 115), minLen=6):
     """
     Filter segments by some hypotheses about what might be a char sequence:
         1. Segment is larger than minLen
@@ -1034,12 +1034,12 @@ def filterChars(segments: Iterable[AbstractSegment], meanCorridor=(50, 115), min
     """
 
     filtered = [seg for seg in segments
-                if isExtendedCharSeq(seg.bytes, meanCorridor, minLen)
+                if is_extended_char_seq(seg.bytes, meanCorridor, minLen)
                 ]
     return filtered
 
 
-def wobbleSegmentInMessage(segment: MessageSegment):
+def wobble_segment_in_message(segment: MessageSegment):
     """
     "Wobbles" segment byte values against its own start offsets.
 
@@ -1059,18 +1059,18 @@ def wobbleSegmentInMessage(segment: MessageSegment):
     return wobbles
 
 
-def locateNonPrintable(bstring: bytes) -> List[int]:
+def locate_non_printable(bstring: bytes) -> List[int]:
     """
     A bit broader definition of printable than python string's isPrintable()
 
     :param bstring: a string of bytes
     :return: position of bytes not in \t, \n, \r or between >= 0x20 and <= 0x7e
     """
-    from nemere.inference.formatRefinement import isPrintableChar
+    from nemere.inference.formatRefinement import is_printable_char
 
     npr = list()
     for idx, bchar in enumerate(bstring):
-        if isPrintableChar(bchar):
+        if is_printable_char(bchar):
             continue
         else:
             npr.append(idx)

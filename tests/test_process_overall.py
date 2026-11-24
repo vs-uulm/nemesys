@@ -9,8 +9,8 @@ from nemere.core.loader import SpecimenLoader, BaseLoader
 from nemere.core.message import RawMessage
 from nemere.core.pcap_importer import TOP_LAYER
 from nemere.core.symbol import Symbol
-from nemere.inference.segmentHandler import bcDeltaGaussMessageSegmentation, refinements, symbolsFromSegments, \
-    zerocharPCAmocoSFrefinements
+from nemere.inference.segmentHandler import bc_delta_gauss_message_segmentation, refinements, symbols_from_segments, \
+    zerochar_pca_moco_sf_refinements
 import nemere.visualization.simplePrint as sP
 
 
@@ -42,11 +42,11 @@ class BaseNemesysTest(unittest.TestCase):
             print("Segment messages...")
             inferenceTitle = 'bcDeltaGauss{:.1f}'.format(self.sigma)  # +hiPlateaus
 
-            segmentsPerMsg = bcDeltaGaussMessageSegmentation(self.specimens, self.sigma)
+            segmentsPerMsg = bc_delta_gauss_message_segmentation(self.specimens, self.sigma)
             refinedPerMsg = refinementFunction(segmentsPerMsg)
 
-            symbols = symbolsFromSegments(segmentsPerMsg)
-            refinedSymbols = symbolsFromSegments(refinedPerMsg)  # type: List[Symbol]
+            symbols = symbols_from_segments(segmentsPerMsg)
+            refinedSymbols = symbols_from_segments(refinedPerMsg)  # type: List[Symbol]
 
             # output visualization of at most 100 messages on terminal
             segprint = sP.SegmentPrinter(refinedPerMsg)
@@ -78,7 +78,7 @@ class NemesysPcapTest(BaseNemesysTest):
         self.output_filename = "tests/resources/nemesys_refined_pcap_test_output.txt"
         with open(self.output_filename, "r") as outfile:
             self.nemesys_output = outfile.read()
-        self.run_nemesys(zerocharPCAmocoSFrefinements)
+        self.run_nemesys(zerochar_pca_moco_sf_refinements)
 
     def test_nemesys_default(self):
         self.output_filename = "tests/resources/nemesys_default_pcap_test_output.txt"
@@ -108,7 +108,7 @@ class NemesysShortMessageTest(BaseNemesysTest):
         self.output_filename = "tests/resources/nemesys_refined_shortmessage_test_output.txt"
         with open(self.output_filename, "r") as outfile:
             self.nemesys_output = outfile.read()
-        self.run_nemesys(zerocharPCAmocoSFrefinements)
+        self.run_nemesys(zerochar_pca_moco_sf_refinements)
 
     def test_nemesys_default(self):
         self.output_filename = "tests/resources/nemesys_default_shortmessage_test_output.txt"

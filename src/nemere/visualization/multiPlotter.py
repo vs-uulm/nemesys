@@ -179,8 +179,8 @@ class MultiMessagePlotter(MessagePlotter):
                                                             label=resultsLabel)
                           )
         if markextrema:
-            self.scatterInEachAx([MessageAnalyzer.localMinima(values) for values in analysisResults])
-            self.scatterInEachAx([MessageAnalyzer.localMaxima(values) for values in analysisResults])
+            self.scatterInEachAx([MessageAnalyzer.local_minima(values) for values in analysisResults])
+            self.scatterInEachAx([MessageAnalyzer.local_maxima(values) for values in analysisResults])
 
         if compareValue:
             self.plotInEachAx(compareValue,
@@ -267,7 +267,7 @@ class MultiMessagePlotter(MessagePlotter):
         # plt.gca().twinx()
         for ax, series in zip(self._axes.flat, correlations):  # type: plt.Axes, CorrelatedSegment
             humanid = humanhash.humanize(series.id)
-            shift = series.bestMatch()  # TODO multiple ones
+            shift = series.best_match()  # TODO multiple ones
 
             MessagePlotter.color_y_axis(ax, 'green')
             ax.set_title("{} {:.3E}".format(humanid, series.values[shift]), fontdict={'fontsize': 'x-small'})

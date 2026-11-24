@@ -12,7 +12,7 @@ from nemere.core.symbol import (
 )
 from nemere.inference.segments import MessageSegment
 from nemere.inference.analyzers import Value
-from nemere.inference.segmentHandler import symbolsFromSegments, segmentsFromSymbols
+from nemere.inference.segmentHandler import symbols_from_segments, segments_from_symbols
 
 
 class TestHexaStringAndEncoding:
@@ -218,13 +218,13 @@ class TestSymbolSegmentHandlerIntegration:
             MessageSegment(ana, 17, 2),
         ]]
 
-        symbols = symbolsFromSegments(gapped_segments)
+        symbols = symbols_from_segments(gapped_segments)
         assert len(symbols) == 1
         sym = symbols[0]
         assert isinstance(sym, Symbol)
         assert len(sym.fields) == 7
 
-        segmented_back = segmentsFromSymbols(symbols)
+        segmented_back = segments_from_symbols(symbols)
         assert len(segmented_back) == 1
         assert len(segmented_back[0]) == 7
         total_len = sum(seg.length for seg in segmented_back[0])

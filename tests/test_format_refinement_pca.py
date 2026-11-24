@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 from nemere.core.message import RawMessage
 from nemere.inference.analyzers import Value, BitCongruenceDeltaGauss
-from nemere.inference.segmentHandler import charRefinements
+from nemere.inference.segmentHandler import char_refinements
 from nemere.inference.formatRefinement import (
     RelocatePCA,
     RefinementHeuristics,
@@ -46,7 +46,7 @@ class TestRefinementExceptionsAndFallbacks:
         }
 
         # Resolution policy should retain bound 4 only for seg1 (in-scope) and remove from seg2
-        resolved = RelocatePCA.removeSuperfluousBounds(new_bounds)
+        resolved = RelocatePCA.remove_superfluous_bounds(new_bounds)
         assert resolved[msg][seg1] == [4]
         assert resolved[msg][seg2] == []
 
@@ -65,13 +65,13 @@ class TestRefinementExceptionsAndFallbacks:
         }
 
         with pytest.raises(BoundaryConflictError):
-            RelocatePCA.removeSuperfluousBounds(new_bounds)
+            RelocatePCA.remove_superfluous_bounds(new_bounds)
 
     def test_refine_segmented_messages_empty_partition_raises_invalid_segment_sequence_error(self):
         msg = RawMessage(b"non_empty_bytes")
         # Empty segment sequence for non-empty message
         with pytest.raises(InvalidSegmentSequenceError):
-            RelocatePCA.refineSegmentedMessages([[]], {msg: {}})
+            RelocatePCA.refine_segmented_messages([[]], {msg: {}})
 
     def test_refine_segmented_messages_fallback_policy_on_mismatch(self):
         msg = RawMessage(b"0123456789")
@@ -86,7 +86,7 @@ class TestRefinementExceptionsAndFallbacks:
         }
 
         # Should fall back to original unrefined segments without crashing
-        result = RelocatePCA.refineSegmentedMessages([[orig_seg]], bad_bounds)
+        result = RelocatePCA.refine_segmented_messages([[orig_seg]], bad_bounds)
         assert len(result) == 1
         assert len(result[0]) == 1
         assert result[0][0].bytes == b"0123456789"
@@ -109,24 +109,24 @@ class TestRefinementExceptionsAndFallbacks:
         bcdg_segmented = []
         for idx, payload in enumerate(dns_payloads):
             ana = BitCongruenceDeltaGauss(RawMessage(payload))
-            ana.setAnalysisParams(2.4)
+            ana.set_analysis_params(2.4)
             ana.analyze()
-            segs = ana.messageSegmentation()
+            segs = ana.message_segmentation()
             assert len(segs) >= 1
             if idx < len(single_seg_payloads):
                 assert len(segs) == 1
             assert b"".join(s.bytes for s in segs) == payload
             bcdg_segmented.append(segs)
 
-        value_segs = MessageAnalyzer.convertAnalyzers(bcdg_segmented, Value)
+        value_segs = MessageAnalyzer.convert_analyzers(bcdg_segmented, Value)
         for segs in value_segs:
             assert ResplitConsecutiveChars(segs).split() == segs
 
-        char_pass1 = charRefinements(value_segs)
+        char_pass1 = char_refinements(value_segs)
         assert all(len(m) >= 1 for m in char_pass1)
 
         dc = DelegatingDC([seg for msg_segs in char_pass1 for seg in msg_segs])
-        refined = RelocatePCA.refineSegments(char_pass1, dc)
+        refined = RelocatePCA.refine_segments(char_pass1, dc)
         assert len(refined) == len(dns_payloads)
         for segs, payload in zip(refined, dns_payloads):
             assert len(segs) >= 1
@@ -197,7 +197,7 @@ class TestRefinementHeuristics:
         mock_ctx = MagicMock(spec=FieldTypeContext)
         mock_ctx.length = 4
         # Attach baseSegments with little-endian samples
-        mock_ctx.baseSegments = [MagicMock(bytes=struct.pack('<I', i)) for i in range(1, 25)]
+        mock_ctx.base_segments = [MagicMock(bytes=struct.pack('<I', i)) for i in range(1, 25)]
         mock_ctx.cov = np.diag([50.0, 10.0, 0.1, 0.001])
 
         pca_auto = RelocatePCA(mock_ctx, littleEndian="auto")
@@ -212,7 +212,7 @@ class TestRelocatePCANumericalStabilityAndEndianness:
     def test_compute_eigen_regularization_on_singular_and_collinear_matrix(self):
         # 1. Singular matrix (all identical rows / collinear)
         collinear_cov = np.ones((5, 5), dtype=float)
-        eigenvalues, eigenvectors = RelocatePCA.computeEigen(collinear_cov, epsilon=1e-6)
+        eigenvalues, eigenvectors = RelocatePCA.compute_eigen(collinear_cov, epsilon=1e-6)
         assert len(eigenvalues) == 5
         assert eigenvectors.shape == (5, 5)
         # Eigenvalues must be non-negative and finite
@@ -223,29 +223,29 @@ class TestRelocatePCANumericalStabilityAndEndianness:
     def test_compute_eigen_on_zero_and_low_variance_matrix(self):
         # All zeros covariance matrix (zero variance cluster)
         zero_cov = np.zeros((4, 4), dtype=float)
-        eigenvalues, eigenvectors = RelocatePCA.computeEigen(zero_cov, epsilon=1e-6)
+        eigenvalues, eigenvectors = RelocatePCA.compute_eigen(zero_cov, epsilon=1e-6)
         assert len(eigenvalues) == 4
         assert eigenvectors.shape == (4, 4)
         assert np.all(eigenvalues >= 0.0)
         assert np.all(np.isfinite(eigenvalues))
 
     def test_compute_eigen_on_empty_or_none(self):
-        eigvals, eigvecs = RelocatePCA.computeEigen(np.array([]))
+        eigvals, eigvecs = RelocatePCA.compute_eigen(np.array([]))
         assert eigvals.size == 0
         assert eigvecs.shape == (0, 0)
 
-        eigvals_none, eigvecs_none = RelocatePCA.computeEigen(None)
+        eigvals_none, eigvecs_none = RelocatePCA.compute_eigen(None)
         assert eigvals_none.size == 0
         assert eigvecs_none.shape == (0, 0)
 
     def test_scree_kneedle_empty_and_graceful_fallback(self):
-        assert RelocatePCA.screeKneedle((np.array([]), np.empty((0, 0)))) == 0.0
-        assert RelocatePCA.screeKneedle(None) == 0.0
+        assert RelocatePCA.scree_kneedle((np.array([]), np.empty((0, 0)))) == 0.0
+        assert RelocatePCA.scree_kneedle(None) == 0.0
 
     def test_relocate_offsets_endianness_condition_a(self):
         mock_ctx = MagicMock(spec=FieldTypeContext)
         mock_ctx.length = 4
-        mock_ctx.baseSegments = []
+        mock_ctx.base_segments = []
         mock_ctx.cov = np.diag([100.0, 50.0, 0.001, 0.001])
 
         # Big Endian: field with high loadings at byte 0, 1, dropping to near 0 at byte 2, 3
@@ -256,7 +256,7 @@ class TestRelocatePCANumericalStabilityAndEndianness:
         pca_be._principalComponents = np.array([True])
         pca_be._contribution = eigenvectors_be
 
-        rel_be = pca_be.relocateOffsets(conditionA=True, conditionE1=False, conditionE2=False, conditionF=False, conditionG=False)
+        rel_be = pca_be.relocate_offsets(conditionA=True, conditionE1=False, conditionE2=False, conditionF=False, conditionG=False)
         assert 2 in rel_be
 
         # Little Endian: field with high loadings at byte 2 (LSB), byte 3 (MSB), preceded by byte 0, 1 with 0 loadings
@@ -266,13 +266,13 @@ class TestRelocatePCANumericalStabilityAndEndianness:
         pca_le._principalComponents = np.array([True])
         pca_le._contribution = eigenvectors_le
 
-        rel_le = pca_le.relocateOffsets(conditionA=True, conditionE1=False, conditionE2=False, conditionF=False, conditionG=False)
+        rel_le = pca_le.relocate_offsets(conditionA=True, conditionE1=False, conditionE2=False, conditionF=False, conditionG=False)
         assert 2 in rel_le
 
     def test_relocate_offsets_endianness_condition_f(self):
         mock_ctx = MagicMock(spec=FieldTypeContext)
         mock_ctx.length = 4
-        mock_ctx.baseSegments = []
+        mock_ctx.base_segments = []
 
         eigenvalues = np.array([50.0])
         # Inversion transition from -0.8 to +0.8 at index 0 -> 1
@@ -283,7 +283,7 @@ class TestRelocatePCANumericalStabilityAndEndianness:
         pca_be._principalComponents = np.array([True])
         pca_be._contribution = eigenvectors
 
-        rel_be = pca_be.relocateOffsets(conditionA=False, conditionE1=False, conditionE2=False, conditionF=True, conditionG=False)
+        rel_be = pca_be.relocate_offsets(conditionA=False, conditionE1=False, conditionE2=False, conditionF=True, conditionG=False)
         assert 1 in rel_be
 
         pca_le = RelocatePCA(mock_ctx, eigenValuesAndVectors=(eigenvalues, eigenvectors), littleEndian=True)
@@ -291,13 +291,13 @@ class TestRelocatePCANumericalStabilityAndEndianness:
         pca_le._principalComponents = np.array([True])
         pca_le._contribution = eigenvectors
 
-        rel_le = pca_le.relocateOffsets(conditionA=False, conditionE1=False, conditionE2=False, conditionF=True, conditionG=False)
+        rel_le = pca_le.relocate_offsets(conditionA=False, conditionE1=False, conditionE2=False, conditionF=True, conditionG=False)
         assert 1 in rel_le
 
     def test_relocate_offsets_endianness_condition_g(self):
         mock_ctx = MagicMock(spec=FieldTypeContext)
         mock_ctx.length = 4
-        mock_ctx.baseSegments = []
+        mock_ctx.base_segments = []
 
         eigenvalues = np.array([50.0, 30.0])
         # Big Endian: step drop from byte 0 to byte 1
@@ -313,7 +313,7 @@ class TestRelocatePCANumericalStabilityAndEndianness:
         pca_be._principalComponents = np.array([True, True])
         pca_be._contribution = eigenvectors_be
 
-        rel_be = pca_be.relocateOffsets(conditionA=False, conditionE1=False, conditionE2=False, conditionF=False, conditionG=True)
+        rel_be = pca_be.relocate_offsets(conditionA=False, conditionE1=False, conditionE2=False, conditionF=False, conditionG=True)
         assert 1 in rel_be
 
         # Little Endian: step drop in reverse direction (byte 3 to byte 2)
@@ -329,5 +329,5 @@ class TestRelocatePCANumericalStabilityAndEndianness:
         pca_le._principalComponents = np.array([True, True])
         pca_le._contribution = eigenvectors_le
 
-        rel_le = pca_le.relocateOffsets(conditionA=False, conditionE1=False, conditionE2=False, conditionF=False, conditionG=True)
+        rel_le = pca_le.relocate_offsets(conditionA=False, conditionE1=False, conditionE2=False, conditionF=False, conditionG=True)
         assert 3 in rel_le

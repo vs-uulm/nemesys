@@ -7,11 +7,11 @@ from nemere.core.message import RawMessage
 from nemere.inference.analyzers import Value, BitCongruence
 from nemere.inference.segments import MessageSegment, TypedSegment
 from nemere.inference.formatRefinement import (
-    isPrintableChar,
-    isPrintable,
-    isOverlapping,
-    entropyOfBytes,
-    entropyOfXor,
+    is_printable_char,
+    is_printable,
+    is_overlapping,
+    entropy_of_bytes,
+    entropy_of_xor,
     MergeConsecutiveChars,
     EntropyMerger,
     FrequencyRiseMerger,
@@ -31,44 +31,44 @@ class TestFormatRefinementHelpers(unittest.TestCase):
         self.ana = Value(self.msg)
 
     def test_is_printable_char_and_string(self):
-        self.assertTrue(isPrintableChar(0x41))      # 'A' as int
-        self.assertTrue(isPrintableChar(0x20))      # ' ' (space, 32)
-        self.assertTrue(isPrintableChar(0x7E))      # '~' (126)
-        self.assertFalse(isPrintableChar(0x00))     # null byte
-        self.assertFalse(isPrintableChar(0xFF))     # non-ascii byte
+        self.assertTrue(is_printable_char(0x41))      # 'A' as int
+        self.assertTrue(is_printable_char(0x20))      # ' ' (space, 32)
+        self.assertTrue(is_printable_char(0x7E))      # '~' (126)
+        self.assertFalse(is_printable_char(0x00))     # null byte
+        self.assertFalse(is_printable_char(0xFF))     # non-ascii byte
 
-        self.assertTrue(isPrintable(b"GET /index.html HTTP/1.1"))
-        self.assertFalse(isPrintable(b"\x00\x01\x02"))
-        self.assertFalse(isPrintable(b"Hello\x00World"))
+        self.assertTrue(is_printable(b"GET /index.html HTTP/1.1"))
+        self.assertFalse(is_printable(b"\x00\x01\x02"))
+        self.assertFalse(is_printable(b"Hello\x00World"))
 
     def test_is_overlapping(self):
         seg1 = MessageSegment(self.ana, 0, 4)
         seg2 = MessageSegment(self.ana, 2, 4)
         seg3 = MessageSegment(self.ana, 4, 4)
-        self.assertTrue(isOverlapping(seg1, seg2))
-        self.assertTrue(isOverlapping(seg2, seg1))
-        self.assertFalse(isOverlapping(seg1, seg3))
-        self.assertFalse(isOverlapping(seg3, seg1))
+        self.assertTrue(is_overlapping(seg1, seg2))
+        self.assertTrue(is_overlapping(seg2, seg1))
+        self.assertFalse(is_overlapping(seg1, seg3))
+        self.assertFalse(is_overlapping(seg3, seg1))
 
         # Different message segments should not overlap
         msg2 = RawMessage(bytes(range(30)))
         ana2 = Value(msg2)
         seg_other = MessageSegment(ana2, 0, 4)
-        self.assertFalse(isOverlapping(seg1, seg_other))
+        self.assertFalse(is_overlapping(seg1, seg_other))
 
     def test_entropy_of_bytes_and_xor(self):
         # All zeros -> 0 entropy
         const_bytes = bytes([0x00] * 20)
-        ent_const = entropyOfBytes(const_bytes)
+        ent_const = entropy_of_bytes(const_bytes)
         self.assertAlmostEqual(ent_const, 0.0, places=5)
 
         # High entropy bytes
         pseudo_random = bytes([0x13, 0x8A, 0x4F, 0x9B, 0xE2, 0x71, 0x36, 0xC5, 0x90, 0x17, 0x6E, 0x5D, 0x2A, 0x8F, 0xB4, 0x03])
-        ent_rand = entropyOfBytes(pseudo_random)
+        ent_rand = entropy_of_bytes(pseudo_random)
         self.assertGreater(ent_rand, 0.5)
 
         # XOR entropy
-        xor_ent = entropyOfXor(pseudo_random[:8], pseudo_random[8:])
+        xor_ent = entropy_of_xor(pseudo_random[:8], pseudo_random[8:])
         self.assertGreater(xor_ent, 0.0)
 
 
@@ -218,7 +218,7 @@ class TestResplit2LeastFrequentPair(unittest.TestCase):
         segs1 = [MessageSegment(ana1, 0, 3), MessageSegment(ana1, 3, 3)]
         segs2 = [MessageSegment(ana2, 0, 3), MessageSegment(ana2, 3, 3)]
 
-        Resplit2LeastFrequentPair.countPairFrequencies([segs1, segs2])
+        Resplit2LeastFrequentPair.count_pair_frequencies([segs1, segs2])
         resplitter = Resplit2LeastFrequentPair(segs1)
         res = resplitter.split()
         self.assertEqual(b"".join([s.bytes for s in res]), data1)

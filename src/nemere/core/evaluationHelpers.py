@@ -31,9 +31,9 @@ from nemere.inference.analyzers import (
     EntropyWithinNgrams,
     Entropy,
 )
-from nemere.inference.formatRefinement import isOverlapping, BlendZeroSlices, CropChars
-from nemere.inference.segmentHandler import segmentsFromLabels, bcDeltaGaussMessageSegmentation, refinements, \
-    fixedlengthSegmenter, bcDeltaGaussMessageSegmentationLE
+from nemere.inference.formatRefinement import is_overlapping, BlendZeroSlices, CropChars
+from nemere.inference.segmentHandler import segments_from_labels, bc_delta_gauss_message_segmentation, refinements, \
+    fixed_length_segmenter, bc_delta_gauss_message_segmentation_le
 from nemere.inference.segments import MessageAnalyzer, TypedSegment, MessageSegment, AbstractSegment
 from nemere.inference.templates import DistanceCalculator, DelegatingDC, Template, MemmapDC, TypedTemplate
 
@@ -136,8 +136,8 @@ def annotate_field_types(analyzerType: type, analysisArgs: Union[Tuple, None], c
     """
     :return: list of lists of segments that are annotated with their field type.
     """
-    segmentedMessages = [segmentsFromLabels(
-        MessageAnalyzer.findExistingAnalysis(analyzerType, unit,
+    segmentedMessages = [segments_from_labels(
+        MessageAnalyzer.find_existing_analysis(analyzerType, unit,
                                              l4msg, analysisArgs), comparator.dissections[rmsg])
         for l4msg, rmsg in comparator.messages.items()]
     return segmentedMessages
@@ -163,7 +163,7 @@ def label_for_segment(segGrpHier: List[Tuple[str, List[Tuple[str, List[Tuple[str
 
     if isinstance(seg, Template):
         inGroup = None
-        for bs in seg.baseSegments:
+        for bs in seg.base_segments:
             for name, grp in segGrpHier[0][1]:
                 if bs in (s for t, s in grp):
                     if inGroup is None or inGroup == name:
@@ -250,23 +250,23 @@ def print_cluster_merge_conditions(clunuAB, alignedFieldClasses, matchingConditi
     # distance to medoid for DYN-STA mixes
     # DYN-STA / STA-DYN : medoid to static distance
     dynstamixdists = [ # afcB.distToNearest(afcA, dc)
-        segA.distToNearest(segB, dc)
+        segA.dist_to_nearest(segB, dc)
                  if isinstance(segA, Template) and isinstance(segB, MessageSegment)
-             else segB.distToNearest(segA, dc)
+             else segB.dist_to_nearest(segA, dc)
                  if isinstance(segB, Template) and isinstance(segA, MessageSegment)
              else None
              for segA, segB in zip(*alignedFieldClasses[clunuAB])]
     # STA-STA : static distance
     stastamixdists = [
-        dc.pairDistance(segA, segB)
+        dc.pair_distance(segA, segB)
                  if isinstance(segA, MessageSegment) and isinstance(segB, MessageSegment)
              else None
              for segA, segB in zip(*alignedFieldClasses[clunuAB])]
     # DYN-STA / STA-DYN : medoid to static distance compared to maxDistToMedoid in DYN : good if > -.1 ?
     medstamixdists = [
-        (segA.maxDistToMedoid(dc) + (1-segA.maxDistToMedoid(dc))*.33 - dc.pairDistance(segA.medoid, segB))
+        (segA.max_dist_to_medoid(dc) + (1-segA.max_dist_to_medoid(dc))*.33 - dc.pair_distance(segA.medoid, segB))
                  if isinstance(segA, Template) and isinstance(segB, MessageSegment)
-             else (segB.maxDistToMedoid(dc) + (1-segB.maxDistToMedoid(dc))*.33 - dc.pairDistance(segB.medoid, segA))
+             else (segB.max_dist_to_medoid(dc) + (1-segB.max_dist_to_medoid(dc))*.33 - dc.pair_distance(segB.medoid, segA))
                  if isinstance(segB, Template) and isinstance(segA, MessageSegment)
              else None
              for segA, segB in zip(*alignedFieldClasses[clunuAB])]
@@ -307,7 +307,7 @@ def calc_hex_dist(hexA, hexB):
     analyzers = [Value(message) for message in messages]
     segments = [MessageSegment(analyzer, 0, len(analyzer.message.data)) for analyzer in analyzers]
     dc = DistanceCalculator(segments)
-    return dc.pairDistance(*segments)
+    return dc.pair_distance(*segments)
 
 
 class CachedDistances(object):
@@ -432,7 +432,7 @@ class CachedDistances(object):
                 # assume the second argument is expected to be a distance calculator
                 chainedSegments = list(chain.from_iterable(self.segmented_messages))
                 print("Refinement: Calculate distance for {} segments...".format(len(chainedSegments)))
-                if len(chainedSegments) ** 2 > MemmapDC.maxMemMatrix:
+                if len(chainedSegments) ** 2 > MemmapDC.max_mem_matrix:
                     refinementDC = MemmapDC(chainedSegments)
                 else:
                     refinementDC = DelegatingDC(chainedSegments)
@@ -465,16 +465,16 @@ class CachedDistances(object):
                                  "and CachedDistances.dissectGroundtruth set to True.")
         elif self.tokenizer == "4bytesfixed":
             # 2. segment messages into fixed size chunks for testing
-            self.segmented_messages = fixedlengthSegmenter(4, self.specimens, self.analyzer_type, self.analysis_args)
+            self.segmented_messages = fixed_length_segmenter(4, self.specimens, self.analyzer_type, self.analysis_args)
         elif self.tokenizer in ["nemesys", "nemesysle"]:
             # 3. segment messages by NEMESYS
             if self.tokenizer == "nemesysle":  # little endian version
-                segmentsPerMsg = bcDeltaGaussMessageSegmentationLE(self.specimens, self.sigma)
+                segmentsPerMsg = bc_delta_gauss_message_segmentation_le(self.specimens, self.sigma)
             else:
-                segmentsPerMsg = bcDeltaGaussMessageSegmentation(self.specimens, self.sigma)
+                segmentsPerMsg = bc_delta_gauss_message_segmentation(self.specimens, self.sigma)
 
             # get analyzer requested by analyzerType/analysisArgs
-            self.segmented_messages = MessageAnalyzer.convertAnalyzers(
+            self.segmented_messages = MessageAnalyzer.convert_analyzers(
                 segmentsPerMsg, self.analyzer_type, self.analysis_args)
             self._call_refinement()
         elif self.tokenizer in ["zeros", "zerosle"]:
@@ -501,7 +501,7 @@ class CachedDistances(object):
         print("Calculate distance for {} segments...".format(len(chainedSegments)))
         # dc = DistanceCalculator(chainedSegments, reliefFactor=0.33)  # Pairwise similarity of segments: dc.distanceMatrix
         dist_calc_segmentsTime = time.time()
-        if len(chainedSegments) ** 2 > MemmapDC.maxMemMatrix:
+        if len(chainedSegments) ** 2 > MemmapDC.max_mem_matrix:
             self.dc = MemmapDC(chainedSegments)
         else:
             self.dc = DelegatingDC(chainedSegments)
@@ -584,7 +584,7 @@ def cache_and_load_dc(pcapfilename: str, analysisTitle: str, tokenizer: str, deb
     >>> segments = generate_test_segments()
     >>> dc = DistanceCalculator(segments)
     Calculated distances for 37 segment pairs in ... seconds.
-    >>> chainedSegments = dc.rawSegments
+    >>> chainedSegments = dc.raw_segments
 
     :param analysisArgs: Optional arguments to use for instantiating for the given analysis type class.
     :param debug: Set debug flag in MessageComparator.
@@ -631,7 +631,7 @@ def resolve_templates_to_segments(segments: Iterable[AbstractSegment]):
     resolvedSegments = list()
     for seg in segments:
         if isinstance(seg, Template):
-            resolvedSegments.extend(seg.baseSegments)
+            resolvedSegments.extend(seg.base_segments)
         else:
             resolvedSegments.append(seg)
     return resolvedSegments
@@ -753,12 +753,12 @@ class TrueOverlays(object):
             for seg in self.true_segments[k4l]:
                 inf4msg = inferred4segment(seg, self.inferred_segments)
                 # inferred field overlapping
-                overlapping = [i4m for i4m in inf4msg if isOverlapping(seg, i4m)]
+                overlapping = [i4m for i4m in inf4msg if is_overlapping(seg, i4m)]
                 # true and inferred fields match exactly
                 # .. t .. t ..
                 # .. i .. i ..
                 if len(overlapping) == 1 and \
-                        seg.offset == overlapping[0].offset and seg.nextOffset == overlapping[0].nextOffset:
+                        seg.offset == overlapping[0].offset and seg.next_offset == overlapping[0].next_offset:
                     self.true_names_overlay[k4l][seg] = 0
                 # overspecific inference: true field overlaps by multiple inferred segments
                 # .. t ......... t ..

@@ -8,7 +8,7 @@ from unittest.mock import patch
 import numpy
 
 from nemere.core.message import RawMessage
-from nemere.inference.analyzers import Value, BitCongruenceGauss, _filterCutPositions
+from nemere.inference.analyzers import Value, BitCongruenceGauss, _filter_cut_positions
 from nemere.inference.segments import MessageSegment
 from nemere.inference.templates import DistanceCalculator
 from nemere.alignment.clusterMerging import ClusterMerger
@@ -25,7 +25,7 @@ class TestAnalyzersParameterization(unittest.TestCase):
         # Default epsfact is 0.3
         v_default = Value(msg)
         self.assertEqual(v_default.epsfact, 0.3)
-        segs_default = v_default.messageSegmentation()
+        segs_default = v_default.message_segmentation()
         self.assertGreater(len(segs_default), 1)
 
         # Custom epsfact via constructor
@@ -33,11 +33,11 @@ class TestAnalyzersParameterization(unittest.TestCase):
         self.assertEqual(v_custom.epsfact, 0.1)
 
         # Custom epsfact via setAnalysisParams
-        v_custom.setAnalysisParams(0.25)
+        v_custom.set_analysis_params(0.25)
         self.assertEqual(v_custom.epsfact, 0.25)
 
         # Custom epsfact as tuple (e.g. from generic setter)
-        v_custom.setAnalysisParams((0.15,))
+        v_custom.set_analysis_params((0.15,))
         self.assertEqual(v_custom.epsfact, 0.15)
 
     def test_value_analyzer_auto_dynamic_inference(self):
@@ -52,7 +52,7 @@ class TestAnalyzersParameterization(unittest.TestCase):
         self.assertLessEqual(inferred, 0.45)
 
         # Segmentation in auto mode
-        segs_auto = v_auto.messageSegmentation()
+        segs_auto = v_auto.message_segmentation()
         self.assertGreater(len(segs_auto), 1)
 
     def test_value_analyzer_invalid_epsfact_raises(self):
@@ -60,9 +60,9 @@ class TestAnalyzersParameterization(unittest.TestCase):
         msg = RawMessage(data)
         v = Value(msg)
         with self.assertRaises(ValueError):
-            v.steepChanges(epsfact=0.0)
+            v.steep_changes(epsfact=0.0)
         with self.assertRaises(ValueError):
-            v.steepChanges(epsfact=1.5)
+            v.steep_changes(epsfact=1.5)
 
     def test_cluster_merger_parameterization(self):
         msgs_data = [
@@ -119,25 +119,25 @@ class TestAnalyzersParameterization(unittest.TestCase):
 
     def test_filter_cut_positions_preserves_non_empty_partition(self):
         # Normal multi-segment and trailing 1-byte merge cases
-        self.assertEqual(_filterCutPositions([0, 5, 10, 17]), [0, 5, 10, 17])
-        self.assertEqual(_filterCutPositions([0, 5, 16, 17]), [0, 5, 17])
-        self.assertEqual(_filterCutPositions([0, 17]), [0, 17])
+        self.assertEqual(_filter_cut_positions([0, 5, 10, 17]), [0, 5, 10, 17])
+        self.assertEqual(_filter_cut_positions([0, 5, 16, 17]), [0, 5, 17])
+        self.assertEqual(_filter_cut_positions([0, 17]), [0, 17])
 
         # Degenerate all-unit-gap candidates must not overwrite offset 0 and yield empty segmentation
-        self.assertEqual(_filterCutPositions([0, 1, 2]), [0, 2])
-        self.assertEqual(_filterCutPositions([0, 1, 2, 3]), [0, 3])
-        self.assertEqual(_filterCutPositions([0, 1]), [0, 1])
+        self.assertEqual(_filter_cut_positions([0, 1, 2]), [0, 2])
+        self.assertEqual(_filter_cut_positions([0, 1, 2, 3]), [0, 3])
+        self.assertEqual(_filter_cut_positions([0, 1]), [0, 1])
 
         # Empty message produces no zero-length segment
-        self.assertEqual(_filterCutPositions([0, 0]), [0])
+        self.assertEqual(_filter_cut_positions([0, 0]), [0])
 
     def test_bit_congruence_gauss_all_unit_gap_cuts_never_empty(self):
         msg = RawMessage(bytes([0x01, 0xFF, 0x02, 0xFE]))
         ana = BitCongruenceGauss(msg)
-        ana.setAnalysisParams(1.5)
+        ana.set_analysis_params(1.5)
         ana.analyze()
-        with patch.object(ana, "pinpointMinima", return_value=[1, 2, 3]):
-            segs = ana.messageSegmentation()
+        with patch.object(ana, "pinpoint_minima", return_value=[1, 2, 3]):
+            segs = ana.message_segmentation()
         self.assertEqual(len(segs), 1)
         self.assertEqual(segs[0].offset, 0)
         self.assertEqual(segs[0].length, len(msg.data))

@@ -60,10 +60,10 @@ def delign(segseqA):
 
 
 def relign(segseqA, segseqB, dc: DistanceCalculator):
-    hirsch = HirschbergOnSegmentSimilarity(dc.similarityMatrix())
+    hirsch = HirschbergOnSegmentSimilarity(dc.similarity_matrix())
     return hirsch.align(
-        dc.segments2index([s for s in segseqA if isinstance(s, MessageSegment)]),
-        dc.segments2index([s for s in segseqB if isinstance(s, MessageSegment)]),
+        dc.segments_to_index([s for s in segseqA if isinstance(s, MessageSegment)]),
+        dc.segments_to_index([s for s in segseqB if isinstance(s, MessageSegment)]),
     )
 
 
@@ -76,7 +76,7 @@ def column2first(dc: DistanceCalculator, alignedSegments: List[List[MessageSegme
     column = [msg[colnum] for msg in alignedSegments]
     nonepos = [idx for idx, seg in enumerate(column) if seg is None]
     stripedcol = [seg for seg in column if seg is not None]
-    disulist = list(dc.distancesSubset(stripedcol[0:1], stripedcol[1:]).tolist())
+    disulist = list(dc.distances_subset(stripedcol[0:1], stripedcol[1:]).tolist())
     dists2first: List[Union[str, float, None]] = ["- (reference)"] + disulist[0]
     for idx in nonepos:
         dists2first.insert(idx, None)
@@ -104,11 +104,11 @@ def seg2seg(
     print(segA)
     segB = alignedSegments[coordB[0]][coordB[1]]
     print(segB)
-    return dc.pairDistance(segA, segB)
+    return dc.pair_distance(segA, segB)
 
 
 def quicksegmentTuple(dc: DistanceCalculator, segment: MessageSegment):
-    return dc.segments2index([segment])[0], segment.length, tuple(segment.values)
+    return dc.segments_to_index([segment])[0], segment.length, tuple(segment.values)
 
 
 def printm4c(clusters, selected, printer):

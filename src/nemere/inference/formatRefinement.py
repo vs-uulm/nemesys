@@ -12,7 +12,7 @@ from pyitlib import discrete_random_variable as drv
 from nemere.core.message import AbstractMessage
 
 from nemere.inference.segments import MessageSegment, TypedSegment
-from nemere.inference.segmentHandler import isExtendedCharSeq
+from nemere.inference.segmentHandler import is_extended_char_seq
 from nemere.inference.templates import FieldTypeContext, DistanceCalculator, Template, ClusterAutoconfException, \
     OPTICSsegmentClusterer, DBSCANadjepsClusterer
 from nemere.validation.dissectorMatcher import MessageComparator
@@ -43,7 +43,7 @@ class PCAAnalysisError(RefinementError):
     pass
 
 
-def isPrintableChar(char: int):
+def is_printable_char(char: int):
     """
     :param char: Character value: integer representation of single byte value).
     :return: True if it is a printable character, False otherwise.
@@ -52,7 +52,7 @@ def isPrintableChar(char: int):
         return True
     return False
 
-def isPrintable(bstring: bytes) -> bool:
+def is_printable(bstring: bytes) -> bool:
     """
     A bit broader definition of printable than python string's isPrintable()
 
@@ -60,17 +60,17 @@ def isPrintable(bstring: bytes) -> bool:
     :return: True if bytes contains only \t, \n, \r or is between >= 0x20 and <= 0x7e
     """
     for bchar in bstring:
-        if isPrintableChar(bchar):
+        if is_printable_char(bchar):
             continue
         else:
             return False
     return True
 
-def isOverlapping(segA: MessageSegment, segB: MessageSegment) -> bool:
+def is_overlapping(segA: MessageSegment, segB: MessageSegment) -> bool:
     """
     Determines whether the given segmentS overlap.
 
-    >>> from nemere.inference.formatRefinement import isOverlapping
+    >>> from nemere.inference.formatRefinement import is_overlapping
     >>> from nemere.inference.segments import MessageSegment
     >>> from nemere.inference.analyzers import Value
     >>> from nemere.core.message import RawMessage
@@ -84,20 +84,20 @@ def isOverlapping(segA: MessageSegment, segB: MessageSegment) -> bool:
     >>> overlapping2 = [ MessageSegment(dummyana, 7, 6), MessageSegment(dummyana, 5, 6) ]
     >>> noncomb = combinations(nonoverlapping, 2)
     >>> for nc in noncomb:
-    ...     print(isOverlapping(*nc))
+    ...     print(is_overlapping(*nc))
     False
     False
     False
     False
     False
     False
-    >>> print(isOverlapping(*overlapping1))
+    >>> print(is_overlapping(*overlapping1))
     True
-    >>> print(isOverlapping(*overlapping2))
+    >>> print(is_overlapping(*overlapping2))
     True
-    >>> print(isOverlapping(*reversed(overlapping1)))
+    >>> print(is_overlapping(*reversed(overlapping1)))
     True
-    >>> print(isOverlapping(*reversed(overlapping2)))
+    >>> print(is_overlapping(*reversed(overlapping2)))
     True
 
     :param segA: The segment to check against.
@@ -105,14 +105,14 @@ def isOverlapping(segA: MessageSegment, segB: MessageSegment) -> bool:
     :return: Is overlapping or not.
     """
     if segA.message == segB.message \
-            and (segA.offset < segB.nextOffset
-             and segB.offset < segA.nextOffset):
+            and (segA.offset < segB.next_offset
+             and segB.offset < segA.next_offset):
         return True
     else:
         return False
 
 
-def entropyOfBytes(byteData: bytes, n=3):
+def entropy_of_bytes(byteData: bytes, n=3):
     """
     :param byteData: byte string to calculate the "stream" entropy for.
     :param n: n-gram length in bits.
@@ -123,7 +123,7 @@ def entropyOfBytes(byteData: bytes, n=3):
     return drv.entropy(ngrams)/n
 
 
-def entropyOfXor(byteDataA: bytes, byteDataB: bytes, n=3):
+def entropy_of_xor(byteDataA: bytes, byteDataB: bytes, n=3):
     """
 
     :param byteDataA: byte string A
@@ -191,12 +191,12 @@ class MergeConsecutiveChars(Merger):
     Merge consecutive segments completely consisting of printable-char values into a text field.
     Printable chars are defined as: \t, \n, \r, >= 0x20 and <= 0x7e
 
-    >>> from nemere.inference.segmentHandler import bcDeltaGaussMessageSegmentation
+    >>> from nemere.inference.segmentHandler import bc_delta_gauss_message_segmentation
     >>> from nemere.core.loader import SpecimenLoader
     >>> import nemere.inference.formatRefinement as refine
     >>> from tabulate import tabulate
     >>> sl = SpecimenLoader('data/deduped-orig/dns_ictf2010_deduped-100.pcap', 3)
-    >>> segmentsPerMsg = bcDeltaGaussMessageSegmentation(sl)
+    >>> segmentsPerMsg = bc_delta_gauss_message_segmentation(sl)
     Segmentation by inflections of sigma-0.6-gauss-filtered bit-variance.
     >>> for messageSegments in segmentsPerMsg:
     ...     mcc = MergeConsecutiveChars(messageSegments)
@@ -216,7 +216,7 @@ class MergeConsecutiveChars(Merger):
         :param segr: right segment
         :return: True if merging is required, False otherwise.
         """
-        return isPrintable(segl.bytes) and isPrintable(segr.bytes)
+        return is_printable(segl.bytes) and is_printable(segr.bytes)
 
 
 class EntropyMerger(Merger):
@@ -225,10 +225,10 @@ class EntropyMerger(Merger):
     """
 
     # min entropy above which consecutive segments are merged if both have an n-gram entropy higher than this.
-    consecutiveEntropiesThresh = 0.5
-    consecutiveEntropiesDiffThresh = 0.2
+    consecutive_entropies_thresh = 0.5
+    consecutive_entropies_diff_thresh = 0.2
     # min entropy of the congruence between two segments beginnings above which merging is allowed.
-    congruenceEntropiesThresh = 0.8
+    congruence_entropies_thresh = 0.8
 
     # # conservative thresholds: minimal or change, improves as well as reduces quality.
     # consecutiveEntropiesThresh = 0.7
@@ -243,14 +243,14 @@ class EntropyMerger(Merger):
         :param segr: right segment
         :return: True if merging is required, False otherwise.
         """
-        clearToMerge = type(self).staticCondition(segl, segr)
+        clearToMerge = type(self).static_condition(segl, segr)
         if clearToMerge:
             logger = logging.getLogger(__name__)
             logger.debug(f"merge random segments: {segl.bytes.hex()} and {segr.bytes.hex()}")
         return clearToMerge
 
     @staticmethod
-    def staticCondition(segl: MessageSegment, segr: MessageSegment):
+    def static_condition(segl: MessageSegment, segr: MessageSegment):
         """
         Merge ﬁelds of a message carrying random-looking contents and thus split up too much  into a single segment,
         after identifying them by their local entropy. We deﬁne local entropy to be the normalized entropy of
@@ -269,13 +269,13 @@ class EntropyMerger(Merger):
         :param segr: right segment
         :return: The two segments should be merged of True, if not this is False.
         """
-        eobl = entropyOfBytes(segl.bytes)
-        eobr = entropyOfBytes(segr.bytes)
+        eobl = entropy_of_bytes(segl.bytes)
+        eobr = entropy_of_bytes(segr.bytes)
         diff = abs(eobl - eobr)
-        seglRandomEnough = eobl > EntropyMerger.consecutiveEntropiesThresh
-        segrRandomEnough = eobr > EntropyMerger.consecutiveEntropiesThresh
-        congruenceRandomEnough = entropyOfXor(segl.bytes, segr.bytes) > EntropyMerger.congruenceEntropiesThresh
-        consecutiveRandomEnough = diff < EntropyMerger.consecutiveEntropiesDiffThresh
+        seglRandomEnough = eobl > EntropyMerger.consecutive_entropies_thresh
+        segrRandomEnough = eobr > EntropyMerger.consecutive_entropies_thresh
+        congruenceRandomEnough = entropy_of_xor(segl.bytes, segr.bytes) > EntropyMerger.congruence_entropies_thresh
+        consecutiveRandomEnough = diff < EntropyMerger.consecutive_entropies_diff_thresh
         clearToMerge = (consecutiveRandomEnough and seglRandomEnough and segrRandomEnough and congruenceRandomEnough) \
                        or diff < 0.01
         return clearToMerge
@@ -329,7 +329,7 @@ class RelocateSplits(MessageModifier, ABC):
             while segmentStack:
                 segc = segmentStack.pop()
                 # TODO: this is char specific only!
-                if not isPrintable(segc.bytes):
+                if not is_printable(segc.bytes):
                     # cancel split relocation
                     mangledSegments.append(segc)
                     continue
@@ -338,7 +338,7 @@ class RelocateSplits(MessageModifier, ABC):
                     # integrate segment to the left into center
                     segl = mangledSegments[-1]
                     if segl.analyzer == segc.analyzer and segl.offset + segl.length == segc.offset:
-                        splitpos = self.toTheLeft(segl)
+                        splitpos = self.to_the_left(segl)
                         # segment to the left ends with chars, add them to the center segment
                         if splitpos < segl.length:
                             if splitpos > 0:
@@ -358,7 +358,7 @@ class RelocateSplits(MessageModifier, ABC):
                     # integrate segment to the right into center
                     segr = segmentStack[-1]
                     if segc.analyzer == segr.analyzer and segc.offset + segc.length == segr.offset:
-                        splitpos = self.toTheRight(segr)
+                        splitpos = self.to_the_right(segr)
                         # segment to the right starts with chars, add them to the center segment
                         if splitpos > 0:
                             if segr.length - splitpos > 0:
@@ -380,7 +380,7 @@ class RelocateSplits(MessageModifier, ABC):
 
     @staticmethod
     @abstractmethod
-    def toTheLeft(segl: MessageSegment) -> int:
+    def to_the_left(segl: MessageSegment) -> int:
         """
         :param segl: The current segment
         :return: The relative position of the new split to the left of the current segment.
@@ -389,7 +389,7 @@ class RelocateSplits(MessageModifier, ABC):
 
     @staticmethod
     @abstractmethod
-    def toTheRight(segr: MessageSegment) -> int:
+    def to_the_right(segr: MessageSegment) -> int:
         """
         :param segr: The current segment
         :return: The relative position of the new split to the right of the current segment.
@@ -403,28 +403,28 @@ class ResplitConsecutiveChars(RelocateSplits):
     """
 
     @staticmethod
-    def toTheLeft(segl: MessageSegment) -> int:
+    def to_the_left(segl: MessageSegment) -> int:
         """
         :param segl: The current segment
         :return: The count of printable chars at the end of the segment
         """
         splitpos = segl.length
         for char in reversed(segl.bytes):
-            if isPrintableChar(char):
+            if is_printable_char(char):
                 splitpos -= 1
             else:
                 break
         return splitpos
 
     @staticmethod
-    def toTheRight(segr: MessageSegment) -> int:
+    def to_the_right(segr: MessageSegment) -> int:
         """
         :param segr: The current segment
         :return: The count of printable chars at the beginning of the segment
         """
         splitpos = 0
         for char in segr.bytes:
-            if isPrintableChar(char):
+            if is_printable_char(char):
                 splitpos += 1
             else:
                 break
@@ -449,7 +449,7 @@ class Resplit2LeastFrequentPair(MessageModifier):
     __CHUNKLEN = 2
 
     @staticmethod
-    def countPairFrequencies(allMsgsSegs: List[List[MessageSegment]]):
+    def count_pair_frequencies(allMsgsSegs: List[List[MessageSegment]]):
         """
         Given the segment bounds: | ..YZ][AB.. |
         -- search for ZA, YZ, AB of all segments in all messages and count the occurrence frequency of each value pair.
@@ -457,16 +457,16 @@ class Resplit2LeastFrequentPair(MessageModifier):
         Needs only to be called once before all segments of one inference pass can be refined.
         A different inference required to run this method again before refinement by this class.
 
-        >>> from nemere.inference.segmentHandler import bcDeltaGaussMessageSegmentation
+        >>> from nemere.inference.segmentHandler import bc_delta_gauss_message_segmentation
         >>> from nemere.core.loader import SpecimenLoader
         >>> import nemere.inference.formatRefinement as refine
         >>> from tabulate import tabulate
         >>> sl = SpecimenLoader('data/raw-pcaps/random-100-continuous.pcap', 1)
-        >>> segmentsPerMsg = bcDeltaGaussMessageSegmentation(sl)
+        >>> segmentsPerMsg = bc_delta_gauss_message_segmentation(sl)
         Segmentation by inflections of sigma-0.6-gauss-filtered bit-variance.
         >>> messageSegments = segmentsPerMsg[0]
         >>> # Initialize Resplit2LeastFrequentPair class
-        >>> refine.Resplit2LeastFrequentPair.countPairFrequencies(segmentsPerMsg)
+        >>> refine.Resplit2LeastFrequentPair.count_pair_frequencies(segmentsPerMsg)
         >>> replitSegments = refine.Resplit2LeastFrequentPair(messageSegments).split()
         >>> segbytes = [[],[]]
         >>> for a, b in zip(messageSegments, replitSegments):
@@ -533,7 +533,7 @@ class Resplit2LeastFrequentPair(MessageModifier):
                 segl = mangledSegments[-1]
                 if segl.offset + segl.length == segc.offset:
                     # compare byte pairs' frequency
-                    splitshift = self.lookupLeastFrequent(segc)
+                    splitshift = self.lookup_least_frequent(segc)
                     if ( 0 > splitshift >= -segl.length) \
                         or (0 < splitshift <= segc.length):
                         if segl.length != -splitshift:
@@ -552,7 +552,7 @@ class Resplit2LeastFrequentPair(MessageModifier):
         return mangledSegments
 
     @staticmethod
-    def lookupLeastFrequent(seg: MessageSegment) -> int:
+    def lookup_least_frequent(seg: MessageSegment) -> int:
         """
         Given the occurence frequencies of all segment bounds: | ..YZ][AB.. |
         shift border if ZA is more common than YZ or AB. New split at least common pair.
@@ -592,8 +592,8 @@ class CropDistinct(MessageModifier):
     Find common values of segments and split/crop other, larger segments if they contain these values.
     """
 
-    minSegmentLength = 2
-    frequencyThreshold = 0.1
+    min_segment_length = 2
+    frequency_threshold = 0.1
     """fraction of *messages* to exhibit the value to be considered frequent"""
 
     """
@@ -610,7 +610,7 @@ class CropDistinct(MessageModifier):
         self._moco = mostcommon
 
     @staticmethod
-    def countCommonValues(segmentedMessages: List[List[MessageSegment]]):
+    def count_common_values(segmentedMessages: List[List[MessageSegment]]):
         """
         :param segmentedMessages: The segments to analyze
         :return: The most common byte values of the given segments
@@ -621,12 +621,12 @@ class CropDistinct(MessageModifier):
         from itertools import chain
         segcnt = Counter([seg.bytes for seg in chain.from_iterable(segmentedMessages)])
         segFreq = segcnt.most_common()
-        freqThre = CropDistinct.frequencyThreshold * len(segmentedMessages)
+        freqThre = CropDistinct.frequency_threshold * len(segmentedMessages)
         thre = 0
         while thre < len(segFreq) and segFreq[thre][1] > freqThre:
             thre += 1
         # by the "if" in list comprehension: omit \x00-sequences and shorter than {minSegmentLength}-byte long segments
-        moco = [fv for fv, ct in segFreq[:thre] if set(fv) != {0} and len(fv) >= CropDistinct.minSegmentLength]
+        moco = [fv for fv, ct in segFreq[:thre] if set(fv) != {0} and len(fv) >= CropDistinct.min_segment_length]
         # return moco
 
         # omit all sequences that have common subsequences
@@ -692,10 +692,10 @@ class CumulativeCharMerger(MessageModifier):
         Perform the merging.
 
         >>> from nemere.core.loader import SpecimenLoader
-        >>> from nemere.inference.segmentHandler import bcDeltaGaussMessageSegmentation
+        >>> from nemere.inference.segmentHandler import bc_delta_gauss_message_segmentation
         >>> from nemere.inference.formatRefinement import CumulativeCharMerger
         >>> sl = SpecimenLoader('data/deduped-orig/dns_ictf2010_deduped-100.pcap', 3)
-        >>> segmentsPerMsg = bcDeltaGaussMessageSegmentation(sl)
+        >>> segmentsPerMsg = bc_delta_gauss_message_segmentation(sl)
         Segmentation by inflections of sigma-0.6-gauss-filtered bit-variance.
         >>> for messageSegments in segmentsPerMsg:
         ...     ccm = CumulativeCharMerger(messageSegments)
@@ -722,7 +722,7 @@ class CumulativeCharMerger(MessageModifier):
             # now we have 6 bytes
             # and the merge is a new char candidate
             joinedbytes = b"".join([ws.bytes for ws in workingStack])
-            if isExtendedCharSeq(joinedbytes) \
+            if is_extended_char_seq(joinedbytes) \
                     and b"\x00\x00" not in joinedbytes:
                 isCharCand = True
                 continue
@@ -772,8 +772,8 @@ class SplitFixed(MessageModifier):
         selSeg = self.segments[segmentID]
         if chunkLength < selSeg.length:
             newSegs = list()
-            for chunkoff in range(selSeg.offset, selSeg.nextOffset, chunkLength):
-                remainLen = selSeg.nextOffset - chunkoff
+            for chunkoff in range(selSeg.offset, selSeg.next_offset, chunkLength):
+                remainLen = selSeg.next_offset - chunkoff
                 newSegs.append(MessageSegment(selSeg.analyzer, chunkoff, min(remainLen, chunkLength)))
             newmsg = self.segments[:segmentID] + newSegs + self.segments[segmentID + 1:]
             return newmsg
@@ -868,10 +868,10 @@ class RelocateZeros(MessageModifier):
                 else:
                     # no zeros at boundary
                     newmsg.append(segr)
-                assert len(newmsg) > 1 and newmsg[-2].nextOffset == newmsg[-1].offset or newmsg[-1].offset == 0
+                assert len(newmsg) > 1 and newmsg[-2].next_offset == newmsg[-1].offset or newmsg[-1].offset == 0
         return newmsg
 
-    def initCounts(self, amounts: Dict[str, int] = None):
+    def init_counts(self, amounts: Dict[str, int] = None):
         """
         Counts of different kinds of off-by-one situations for zeros. Results are placed in `self.counts`.
         """
@@ -1036,31 +1036,31 @@ class RelocatePCA(object):
     linearly correlated variance between sets of message segments.
     """
     # PCA conditions parameters
-    minSegLen = 3  # minimum number of cluster members
-    maxAbsolutePrincipals = 4  # absolute maximum of significant principal components for PCA/sub-clustering
-    screeMinThresh = 10  # threshold for the minimum of a component to be considered principal
-    principalCountThresh = .5   # threshold for the maximum number of allowed principal components to start the analysis;
+    min_seg_len = 3  # minimum number of cluster members
+    max_absolute_principals = 4  # absolute maximum of significant principal components for PCA/sub-clustering
+    scree_min_thresh = 10  # threshold for the minimum of a component to be considered principal
+    principal_count_thresh = .5   # threshold for the maximum number of allowed principal components to start the analysis;
             # interpreted as fraction of the component count as dynamic determination.
-    contributionRelevant = 0.1  # 0.12; threshold for the minimum difference from 0
+    contribution_relevant = 0.1  # 0.12; threshold for the minimum difference from 0
             # to consider a loading component in the eigenvector as contributing to the variance
     # maxLengthDelta = 30  # (max true: 6 in dns-new, min false 9 in dhcp)   # replaced by maxLengthDeltaRatio
-    maxLengthDeltaRatio = 0.5  # threshold for the ratio between sortest and longest segment.
+    max_length_delta_ratio = 0.5  # threshold for the ratio between sortest and longest segment.
 
-    pcDeltaMin = 0.98
+    pc_delta_min = 0.98
 
     # e1 parameters
-    nearZero = 0.030  # 0.003
-    notableContrib = 0.75  # 0.66  # or 0.7 (see smb tf04)
+    near_zero = 0.030  # 0.003
+    notable_contrib = 0.75  # 0.66  # or 0.7 (see smb tf04)
     # peak may be (near) +/- 1.0 in most cases, but +/- 0.5 includes also ntp tf06 and smb tf04,
     #   however, it has false positive dhcp tf01 and smb tf00.4
 
     # e2 parameters
     # also apply to higher nearZero and lower notableContrib if longer (>= 4) sequence of nearZero
     #   precedes notableContrib
-    relaxedNearZero = 0.050 # 0.004
-    relaxedNZlength = 4
-    relaxedNotableContrib = 0.005 # 0.003
-    relaxedMaxContrib = 1.0 # 0.66
+    relaxed_near_zero = 0.050 # 0.004
+    relaxed_nz_length = 4
+    relaxed_notable_contrib = 0.005 # 0.003
+    relaxed_max_contrib = 1.0 # 0.66
 
     def __init__(self, similarSegments: FieldTypeContext,
                  eigenValuesAndVectors: Tuple[numpy.ndarray, numpy.ndarray]=None,
@@ -1074,16 +1074,16 @@ class RelocatePCA(object):
         """
         self._similarSegments = similarSegments
         self._eigen = eigenValuesAndVectors if eigenValuesAndVectors is not None \
-            else RelocatePCA.computeEigen(similarSegments.cov)
+            else RelocatePCA.compute_eigen(similarSegments.cov)
         """Tuple of eigenvalues (one-dimensional ndarray) and eigenvectors (two-dimensional ndarray)"""
         self._screeKnee = screeKnee if screeKnee is not None \
-            else RelocatePCA.screeKneedle(self._eigen)
+            else RelocatePCA.scree_kneedle(self._eigen)
 
         maxEigen = max(self._eigen[0]) if len(self._eigen[0]) > 0 else 0.0
-        hasLowEigen = any(self._eigen[0] < RelocatePCA.screeMinThresh) if len(self._eigen[0]) > 0 else False
-        self._screeThresh = max(self._screeKnee, RelocatePCA.screeMinThresh, maxEigen / 10) \
+        hasLowEigen = any(self._eigen[0] < RelocatePCA.scree_min_thresh) if len(self._eigen[0]) > 0 else False
+        self._screeThresh = max(self._screeKnee, RelocatePCA.scree_min_thresh, maxEigen / 10) \
                                 if hasLowEigen \
-                                else RelocatePCA.screeMinThresh
+                                else RelocatePCA.scree_min_thresh
         """
             defines a minimum for any principal component, that is
              * at least the knee in scree,
@@ -1096,7 +1096,7 @@ class RelocatePCA(object):
         """contributions of loadings per **significant** principal component"""
         if littleEndian is None or littleEndian == "auto":
             self._littleEndian = RefinementHeuristics.is_little_endian(
-                similarSegments.baseSegments if hasattr(similarSegments, 'baseSegments') else []
+                similarSegments.base_segments if hasattr(similarSegments, 'base_segments') else []
             )
         elif isinstance(littleEndian, str):
             self._littleEndian = littleEndian.lower() in ("little", "le", "true", "<")
@@ -1106,7 +1106,7 @@ class RelocatePCA(object):
         self._testSubclusters = None
 
     @property
-    def similarSegments(self):
+    def similar_segments(self):
         """
         :return: Segments that are contained in this object.
         """
@@ -1120,7 +1120,7 @@ class RelocatePCA(object):
         return self._eigen
 
     @staticmethod
-    def computeEigen(cov: numpy.ndarray, epsilon: float = 1e-6) -> Tuple[numpy.ndarray, numpy.ndarray]:
+    def compute_eigen(cov: numpy.ndarray, epsilon: float = 1e-6) -> Tuple[numpy.ndarray, numpy.ndarray]:
         """
         Compute eigen-decomposition of a covariance matrix with Tikhonov regularization
         to prevent numerical instability on low-variance or collinear segment clusters.
@@ -1146,14 +1146,14 @@ class RelocatePCA(object):
         return eigenvalues, eigenvectors
 
     @staticmethod
-    def probeEndianness(segments_or_bytes: Sequence[Union[bytes, bytearray, MessageSegment, numpy.ndarray]]) -> str:
+    def probe_endianness(segments_or_bytes: Sequence[Union[bytes, bytearray, MessageSegment, numpy.ndarray]]) -> str:
         """
         Heuristic endianness probing helper delegating to RefinementHeuristics.
         """
         return RefinementHeuristics.probe_endianness(segments_or_bytes)
 
     @staticmethod
-    def screeKneedle(eigenValuesAndVectors: Tuple[numpy.ndarray, numpy.ndarray]) -> float:
+    def scree_kneedle(eigenValuesAndVectors: Tuple[numpy.ndarray, numpy.ndarray]) -> float:
         """
         Scree is the name of the downward curve of the eigenvalues of the principal components. Typically, it has a
         steep drop from the components with the most significant contribution to the variance towards a leveled tail of
@@ -1182,7 +1182,7 @@ class RelocatePCA(object):
         return scree[kl.knee]
 
     @staticmethod
-    def filterForSubclustering(fTypeContext: Sequence[FieldTypeContext]):
+    def filter_for_subclustering(fTypeContext: Sequence[FieldTypeContext]):
         """
         :param fTypeContext: Input clusters.
         :return: List of cluster IDs that potentially need to be subclustered.
@@ -1201,7 +1201,7 @@ class RelocatePCA(object):
 
 
     @staticmethod
-    def filterRelevantClusters(fTypeContext: Sequence[FieldTypeContext]):
+    def filter_relevant_clusters(fTypeContext: Sequence[FieldTypeContext]):
         """
         Filteres clusters that have the required properties to be subclustered. Ensures that the kneedle algorithm
         can be run on each cluster of the resulting subset of clusters.
@@ -1212,22 +1212,22 @@ class RelocatePCA(object):
             * dict of eigenvalues and vectors with the fTypeContext indices as keys
             * dict of scree-knee values with the fTypeContext indices as keys
         """
-        interestingClusters = RelocatePCA.filterForSubclustering(fTypeContext)
+        interestingClusters = RelocatePCA.filter_for_subclustering(fTypeContext)
 
         # leave only clusters of at least minSegLen (=6)
-        minClusterSize = RelocatePCA.minSegLen
+        minClusterSize = RelocatePCA.min_seg_len
         for cid in interestingClusters.copy():
             # must be at least minClusterSize unique segment values
-            if len(set([bs.bytes for bs in fTypeContext[cid].baseSegments])) < minClusterSize:
+            if len(set([bs.bytes for bs in fTypeContext[cid].base_segments])) < minClusterSize:
                 interestingClusters.remove(cid)
 
         # remove all clusters that have no knees in scree
         eigenVnV = dict()
         screeKnees = dict()
         for cid in interestingClusters.copy():
-            eigen = RelocatePCA.computeEigen(fTypeContext[cid].cov)  # type: Tuple[numpy.ndarray, numpy.ndarray]
+            eigen = RelocatePCA.compute_eigen(fTypeContext[cid].cov)  # type: Tuple[numpy.ndarray, numpy.ndarray]
             eigenVnV[cid] = eigen
-            screeKnees[cid] = RelocatePCA.screeKneedle(eigen)
+            screeKnees[cid] = RelocatePCA.scree_kneedle(eigen)
             if all(eigen[0] <= screeKnees[cid]):
                 interestingClusters.remove(cid)
 
@@ -1240,12 +1240,12 @@ class RelocatePCA(object):
         return interestingClusters, eigenVnV, screeKnees
 
     @property
-    def principalComponents(self):
+    def principal_components(self):
         """:return: **significant** principal components (scores)"""
         return self._principalComponents
 
     @property
-    def screeThresh(self):
+    def scree_thresh(self):
         """return: The scree-dependent minimum for any principal component."""
         return self._screeThresh
 
@@ -1255,7 +1255,7 @@ class RelocatePCA(object):
         return self._contribution
 
     @staticmethod
-    def _preFilter(segments: Sequence[MessageSegment], label: str) -> Tuple[FieldTypeContext, bool]:
+    def _pre_filter(segments: Sequence[MessageSegment], label: str) -> Tuple[FieldTypeContext, bool]:
         """
         Create FieldTypeContext object from segments and
         apply to decide about the next recursion in sub-clustering.
@@ -1276,7 +1276,7 @@ class RelocatePCA(object):
         resolvedSegments = list()
         for seg in segments:
             if isinstance(seg, Template):
-                resolvedSegments.extend(seg.baseSegments)
+                resolvedSegments.extend(seg.base_segments)
             else:
                 resolvedSegments.append(seg)
 
@@ -1284,10 +1284,10 @@ class RelocatePCA(object):
         ftContext = FieldTypeContext(resolvedSegments)
         ftContext.fieldtype = label
 
-        return ftContext, RelocatePCA.__preFilter(ftContext)
+        return ftContext, RelocatePCA.__pre_filter(ftContext)
 
     @staticmethod
-    def __preFilter(ftContext: FieldTypeContext) -> bool:
+    def __pre_filter(ftContext: FieldTypeContext) -> bool:
         """
         Apply to decide about the next recursion in sub-clustering.
 
@@ -1300,10 +1300,10 @@ class RelocatePCA(object):
         :return: the result of the filter, telling whether the cluster can be further analyzed by PCA or sub-clustering:
                 exclude if false.
         """
-        uniqueSegVals = len(set(bs.bytes for bs in ftContext.baseSegments))
-        enoughSegments = uniqueSegVals >= RelocatePCA.minSegLen
+        uniqueSegVals = len(set(bs.bytes for bs in ftContext.base_segments))
+        enoughSegments = uniqueSegVals >= RelocatePCA.min_seg_len
         enoughVariance = not all(ftContext.stdev == 0)
-        notOnlyChars = not all([isExtendedCharSeq(seg.bytes) for seg in ftContext.baseSegments])
+        notOnlyChars = not all([is_extended_char_seq(seg.bytes) for seg in ftContext.base_segments])
 
         if not enoughSegments:
             print("Cluster {} has not enough unique segments ({}).".format(ftContext.fieldtype, uniqueSegVals))
@@ -1314,7 +1314,7 @@ class RelocatePCA(object):
 
         return enoughSegments and enoughVariance and notOnlyChars
 
-    def _meetsPCAprerequisites(self) -> bool:
+    def _meets_pca_prerequisites(self) -> bool:
         """
         Apply at the beginning of a new sub-clustering recusion between PCA or further sub-clustering.
 
@@ -1322,12 +1322,12 @@ class RelocatePCA(object):
         """
         # number of principal components, including fallback in self._screeThresh if there is no knee
         tooManyPCs = sum(self._eigen[0] > self._screeThresh) > \
-            min(RelocatePCA.maxAbsolutePrincipals, self._eigen[0].shape[0] * RelocatePCA.principalCountThresh)
+            min(RelocatePCA.max_absolute_principals, self._eigen[0].shape[0] * RelocatePCA.principal_count_thresh)
         # segment length difference is too high
-        bslen = {bs.length for bs in self.similarSegments.baseSegments}
-        tooHighLenDiff = min(bslen) / max(bslen) < RelocatePCA.maxLengthDeltaRatio
-        charSegCount = sum([isExtendedCharSeq(seg.bytes) for seg in self._similarSegments.baseSegments])
-        tooManyChars = charSegCount > .5 * len(self._similarSegments.baseSegments)
+        bslen = {bs.length for bs in self.similar_segments.base_segments}
+        tooHighLenDiff = min(bslen) / max(bslen) < RelocatePCA.max_length_delta_ratio
+        charSegCount = sum([is_extended_char_seq(seg.bytes) for seg in self._similarSegments.base_segments])
+        tooManyChars = charSegCount > .5 * len(self._similarSegments.base_segments)
 
         if tooManyPCs:
             print("Cluster {} needs reclustering: too many principal components ({}/{}).".format(
@@ -1341,7 +1341,7 @@ class RelocatePCA(object):
 
         return not tooManyPCs and not tooHighLenDiff and not tooManyChars
 
-    def getSubclusters(self, dc: DistanceCalculator = None, S: float = None,
+    def get_subclusters(self, dc: DistanceCalculator = None, S: float = None,
                        reportFolder: str = None, trace: str = None) -> List[Union['RelocatePCA', FieldTypeContext]]:
         """
         Recursive sub-cluster.
@@ -1354,7 +1354,7 @@ class RelocatePCA(object):
         """
         # # # # # # # # # # # # # # # # # # # # # # # #
         # terminate recursion and return self for PCA
-        if self._meetsPCAprerequisites():
+        if self._meets_pca_prerequisites():
             return [self]
         # # # # # # # # # # # # # # # # # # # # # # # #
 
@@ -1365,8 +1365,8 @@ class RelocatePCA(object):
 
         # Sub-Cluster
         try:
-            clusterer = DBSCANadjepsClusterer(dc, segments=self._similarSegments.baseSegments, S=S)
-            noise, *clusters = clusterer.clusterSimilarSegments(False)
+            clusterer = DBSCANadjepsClusterer(dc, segments=self._similarSegments.base_segments, S=S)
+            noise, *clusters = clusterer.cluster_similar_segments(False)
             print(self._similarSegments.fieldtype,
                   clusterer, "- cluster sizes:", [len(s) for s in clusters], "- noise:", len(noise))
 
@@ -1386,8 +1386,8 @@ class RelocatePCA(object):
                              ]
                         )
                     segcsv.writerow([
-                        trace, self.similarSegments.fieldtype, len(self.similarSegments.baseSegments),
-                        self.similarSegments.length, sum(self.principalComponents),
+                        trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
+                        self.similar_segments.length, sum(self.principal_components),
                         self._eigen[0][self._principalComponents].max(),
                         len(clusters), len(noise), clusterer.S, clusterer.eps, clusterer.min_samples
                     ])
@@ -1395,7 +1395,7 @@ class RelocatePCA(object):
             # if there remains only noise, ignore cluster
             if len(clusters) == 0:
                 # TODO test impact
-                if RelocatePCA.__preFilter(self._similarSegments):
+                if RelocatePCA.__pre_filter(self._similarSegments):
                     # # # # # # # # # # # # # # # # # # # # # # # #
                     # terminate recursion and return self for PCA as "last resort"
                     print("Use super-cluster {}: only noise.".format(self._similarSegments.fieldtype))
@@ -1408,7 +1408,7 @@ class RelocatePCA(object):
             for cid, segments in enumerate(clusters):
                 cLabel = "{}.{}".format(self._similarSegments.fieldtype, cid)
                 # Generate suitable FieldTypeContext objects from the sub-clusters
-                ftContext, doRecurse = RelocatePCA._preFilter(segments, cLabel)
+                ftContext, doRecurse = RelocatePCA._pre_filter(segments, cLabel)
                 # if basic requirements not met, exclude from PCA analysis
                 if not doRecurse:
                     # # # # # # # # # # # # # # # # # # # # # # # #
@@ -1425,17 +1425,17 @@ class RelocatePCA(object):
                     subcluster = RelocatePCA(ftContext, littleEndian=self._littleEndian)
                     # # # # # # # # # # # # # # # # # # # # # # # #
                     # descend into recursion
-                    subclusters.extend(subcluster.getSubclusters(dc, S, reportFolder, trace))
+                    subclusters.extend(subcluster.get_subclusters(dc, S, reportFolder, trace))
                     # # # # # # # # # # # # # # # # # # # # # # # #
                 except numpy.linalg.LinAlgError:
                     print("Ignore subcluster due to eigenvalues did not converge")
-                    print(repr(ftContext.baseSegments))
+                    print(repr(ftContext.base_segments))
             return subclusters
         except ClusterAutoconfException as e:
             print(e)
             return [self]
 
-    def relocateOffsets(self, reportFolder:str = None, trace:str = None, comparator: MessageComparator = None,
+    def relocate_offsets(self, reportFolder:str = None, trace:str = None, comparator: MessageComparator = None,
                         conditionA = True, conditionE1 = False, conditionE2 = True,
                         conditionF = False, conditionG = False):
         """
@@ -1460,13 +1460,13 @@ class RelocatePCA(object):
         if comparator:
             from collections import Counter
             trueOffsets = list()
-            for bs in self.similarSegments.baseSegments:
+            for bs in self.similar_segments.base_segments:
                 fe = comparator.fieldEndsPerMessage(bs.analyzer.message)
-                offs, nxtOffs = self.similarSegments.paddedPosition(bs)
+                offs, nxtOffs = self.similar_segments.padded_position(bs)
                 trueOffsets.extend(o - offs for o in fe if offs <= o <= nxtOffs)
             truOffCnt = Counter(trueOffsets)
             mostCommonTrueBounds = [offs for offs, cnt in truOffCnt.most_common()
-                                    if cnt > 0.5 * len(self.similarSegments.baseSegments)]
+                                    if cnt > 0.5 * len(self.similar_segments.base_segments)]
 
         # # # # # # # # # # # # # # # # # # # # # # # #
         # "component analysis"
@@ -1479,7 +1479,7 @@ class RelocatePCA(object):
         # relocateFromStart = list()  # new boundaries found: relocate the previous start to this relative offset
 
         # continue only if we have some principal components
-        if not self.principalComponents.any():
+        if not self.principal_components.any():
             return relocate
 
         littleEndian = self._littleEndian
@@ -1488,7 +1488,7 @@ class RelocatePCA(object):
 
         # # Condition a: Covariance ~0 after non-0
         # at which eigenvector component does any of the principal components have a relevant contribution
-        contributingLoadingComponents = (abs(self._contribution) > RelocatePCA.contributionRelevant).any(1)
+        contributingLoadingComponents = (abs(self._contribution) > RelocatePCA.contribution_relevant).any(1)
         contribution = self._contribution
 
         if littleEndian:
@@ -1506,7 +1506,7 @@ class RelocatePCA(object):
                     relPCdelta = 0.0
 
                 if not contributingLoadingComponents[lc] and contributingLoadingComponents[lc - 1] \
-                        and relPCdelta > RelocatePCA.pcDeltaMin:
+                        and relPCdelta > RelocatePCA.pc_delta_min:
                     if littleEndian:
                         offset = contributingLoadingComponents.shape[0] - lc
                     else:
@@ -1532,12 +1532,12 @@ class RelocatePCA(object):
                                 )
                             # noinspection PyUnboundLocalVariable
                             segcsv.writerow([
-                                trace, self.similarSegments.fieldtype, len(self.similarSegments.baseSegments),
-                                self.similarSegments.length, sum(self.principalComponents),
+                                trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
+                                self.similar_segments.length, sum(self.principal_components),
                                 self._eigen[0][self._principalComponents].max(),
                                 repr(offset not in mostCommonTrueBounds) if comparator else "",
                                 repr(0 in mostCommonTrueBounds) if comparator else "",
-                                repr(self.similarSegments.length in mostCommonTrueBounds) if comparator else "",
+                                repr(self.similar_segments.length in mostCommonTrueBounds) if comparator else "",
                                 offset, abs(contribution[lc - 1]).max(), abs(contribution[lc]).max()
                             ])
 
@@ -1560,12 +1560,12 @@ class RelocatePCA(object):
 
         # prepare list of eigen vectors sorted by eigen values
         eigVsorted = list(reversed(sorted([(val, vec) for val, vec in zip(
-            self._eigen[0][self.principalComponents], self.contribution.T)],
+            self._eigen[0][self.principal_components], self.contribution.T)],
                                           key=lambda x: x[0])))
         if len(eigVsorted) > 0:
             eigVecS = numpy.array([colVec[1] for colVec in eigVsorted]).T
         else:
-            eigVecS = numpy.empty((self.similarSegments.length if hasattr(self.similarSegments, 'length') else 0, 0))
+            eigVecS = numpy.empty((self.similar_segments.length if hasattr(self.similar_segments, 'length') else 0, 0))
 
         # TODO caveat: precision of numerical method for cov or eigen does not suffice for near zero resolution
         #  in all cases. e. g. setting nearZero to 0.003 indeterministically results in a false negative for the
@@ -1585,7 +1585,7 @@ class RelocatePCA(object):
             # alternative: just one PC
             # pcLoadings = eigVecS[:, rank]
 
-            if all(abs(pcLoadings[lc - 1]) < RelocatePCA.relaxedNearZero):
+            if all(abs(pcLoadings[lc - 1]) < RelocatePCA.relaxed_near_zero):
                 rnzCount += 1
             else:
                 rnzCount = 0
@@ -1596,8 +1596,8 @@ class RelocatePCA(object):
                 relPCdelta = 0.0
 
             if conditionE1 \
-                    and all(abs(pcLoadings[lc - 1]) < RelocatePCA.nearZero) \
-                    and any(abs(pcLoadings[lc]) > RelocatePCA.notableContrib):
+                    and all(abs(pcLoadings[lc - 1]) < RelocatePCA.near_zero) \
+                    and any(abs(pcLoadings[lc]) > RelocatePCA.notable_contrib):
                 if littleEndian:
                     offset = pcLoadings.shape[0] - lc
                 else:
@@ -1619,8 +1619,8 @@ class RelocatePCA(object):
                                  "offset", "principal contribution before offset", "principal contribution at offset"]
                             )
                         segcsv.writerow([
-                            trace, self.similarSegments.fieldtype, len(self.similarSegments.baseSegments),
-                            self.similarSegments.length, sum(self.principalComponents),
+                            trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
+                            self.similar_segments.length, sum(self.principal_components),
                             # rank, eigVsorted[rank][0],
                             "all", "-",
                             repr(offset not in mostCommonTrueBounds) if comparator else "",
@@ -1634,10 +1634,10 @@ class RelocatePCA(object):
             # and all loadings are less than relaxedMaxContrib
             # and ...
             elif conditionE2 \
-                    and rnzCount >= RelocatePCA.relaxedNZlength \
-                    and any(abs(pcLoadings[lc]) > RelocatePCA.relaxedNotableContrib) \
-                    and all(abs(pcLoadings[lc]) < RelocatePCA.relaxedMaxContrib) \
-                    and relPCdelta > RelocatePCA.pcDeltaMin:
+                    and rnzCount >= RelocatePCA.relaxed_nz_length \
+                    and any(abs(pcLoadings[lc]) > RelocatePCA.relaxed_notable_contrib) \
+                    and all(abs(pcLoadings[lc]) < RelocatePCA.relaxed_max_contrib) \
+                    and relPCdelta > RelocatePCA.pc_delta_min:
                     # # that is away more than 1 position from another new cut (see smb tf03), leads to only one FP
                     # not any(nearBound in relocate for nearBound in [lc, lc - 1, lc + 1]):
                 if littleEndian:
@@ -1661,8 +1661,8 @@ class RelocatePCA(object):
                                  "offset", "principal contribution before offset", "principal contribution at offset"]
                             )
                         segcsv.writerow([
-                            trace, self.similarSegments.fieldtype, len(self.similarSegments.baseSegments),
-                            self.similarSegments.length, sum(self.principalComponents),
+                            trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
+                            self.similar_segments.length, sum(self.principal_components),
                             "all", rnzCount,
                             repr(offset not in mostCommonTrueBounds) if comparator else "",
                             repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
@@ -1681,10 +1681,10 @@ class RelocatePCA(object):
         if conditionF and eigVecS.shape[1] > 0:
             pcLoadingsF = numpy.flip(eigVecS[:, 0], axis=0) if littleEndian else eigVecS[:, 0]
             for lc in range(1, pcLoadingsF.shape[0]):
-                if pcLoadingsF[lc - 1] < -RelocatePCA.relaxedNotableContrib \
-                            and pcLoadingsF[lc] > RelocatePCA.relaxedNotableContrib \
-                        or pcLoadingsF[lc - 1] > RelocatePCA.relaxedNotableContrib \
-                            and pcLoadingsF[lc] < -RelocatePCA.relaxedNotableContrib:
+                if pcLoadingsF[lc - 1] < -RelocatePCA.relaxed_notable_contrib \
+                            and pcLoadingsF[lc] > RelocatePCA.relaxed_notable_contrib \
+                        or pcLoadingsF[lc - 1] > RelocatePCA.relaxed_notable_contrib \
+                            and pcLoadingsF[lc] < -RelocatePCA.relaxed_notable_contrib:
                     offset = pcLoadingsF.shape[0] - lc if littleEndian else lc
 
                     # # # # # # # # # # # # # # # # # # # # # # # #
@@ -1705,8 +1705,8 @@ class RelocatePCA(object):
                                      "principal contribution at offset"]
                                 )
                             segcsv.writerow([
-                                trace, self.similarSegments.fieldtype, len(self.similarSegments.baseSegments),
-                                self.similarSegments.length, sum(self.principalComponents),
+                                trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
+                                self.similar_segments.length, sum(self.principal_components),
                                 eigVsorted[0][0],
                                 repr(offset not in mostCommonTrueBounds) if comparator else "",
                                 repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
@@ -1746,8 +1746,8 @@ class RelocatePCA(object):
                                      ]
                                 )
                             segcsv.writerow([
-                                trace, self.similarSegments.fieldtype, len(self.similarSegments.baseSegments),
-                                self.similarSegments.length, sum(self.principalComponents),
+                                trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
+                                self.similar_segments.length, sum(self.principal_components),
                                 repr(offset not in mostCommonTrueBounds) if comparator else "",
                                 repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
                                 offset,
@@ -1761,7 +1761,7 @@ class RelocatePCA(object):
 
         return relocate
 
-    def relocateBoundaries(self, comparator: MessageComparator = None, reportFolder:str = None) \
+    def relocate_boundaries(self, comparator: MessageComparator = None, reportFolder:str = None) \
             -> Dict[MessageSegment, List[int]]:
         """
         Determine new boundaries for all segments in the RelocatePCA object.
@@ -1777,20 +1777,20 @@ class RelocatePCA(object):
         trace = splitext(basename(comparator.specimens.pcap_file_name))[0] if comparator else None
 
         # prepare proposed new bounds
-        relocate = self.relocateOffsets(reportFolder, trace, comparator)
+        relocate = self.relocate_offsets(reportFolder, trace, comparator)
 
         # prepare different views on the newly proposed offsets
-        paddOffs = {bs: self.similarSegments.paddedPosition(bs) for bs in self.similarSegments.baseSegments}
-        baseOffs = {bs: self.similarSegments.baseOffset(bs) for bs in self.similarSegments.baseSegments}
-        endOffs = {bs: self.similarSegments.baseOffset(bs) + bs.length
-                   for bs in self.similarSegments.baseSegments}
-        fromEnd = {bs: self.similarSegments.maxLen - self.similarSegments.baseOffset(bs) - bs.length
-                   for bs in self.similarSegments.baseSegments}
+        paddOffs = {bs: self.similar_segments.padded_position(bs) for bs in self.similar_segments.base_segments}
+        baseOffs = {bs: self.similar_segments.base_offset(bs) for bs in self.similar_segments.base_segments}
+        endOffs = {bs: self.similar_segments.base_offset(bs) + bs.length
+                   for bs in self.similar_segments.base_segments}
+        fromEnd = {bs: self.similar_segments.max_len - self.similar_segments.base_offset(bs) - bs.length
+                   for bs in self.similar_segments.base_segments}
         minBase = min(baseOffs.values())
 
         # translate padded offsets to "local segment-wise offsets"
         segSpecificRel = {bs: sorted({rel - baseOffs[bs] for rel in relocate})
-                          for bs in self.similarSegments.baseSegments}
+                          for bs in self.similar_segments.base_segments}
 
         # # # # # # # # # # # # # # # # # # # # # # # #
         # generate the new cuts from the proposed bounds
@@ -1808,7 +1808,7 @@ class RelocatePCA(object):
                 newBounds.append(seg.length)
             relocatedBounds[seg] = newBounds
         newPaddingRelative = {bs: [rbound + baseOffs[bs] for rbound in relocatedBounds[bs]]
-                              for bs in self.similarSegments.baseSegments}
+                              for bs in self.similar_segments.base_segments}
         # # # # # # # # # # # # # # # # # # # # # # # #
 
         # # # # # # # # # # # # # # # # # # # # # # # #
@@ -1874,7 +1874,7 @@ class RelocatePCA(object):
                 if rel[-1] < seg.length:
                     segVal.append(seg.bytes[rel[-1]:].hex() + "~ ")
 
-                emptyRelEnd = sum(fromEnd[seg] >= self.similarSegments.maxLen - globRel for globRel in relocate)
+                emptyRelEnd = sum(fromEnd[seg] >= self.similar_segments.max_len - globRel for globRel in relocate)
                 segVal.extend([""] * emptyRelEnd)
 
                 valMtrx.append(segVal + [newPaddingRelative[seg]] + [relocatedCommons[seg]])
@@ -1929,13 +1929,13 @@ class RelocatePCA(object):
                 # (copy of commonBounds.commonUnchangedOffByOne(seg) internals)
                 uoboFreq = {
                     ub + 1:
-                        commonBounds.commonStarts[ub + 1] / sum(commonBounds.commonStarts.values())
-                    for ub in unchangedBounds if ub + 1 in commonBounds.commonStarts }
+                        commonBounds.common_starts[ub + 1] / sum(commonBounds.common_starts.values())
+                    for ub in unchangedBounds if ub + 1 in commonBounds.common_starts }
                 uoboFreq.update({
                     ub - 1:
-                        max(commonBounds.commonEnds[ub - 1] / sum(commonBounds.commonEnds.values()),
+                        max(commonBounds.common_ends[ub - 1] / sum(commonBounds.common_ends.values()),
                             uoboFreq[ub - 1] if ub - 1 in uoboFreq else -1)
-                    for ub in unchangedBounds if ub - 1 in commonBounds.commonEnds })
+                    for ub in unchangedBounds if ub - 1 in commonBounds.common_ends })
 
                 # True boundaries for the segments' relative positions
                 fe = [0] + comparator.fieldEndsPerMessage(seg.analyzer.message)
@@ -1946,44 +1946,44 @@ class RelocatePCA(object):
                     with open(fn, "a") as segfile:
                         segcsv = csv.writer(segfile)
                         segcsv.writerow(scoHeader)
-                for com, cnt in commonBounds.commonStarts.most_common():
+                for com, cnt in commonBounds.common_starts.most_common():
                     with open(fn, "a") as segfile:
                         segcsv = csv.writer(segfile)
                         segcsv.writerow([
-                            scoTrace, self.similarSegments.fieldtype, num, baseOffs[seg], seg.length,
+                            scoTrace, self.similar_segments.fieldtype, num, baseOffs[seg], seg.length,
                             com, repr(com in relocatedCommons[seg]),
-                            cnt, commonBounds.commonStarts.most_common(1)[0][1],
-                            "({})".format(self.similarSegments.maxLen - com),
+                            cnt, commonBounds.common_starts.most_common(1)[0][1],
+                            "({})".format(self.similar_segments.max_len - com),
                             "start", repr(com in trueOffsets),
                             repr(com in rel),
                             repr(com in moveFrom[seg]),
                             repr(com in moveTo[seg]),
-                            repr(com in commonBounds.allAreMoved),
+                            repr(com in commonBounds.all_are_moved),
                             repr(com in relocWmargin),
                             repr(com > min(rel)),
                             repr(com in moCoReSt),
-                            commonBounds.commonStarts[com] / sum(commonBounds.commonStarts.values()),
+                            commonBounds.common_starts[com] / sum(commonBounds.common_starts.values()),
                             repr(com in commonUnchanged),
                             uoboFreq[com] if com in uoboFreq else "",
                             valTable[num],
                         ])
-                for com, cnt in commonBounds.commonEnds.most_common():
+                for com, cnt in commonBounds.common_ends.most_common():
                     with open(fn, "a") as segfile:
                         segcsv = csv.writer(segfile)
                         segcsv.writerow([
-                            scoTrace, self.similarSegments.fieldtype, num, baseOffs[seg], seg.length,
+                            scoTrace, self.similar_segments.fieldtype, num, baseOffs[seg], seg.length,
                             com, repr(com in relocatedCommons[seg]),
-                            cnt, commonBounds.commonEnds.most_common(1)[0][1],
-                            self.similarSegments.maxLen - com,
+                            cnt, commonBounds.common_ends.most_common(1)[0][1],
+                            self.similar_segments.max_len - com,
                             "end", repr(com in trueOffsets),
                             repr(com in rel),
                             repr(com in moveFrom[seg]),
                             repr(com in moveTo[seg]),
-                            repr(com in commonBounds.allAreMoved),
+                            repr(com in commonBounds.all_are_moved),
                             repr(com in relocWmargin),
                             repr(com < max(rel)),
                             repr(com in moCoReEn),
-                            commonBounds.commonEnds[com]/sum(commonBounds.commonEnds.values()),
+                            commonBounds.common_ends[com]/sum(commonBounds.common_ends.values()),
                             repr(com in commonUnchanged),
                             uoboFreq[com] if com in uoboFreq else "",
                             valTable[num],
@@ -1992,7 +1992,7 @@ class RelocatePCA(object):
             tabmod.PRESERVE_WHITESPACE = False
 
         # collect new bounds
-        relocatedBoundaries = {seg: list() for seg in self.similarSegments.baseSegments}
+        relocatedBoundaries = {seg: list() for seg in self.similar_segments.base_segments}
         for segment, newBounds in relocatedBounds.items():
             relocatedBoundaries[segment].extend([int(rb + segment.offset) for rb in newBounds])
             assert len(relocatedBoundaries[segment]) == len(set(relocatedBoundaries[segment]))
@@ -2054,7 +2054,7 @@ class RelocatePCA(object):
             commonStarts = Counter(baseOffs.values())
             commonEnds = Counter(endOffs.values())
 
-            self.allAreMoved = \
+            self.all_are_moved = \
                 [
                     globrel for globrel in commonStarts.keys()
                     if all(moveAtStart[seg] for seg, sstart in baseOffs.items() if globrel == sstart)
@@ -2065,9 +2065,9 @@ class RelocatePCA(object):
 
             # if all original bounds that constitute a commonStart/End are moved away in all segments of the
             # type, remove from common bounds.
-            self.commonStarts = Counter(base if base not in moveFrom[seg] else moveTo[seg][moveFrom[seg].index(base)]
+            self.common_starts = Counter(base if base not in moveFrom[seg] else moveTo[seg][moveFrom[seg].index(base)]
                                         for seg, base in baseOffs.items())
-            self.commonEnds   = Counter(end if end not in moveFrom[seg] else moveTo[seg][moveFrom[seg].index(end)]
+            self.common_ends   = Counter(end if end not in moveFrom[seg] else moveTo[seg][moveFrom[seg].index(end)]
                                         for seg, end in endOffs.items())
 
 
@@ -2078,16 +2078,16 @@ class RelocatePCA(object):
             :param relocWmargin:
             :return: More common starts and ends, than their neighboring common starts or ends.
             """
-            moCoReSt = [cS for cS, cnt in self.commonStarts.most_common()
-                        if (cS + 1 not in set(self.commonStarts.keys()).difference(relocWmargin)
-                            or cnt > self.commonStarts[cS + 1])  # cS+1 in relocWmargin or
-                        and (cS - 1 not in set(self.commonStarts.keys()).difference(relocWmargin)
-                             or cnt > self.commonStarts[cS - 1])]  # cS-1 in relocWmargin or
-            moCoReEn = [cS for cS, cnt in self.commonEnds.most_common()
-                        if (cS + 1 not in set(self.commonEnds.keys()).difference(relocWmargin)
-                            or cnt > self.commonEnds[cS + 1])  # cS+1 in relocWmargin or
-                        and (cS - 1 not in set(self.commonEnds.keys()).difference(relocWmargin)
-                             or cnt > self.commonEnds[cS - 1])]  # cS-1 in relocWmargin or
+            moCoReSt = [cS for cS, cnt in self.common_starts.most_common()
+                        if (cS + 1 not in set(self.common_starts.keys()).difference(relocWmargin)
+                            or cnt > self.common_starts[cS + 1])  # cS+1 in relocWmargin or
+                        and (cS - 1 not in set(self.common_starts.keys()).difference(relocWmargin)
+                             or cnt > self.common_starts[cS - 1])]  # cS-1 in relocWmargin or
+            moCoReEn = [cS for cS, cnt in self.common_ends.most_common()
+                        if (cS + 1 not in set(self.common_ends.keys()).difference(relocWmargin)
+                            or cnt > self.common_ends[cS + 1])  # cS+1 in relocWmargin or
+                        and (cS - 1 not in set(self.common_ends.keys()).difference(relocWmargin)
+                             or cnt > self.common_ends[cS - 1])]  # cS-1 in relocWmargin or
             # TODO really annoying FP after this change (i. e., the 4 line ends commented out above)
             #  in ntp_SMIA-20111010_deduped-100 tf02
             # set(common[...].keys()).difference(relocWmargin) solves more common neighbor that is filtered by
@@ -2122,14 +2122,14 @@ class RelocatePCA(object):
 
             commonUnchangedOffbyone = [
                                           ub + 1 for ub in unchangedBounds
-                        if ub + 1 in self.commonStarts
-                                          and self.commonStarts[ub + 1] >
-                                          RelocatePCA.CommonBoundUtil.uoboFreqThresh * sum(self.commonStarts.values())
+                        if ub + 1 in self.common_starts
+                                          and self.common_starts[ub + 1] >
+                                          RelocatePCA.CommonBoundUtil.uoboFreqThresh * sum(self.common_starts.values())
                 ] + [
                                           ub - 1 for ub in unchangedBounds
-                        if ub - 1 in self.commonEnds
-                                          and self.commonEnds[ub - 1] >
-                                          RelocatePCA.CommonBoundUtil.uoboFreqThresh * sum(self.commonEnds.values())
+                        if ub - 1 in self.common_ends
+                                          and self.common_ends[ub - 1] >
+                                          RelocatePCA.CommonBoundUtil.uoboFreqThresh * sum(self.common_ends.values())
                 ]
 
             return commonUnchangedOffbyone
@@ -2144,17 +2144,17 @@ class RelocatePCA(object):
             :return:
             """
             commonUnchanged = \
-                  [cs for cs in self.commonStarts.keys()
+                  [cs for cs in self.common_starts.keys()
                    if len(reloc) == 0 or cs < min(reloc) > self._baseOffs[seg]] \
-                + [ce for ce in self.commonEnds.keys()
+                + [ce for ce in self.common_ends.keys()
                    if len(reloc) == 0 or self._endOffs[seg] > max(reloc) < ce]
             return [cu for cu in commonUnchanged
                     if (cu + 1 > self._endOffs[seg]
-                        or ((cu+1 not in self.commonStarts or self.commonStarts[cu+1] < self.commonStarts[cu])
-                        and (cu+1 not in self.commonEnds or self.commonEnds[cu+1] < self.commonEnds[cu])))
+                        or ((cu+1 not in self.common_starts or self.common_starts[cu+1] < self.common_starts[cu])
+                        and (cu+1 not in self.common_ends or self.common_ends[cu+1] < self.common_ends[cu])))
                     and (cu - 1 < self._baseOffs[seg]
-                         or ((cu-1 not in self.commonStarts or self.commonStarts[cu-1] < self.commonStarts[cu])
-                         and (cu-1 not in self.commonEnds or self.commonEnds[cu-1] < self.commonEnds[cu])))
+                         or ((cu-1 not in self.common_starts or self.common_starts[cu-1] < self.common_starts[cu])
+                         and (cu-1 not in self.common_ends or self.common_ends[cu-1] < self.common_ends[cu])))
                     ]
 
 
@@ -2169,11 +2169,11 @@ class RelocatePCA(object):
             :param relocate: here we need the padding-global raw "relocate" without the added 0 and length
             :return: The proposed cut positions per segment based on frequent common raw segment bounds in the cluster.
             """
-            startsFreqSum = sum(self.commonStarts.values())
-            endsFreqSum = sum(self.commonEnds.values())
-            startsMoreFreqThanThresh = [com for com, cnt in self.commonStarts.items()
+            startsFreqSum = sum(self.common_starts.values())
+            endsFreqSum = sum(self.common_ends.values())
+            startsMoreFreqThanThresh = [com for com, cnt in self.common_starts.items()
                                         if cnt / startsFreqSum > type(self).commonFreqThreshold]
-            endsMoreFreqThanThresh = [com for com, cnt in self.commonEnds.items()
+            endsMoreFreqThanThresh = [com for com, cnt in self.common_ends.items()
                                         if cnt / endsFreqSum > type(self).commonFreqThreshold]
 
             cutsExt = dict()
@@ -2208,7 +2208,7 @@ class RelocatePCA(object):
 
 
     @staticmethod
-    def segs4bound(segs2bounds: Dict[MessageSegment, List[int]], bound: int) -> List[MessageSegment]:
+    def segs_for_bound(segs2bounds: Dict[MessageSegment, List[int]], bound: int) -> List[MessageSegment]:
         """
         Helper for iterating bounds in segment : list-of-bounds structure.
 
@@ -2223,7 +2223,7 @@ class RelocatePCA(object):
                     yield seg
 
     @staticmethod
-    def removeSuperfluousBounds(newBounds: Dict[AbstractMessage, Dict[MessageSegment, List[int]]]):
+    def remove_superfluous_bounds(newBounds: Dict[AbstractMessage, Dict[MessageSegment, List[int]]]):
         """
         Iterate the given new bounds per message and remove superfluous ones:
             * bound in segment offsets or nextOffsets
@@ -2243,18 +2243,18 @@ class RelocatePCA(object):
             #   remove bound (also resolves some off-by-one conflicts, giving precedence to moves)
             for bound in list(chain(*segsbounds.values())):
                 if bound in (segA.offset for segA in segsbounds.keys()) \
-                        or bound in (segA.nextOffset for segA in segsbounds.keys()) \
+                        or bound in (segA.next_offset for segA in segsbounds.keys()) \
                         or 0 <= bound >= len(message.data):
-                    for lookedupSeg in RelocatePCA.segs4bound(segsbounds, bound):
+                    for lookedupSeg in RelocatePCA.segs_for_bound(segsbounds, bound):
                         segsbounds[lookedupSeg].remove(bound)  # calls remove as often as there is bound in the list
                         # while bound in segsbounds[lookedupSeg]:
 
             # if bound in scope of more than one segment: resolve
             for bound in list(chain(*segsbounds.values())):
-                lookedupSegs = list(RelocatePCA.segs4bound(segsbounds, bound))
+                lookedupSegs = list(RelocatePCA.segs_for_bound(segsbounds, bound))
                 if len(lookedupSegs) > 1:
                     segsNotHavingBoundInScope = [seg for seg in lookedupSegs if
-                                                 seg.offset > bound or bound < seg.nextOffset]
+                                                 seg.offset > bound or bound < seg.next_offset]
                     if len(lookedupSegs) - len(segsNotHavingBoundInScope) == 1:
                         for segOutScope in segsNotHavingBoundInScope:
                             while bound in segsbounds[segOutScope]:
@@ -2267,7 +2267,7 @@ class RelocatePCA(object):
                     else:
                         # multiple segments truly have bound in scope:
                         # Resolution retry policy: assign to segment containing the bound
-                        in_scope = [seg for seg in lookedupSegs if seg.offset <= bound < seg.nextOffset]
+                        in_scope = [seg for seg in lookedupSegs if seg.offset <= bound < seg.next_offset]
                         if in_scope:
                             target_seg = min(in_scope, key=lambda s: s.offset)
                             for seg in lookedupSegs:
@@ -2285,9 +2285,9 @@ class RelocatePCA(object):
                 for neighbor in [bound - 1, bound + 1]:
                     if neighbor in (b for segA, bounds in segsbounds.items() if segA != seg for b in bounds):
                         # retain seg/neighborSeg that has bound in scope, delete other(s)
-                        inScopeSeg = seg.offset <= bound < seg.nextOffset
+                        inScopeSeg = seg.offset <= bound < seg.next_offset
                         neiSeg = [segA for segA, bounds in segsbounds.items() if segA != seg and neighbor in bounds]
-                        inScopeNei = [segA.offset <= neighbor < segA.nextOffset for segA in neiSeg]
+                        inScopeNei = [segA.offset <= neighbor < segA.next_offset for segA in neiSeg]
 
                         if sum([inScopeSeg] + inScopeNei) <= 1:  # just one neighbor remains, good
                             if not inScopeSeg:
@@ -2316,7 +2316,7 @@ class RelocatePCA(object):
         return newBounds
 
     @staticmethod
-    def refineSegmentedMessages(inferredSegmentedMessages: Iterable[Sequence[MessageSegment]],
+    def refine_segmented_messages(inferredSegmentedMessages: Iterable[Sequence[MessageSegment]],
                                 newBounds: Dict[AbstractMessage, Dict[MessageSegment, List[int]]]):
         """
 
@@ -2353,7 +2353,7 @@ class RelocatePCA(object):
                 # finish if lastBound reached message end (is hit in case of the msgsegs[-1] is replaced with
                 #   a segment starting in scope of msgsegs[-2]
                 if len(refinedSegmentedMessages[-1]) > 0 and \
-                        lastBound == refinedSegmentedMessages[-1][-1].nextOffset == len(msg.data):
+                        lastBound == refinedSegmentedMessages[-1][-1].next_offset == len(msg.data):
                     break
 
                 # add skipped bytes to next segment if next_segment.nextOffset < bound
@@ -2362,43 +2362,43 @@ class RelocatePCA(object):
                     assert len(newMsgBounds) > 0  # should never happen otherwise
 
                     if currentBoundID < len(newMsgBounds) and newMsgBounds[
-                        currentBoundID] <= segInf.nextOffset + margin:
+                        currentBoundID] <= segInf.next_offset + margin:
                         nextOffset = newMsgBounds[currentBoundID]
                         currentBoundID += 1
                     else:
-                        nextOffset = segInf.nextOffset
+                        nextOffset = segInf.next_offset
 
                     assert not len(refinedSegmentedMessages[-1]) > 0 or \
-                           refinedSegmentedMessages[-1][-1].nextOffset == lastBound, \
+                           refinedSegmentedMessages[-1][-1].next_offset == lastBound, \
                         "Segment sequence error: add skipped bytes"
                     ifs.append("skipped")
 
                     refinedSegmentedMessages[-1].append(
                         MessageSegment(segInf.analyzer, lastBound, nextOffset - lastBound)
                     )
-                    lastBound = refinedSegmentedMessages[-1][-1].nextOffset
-                    if nextOffset >= segInf.nextOffset:
+                    lastBound = refinedSegmentedMessages[-1][-1].next_offset
+                    if nextOffset >= segInf.next_offset:
                         continue
 
                 # if no bounds in scope of segment: add old segment and continue
                 if lastBound == segInf.offset and (
                         len(newMsgBounds) == 0 or currentBoundID >= len(newMsgBounds)
-                        or newMsgBounds[currentBoundID] > segInf.nextOffset + margin):
+                        or newMsgBounds[currentBoundID] > segInf.next_offset + margin):
                     assert not len(refinedSegmentedMessages[-1]) > 0 \
-                           or refinedSegmentedMessages[-1][-1].nextOffset == segInf.offset, \
+                           or refinedSegmentedMessages[-1][-1].next_offset == segInf.offset, \
                         "Segment sequence error: no bounds in scope of segment"
                     ifs.append("no bounds")
 
                     refinedSegmentedMessages[-1].append(segInf)
-                    lastBound = segInf.nextOffset
+                    lastBound = segInf.next_offset
                     continue
                 # if bound in scope of segment:
                 #   create segment from segment offset or last bound (which is larger) to bound
-                for bound in [nmb for nmb in newMsgBounds[currentBoundID:] if nmb < segInf.nextOffset]:
+                for bound in [nmb for nmb in newMsgBounds[currentBoundID:] if nmb < segInf.next_offset]:
                     newOffset = max(segInf.offset, lastBound)
 
                     assert not len(refinedSegmentedMessages[-1]) > 0 or \
-                           refinedSegmentedMessages[-1][-1].nextOffset == newOffset, \
+                           refinedSegmentedMessages[-1][-1].next_offset == newOffset, \
                         "Segment sequence error: bound in scope of segment"
                     ifs.append("bounds")
 
@@ -2409,16 +2409,16 @@ class RelocatePCA(object):
                     currentBoundID += 1
 
                 # no further bounds (at least until segment end)
-                if segInf.nextOffset - lastBound <= margin and len(msg.data) - segInf.nextOffset > 0:
+                if segInf.next_offset - lastBound <= margin and len(msg.data) - segInf.next_offset > 0:
                     continue
 
                 # if no further bounds for message or bound > segment next offset+1 and resulting segment longer than 1:
                 #   create segment from last bound to inferred segment's next offset;
                 if currentBoundID >= len(newMsgBounds) or (
-                        newMsgBounds[currentBoundID] > segInf.nextOffset + 1):
+                        newMsgBounds[currentBoundID] > segInf.next_offset + 1):
 
                     assert not len(refinedSegmentedMessages[-1]) > 0 or \
-                           refinedSegmentedMessages[-1][-1].nextOffset == lastBound, \
+                           refinedSegmentedMessages[-1][-1].next_offset == lastBound, \
                         "Segment sequence error: if no further bounds"
                     # try:
                     #     print(ifs)
@@ -2428,25 +2428,25 @@ class RelocatePCA(object):
                     ifs.append("no further bounds")
 
                     refinedSegmentedMessages[-1].append(
-                        MessageSegment(segInf.analyzer, lastBound, segInf.nextOffset - lastBound)
+                        MessageSegment(segInf.analyzer, lastBound, segInf.next_offset - lastBound)
                     )
-                    lastBound = refinedSegmentedMessages[-1][-1].nextOffset
+                    lastBound = refinedSegmentedMessages[-1][-1].next_offset
                     # do not advance currentBoundID bound (in case there is another bound
                     #   so we need to consider it in scope of a later segment)
 
                 # bound == next offset+1 and resulting segment longer than 1: create segment from last bound to bound
-                elif newMsgBounds[currentBoundID] == segInf.nextOffset + 1 and newMsgBounds[
+                elif newMsgBounds[currentBoundID] == segInf.next_offset + 1 and newMsgBounds[
                     currentBoundID] - lastBound > 1:
 
                     assert not len(refinedSegmentedMessages[-1]) > 0 or \
-                           refinedSegmentedMessages[-1][-1].nextOffset == lastBound, \
+                           refinedSegmentedMessages[-1][-1].next_offset == lastBound, \
                         "Segment sequence error: bound == next offset+1"
                     ifs.append("bound == next offset+1")
 
                     refinedSegmentedMessages[-1].append(
                         MessageSegment(segInf.analyzer, lastBound, newMsgBounds[currentBoundID] - lastBound)
                     )
-                    lastBound = refinedSegmentedMessages[-1][-1].nextOffset
+                    lastBound = refinedSegmentedMessages[-1][-1].next_offset
                     currentBoundID += 1
 
             # validation and fallback policy for complete representation of message
@@ -2460,7 +2460,7 @@ class RelocatePCA(object):
         return refinedSegmentedMessages
 
     @staticmethod
-    def refineSegments(inferredSegmentedMessages: Iterable[Sequence[MessageSegment]], dc: DistanceCalculator,
+    def refine_segments(inferredSegmentedMessages: Iterable[Sequence[MessageSegment]], dc: DistanceCalculator,
                        initialKneedleSensitivity: float=10.0, subclusterKneedleSensitivity: float=5.0,
                        comparator: MessageComparator = None, reportFolder: str = None,
                        collectEvaluationData: Union[List['RelocatePCA'], bool]=False, retClusterer=False,
@@ -2484,14 +2484,14 @@ class RelocatePCA(object):
         :raise ClusterAutoconfException: In case no clustering can be performed due to failed parameter autodetection.
         """
         # include only segments that are not just 0 and longer than 1 byte
-        relevantSegments = [rs for rs in dc.rawSegments if set(rs.values) != {0} and len(rs.values) > 1]
+        relevantSegments = [rs for rs in dc.raw_segments if set(rs.values) != {0} and len(rs.values) > 1]
         try:
             clusterer = DBSCANadjepsClusterer(dc, relevantSegments, S=initialKneedleSensitivity)
         except ClusterAutoconfException as e:
             logger = logging.getLogger(__name__)
             logger.warning(repr(e) + ". Falling back to OPTICS clusterer.")
             clusterer = OPTICSsegmentClusterer(dc, relevantSegments)
-        noise, *clusters = clusterer.clusterSimilarSegments(False)
+        noise, *clusters = clusterer.cluster_similar_segments(False)
         print("Initial clustering:",
               clusterer, "- cluster sizes:", [len(s) for s in clusters], "- noise:", len(noise))
         if isinstance(retClusterer, List):
@@ -2505,7 +2505,7 @@ class RelocatePCA(object):
         newBounds = dict()  # type: Dict[AbstractMessage, Dict[MessageSegment, List[int]]]
         for cLabel, segments in enumerate(clusters):
             # Generate suitable FieldTypeContext objects from the sub-clusters
-            ftContext, suitedForAnalysis = RelocatePCA._preFilter(segments, "tf{:02d}".format(cLabel))
+            ftContext, suitedForAnalysis = RelocatePCA._pre_filter(segments, "tf{:02d}".format(cLabel))
             # if basic requirements not met, exclude from PCA analysis
             if not suitedForAnalysis:
                 # # # # # # # # # # # # # # # # # # # # # # # #
@@ -2523,11 +2523,11 @@ class RelocatePCA(object):
                 cluster = RelocatePCA(ftContext, littleEndian=littleEndian)
                 # # # # # # # # # # # # # # # # # # # # # # # #
                 # start recursion
-                collectedSubclusters = cluster.getSubclusters(dc, subclusterKneedleSensitivity, reportFolder, trace)
+                collectedSubclusters = cluster.get_subclusters(dc, subclusterKneedleSensitivity, reportFolder, trace)
                 # # # # # # # # # # # # # # # # # # # # # # # #
             except numpy.linalg.LinAlgError:
                 print("Ignore cluster due to eigenvalues did not converge")
-                print(repr(ftContext.baseSegments))
+                print(repr(ftContext.base_segments))
                 continue
 
             if isinstance(collectEvaluationData, list):
@@ -2536,7 +2536,7 @@ class RelocatePCA(object):
             # relocateBoundaries for all collectedSubclusters
             for sc in collectedSubclusters:
                 if isinstance(sc, RelocatePCA):
-                    clusterBounds = sc.relocateBoundaries(comparator, reportFolder)
+                    clusterBounds = sc.relocate_boundaries(comparator, reportFolder)
                 else:
                     # => this is never executed!
                     # performing "common bound" refinement here does not improve the results:
@@ -2545,14 +2545,14 @@ class RelocatePCA(object):
                     # * there is some probability to produce more FP than TP.
                     # so, no such subclusters are returned by getSubclusters and on "if not suitedForAnalysis"
                     # => this is never executed!
-                    baseOffs = {bs: sc.baseOffset(bs) for bs in sc.baseSegments}
-                    endOffs = {bs: sc.baseOffset(bs) + bs.length
-                               for bs in sc.baseSegments}
+                    baseOffs = {bs: sc.base_offset(bs) for bs in sc.base_segments}
+                    endOffs = {bs: sc.base_offset(bs) + bs.length
+                               for bs in sc.base_segments}
                     commonBounds = RelocatePCA.CommonBoundUtil(
                         baseOffs, endOffs, dict.fromkeys(baseOffs.keys(), []), dict.fromkeys(baseOffs.keys(), []))
-                    allOffs = {bs: [baseOffs[bs], endOffs[bs]] for bs in sc.baseSegments}
+                    allOffs = {bs: [baseOffs[bs], endOffs[bs]] for bs in sc.base_segments}
                     relocatedCommons = commonBounds.frequentBoundReframing(allOffs, [])
-                    relocatedBoundaries = {seg: list() for seg in sc.baseSegments}
+                    relocatedBoundaries = {seg: list() for seg in sc.base_segments}
                     for segment, newCommons in relocatedCommons.items():
                         relocatedBoundaries[segment].extend([int(rc + segment.offset) for rc in newCommons
                                                              if int(rc + segment.offset) not in relocatedBoundaries[segment]])
@@ -2573,9 +2573,9 @@ class RelocatePCA(object):
                         newBounds[segment.message][segment] = bounds
 
         # remove from newBounds, in place
-        RelocatePCA.removeSuperfluousBounds(newBounds)
+        RelocatePCA.remove_superfluous_bounds(newBounds)
 
-        return RelocatePCA.refineSegmentedMessages(inferredSegmentedMessages, newBounds)
+        return RelocatePCA.refine_segmented_messages(inferredSegmentedMessages, newBounds)
 
 
 
@@ -2590,7 +2590,7 @@ class BlendZeroSlices(MessageModifier):
         """
         super().__init__(segments)
         if BlendZeroSlices._debug:
-            self.zeroSegments = list()
+            self.zero_segments = list()
 
     def blend(self, ignoreSingleZeros=False, littleEndian=False):
         """
@@ -2632,7 +2632,7 @@ class BlendZeroSlices(MessageModifier):
                 # ... there are only one or two zeros in a row ...
                 if zb + 2 >= nzb:
                     # if chars are preceding or its little endian, add zero to previous
-                    if isExtendedCharSeq(mdata[max(0,zb-minCharLen):zb], minLen=minCharLen) or littleEndian: # \
+                    if is_extended_char_seq(mdata[max(0,zb-minCharLen):zb], minLen=minCharLen) or littleEndian: # \
                             # or zb > 0 and MessageAnalyzer.nibblesFromBytes(mdata[zb-1:zb])[1] == 0:
                             # # or the least significant nibble of the preceding byte is zero
                         if zb in zeroBounds:
@@ -2647,20 +2647,20 @@ class BlendZeroSlices(MessageModifier):
             ms = list()
             for segStart, segEnd in zip(zeroBounds[:-1], zeroBounds[1:]):
                 ms.append(MessageSegment(self.segments[0].analyzer, segStart, segEnd - segStart))
-            self.zeroSegments.append(ms)
+            self.zero_segments.append(ms)
 
 
         # integrate original inferred bounds with zero segments, zero bounds have precedence
         combinedMsg = list()  # type: List[MessageSegment]
-        infMarginOffsets = [infs.nextOffset for infs in self.segments
-                            if infs.nextOffset - 1 not in zeroBounds and infs.nextOffset + 1 not in zeroBounds]
+        infMarginOffsets = [infs.next_offset for infs in self.segments
+                            if infs.next_offset - 1 not in zeroBounds and infs.next_offset + 1 not in zeroBounds]
         remZeroBounds = [zb for zb in zeroBounds if zb not in infMarginOffsets]
         combinedBounds = sorted(infMarginOffsets + remZeroBounds)
         if combinedBounds[0] != 0:
             combinedBounds = [0] + combinedBounds
         if combinedBounds[-1] != len(mdata):
             combinedBounds += [len(mdata)]
-        startEndMap = {(seg.offset, seg.nextOffset) : seg for seg in self.segments}
+        startEndMap = {(seg.offset, seg.next_offset) : seg for seg in self.segments}
         analyzer = self.segments[0].analyzer
         for bS, bE in zip(combinedBounds[:-1], combinedBounds[1:]):
             # unchanged
@@ -2695,7 +2695,7 @@ class CropChars(MessageModifier):
 
         ftrecog = BinaryProtocolsFieldTypeRecognizer(self.segments[0].analyzer)
         # RecognizedFields or type char using isExtendedCharSeq
-        charsRecog = [cr.toSegment() for cr in ftrecog.charsInMessage()]
+        charsRecog = [cr.to_segment() for cr in ftrecog.chars_in_message()]
 
         blendedSegments = self.blend(charsRecog)
 
@@ -2724,21 +2724,21 @@ class CropChars(MessageModifier):
         #  |:::|      |:::|   |---|
         #  +---+      +---+   +---+
         for seg in self.segments:
-            while len(stack) > 0 and stack[-1].offset < seg.nextOffset:  # stack peek
-                lastOffset = newSegSeq[-1].nextOffset if len(newSegSeq) > 0 else 0
+            while len(stack) > 0 and stack[-1].offset < seg.next_offset:  # stack peek
+                lastOffset = newSegSeq[-1].next_offset if len(newSegSeq) > 0 else 0
                 if stack[-1].offset > lastOffset:  # prepend/fill gap to char
                     newSegSeq.append(MessageSegment(seg.analyzer, lastOffset, stack[-1].offset - lastOffset))
                 newSegSeq.append(stack.pop())  # append char
-            lastOffset = newSegSeq[-1].nextOffset if len(newSegSeq) > 0 else 0
+            lastOffset = newSegSeq[-1].next_offset if len(newSegSeq) > 0 else 0
             if lastOffset == seg.offset:  # append unchanged segment
                 newSegSeq.append(seg)
-            elif lastOffset < seg.nextOffset:  # append gap to next segment
-                newSegSeq.append(MessageSegment(seg.analyzer, lastOffset, seg.nextOffset - lastOffset))
+            elif lastOffset < seg.next_offset:  # append gap to next segment
+                newSegSeq.append(MessageSegment(seg.analyzer, lastOffset, seg.next_offset - lastOffset))
             # else nothing to do since no bytes/segments left
         return newSegSeq
 
     @staticmethod
-    def isOverlapping(segA: MessageSegment, segB: MessageSegment) -> bool:
+    def is_overlapping(segA: MessageSegment, segB: MessageSegment) -> bool:
         """
         Determines whether the given segmentS overlap.
 
@@ -2746,4 +2746,4 @@ class CropChars(MessageModifier):
         :param segB: The segment to check against.
         :return: Is overlapping or not.
         """
-        return isOverlapping(segA, segB)
+        return is_overlapping(segA, segB)

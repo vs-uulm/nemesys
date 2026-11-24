@@ -41,13 +41,13 @@ def plotComponentAnalysis(
     :return: Tuple ``(component_pdf_path, heatmap_pdf_path)``.
     """
     true_offsets: List[int] = []
-    for bs in pca_relocator.similarSegments.baseSegments:
+    for bs in pca_relocator.similar_segments.base_segments:
         fe = comparator.fieldEndsPerMessage(bs.analyzer.message)
-        offs, nxt_offs = pca_relocator.similarSegments.paddedPosition(bs)
+        offs, nxt_offs = pca_relocator.similar_segments.padded_position(bs)
         true_offsets.extend(o - offs for o in fe if offs <= o <= nxt_offs)
     tru_off_cnt = Counter(true_offsets)
 
-    fieldtype = pca_relocator.similarSegments.fieldtype
+    fieldtype = pca_relocator.similar_segments.fieldtype
 
     # 1. Principal eigenvectors plot
     comp_fig = plt.figure()
@@ -55,7 +55,7 @@ def plotComponentAnalysis(
     comp_path = join(report_folder, f"component-analysis_{fieldtype}.pdf")
     try:
         comp_ax.axhline(0, color="black", linewidth=1, alpha=0.4)
-        if not any(pca_relocator.principalComponents):
+        if not any(pca_relocator.principal_components):
             eig_v_sorted = sorted(
                 zip(eig_val_n_vec[0], eig_val_n_vec[1].T),
                 key=lambda x: x[0],
@@ -65,7 +65,7 @@ def plotComponentAnalysis(
         else:
             eig_v_sorted = sorted(
                 zip(
-                    eig_val_n_vec[0][pca_relocator.principalComponents],
+                    eig_val_n_vec[0][pca_relocator.principal_components],
                     pca_relocator.contribution.T,
                 ),
                 key=lambda x: x[0],
@@ -89,11 +89,11 @@ def plotComponentAnalysis(
         comp_ax.legend()
         if no_prin_comps:
             comp_fig.suptitle(
-                f"All Eigenvectors (NO Eigenvalue is > {pca_relocator.screeThresh:.0f}) - Cluster {fieldtype}"
+                f"All Eigenvectors (NO Eigenvalue is > {pca_relocator.scree_thresh:.0f}) - Cluster {fieldtype}"
             )
         else:
             comp_fig.suptitle(
-                f"Principal Eigenvectors (with Eigenvalue > {pca_relocator.screeThresh:.0f}) - Cluster {fieldtype}"
+                f"Principal Eigenvectors (with Eigenvalue > {pca_relocator.scree_thresh:.0f}) - Cluster {fieldtype}"
             )
         comp_fig.savefig(comp_path)
     finally:
@@ -104,7 +104,7 @@ def plotComponentAnalysis(
     heat_ax = heat_fig.add_subplot(1, 1, 1)
     heat_path = join(report_folder, f"cov-test-heatmap_cluster{fieldtype}.pdf")
     try:
-        cov = pca_relocator.similarSegments.cov
+        cov = pca_relocator.similar_segments.cov
         vmax = max(abs(cov.min()), abs(cov.max()))
         norm = colors.Normalize(-vmax, vmax) if vmax > 0 else colors.Normalize(-1, 1)
         heat_map = heat_ax.imshow(cov, cmap="PuOr", norm=norm)
@@ -168,14 +168,14 @@ def plotMinMeanMaxSignals(
 
     if is_bcdg:
         inflection_xs = [
-            [offset + int(numpy.nanargmax(wd)) - 1 for offset, wd in a.risingDeltas()]
+            [offset + int(numpy.nanargmax(wd)) - 1 for offset, wd in a.rising_deltas()]
             for a in analyzers_mmm
         ]
         inflections = [
             (pwp, [bcdg.values[p] for p in pwp])
             for pwp, bcdg in zip(inflection_xs, analyzers_mmm)
         ]
-        pinpointed = [a.inflectionPoints() for a in analyzers_mmm]
+        pinpointed = [a.inflection_points() for a in analyzers_mmm]
         pre_inflection_xs = [[i - 1 for i in xs] for xs, _ys in pinpointed]
         pre_inflection_points = [
             (pwp, [bcdg.bcdeltas[p] for p in pwp])

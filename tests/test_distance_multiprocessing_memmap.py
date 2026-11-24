@@ -11,7 +11,7 @@ from nemere.alignment.hirschbergAlignSegments import (
     Alignment
 )
 from nemere.alignment.alignMessages import SegmentedMessages, _init_nwscore_worker, _calc_nwscores_chunk
-from nemere.inference.segmentHandler import matrixFromTpairs
+from nemere.inference.segmentHandler import matrix_from_tpairs
 
 
 class TestDistanceMultiprocessingMemmap(unittest.TestCase):
@@ -38,24 +38,24 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
     def test_distance_calculator_multiprocessing(self):
         DistanceCalculator.debug = False
         dc = DistanceCalculator(self.segments)
-        self.assertEqual(dc.distanceMatrix.shape, (len(self.segments), len(self.segments)))
-        self.assertTrue((numpy.diag(dc.distanceMatrix) == 0).all())
+        self.assertEqual(dc.distance_matrix.shape, (len(self.segments), len(self.segments)))
+        self.assertTrue((numpy.diag(dc.distance_matrix) == 0).all())
 
         # Test similarity matrix default
-        sim_mat = dc.similarityMatrix()
+        sim_mat = dc.similarity_matrix()
         self.assertEqual(sim_mat.shape, (len(self.segments), len(self.segments)))
         self.assertTrue((numpy.diag(sim_mat) == 1).all())
 
         # Test similarity matrix with in-place 'out' parameter
-        out_buf = numpy.zeros_like(dc.distanceMatrix)
-        res_buf = dc.similarityMatrix(out=out_buf)
+        out_buf = numpy.zeros_like(dc.distance_matrix)
+        res_buf = dc.similarity_matrix(out=out_buf)
         self.assertIs(res_buf, out_buf)
         self.assertTrue(numpy.allclose(out_buf, sim_mat))
 
     def test_outerloop_worker_standalone(self):
         """Verify _outerloop_worker produces identical results without instance state."""
         dc = DistanceCalculator(self.segments)
-        lenGrps = dc.groupByLength()
+        lenGrps = dc.group_by_length()
         rslens = list(reversed(sorted(lenGrps.keys())))
         outerlen = rslens[0]
         domain = self.segments[0].analyzer.domain
@@ -63,7 +63,7 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
         worker_res = _outerloop_worker(
             lenGrps, outerlen, rslens,
             dc._method, domain,
-            dc.thresholdFunction, dc.thresholdArgs,
+            dc.threshold_function, dc.threshold_args,
             dc._reliefFactor, dc._offsetCutoff,
             False
         )
@@ -107,7 +107,7 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
             shm_arr[:] = sim_mat[:]
 
             _init_nwscore_worker(shm.name, sim_mat.shape, sim_mat.dtype, -1.0, 1.0, 0.0, is_memmap_path=False)
-            indexed_messages = [dc.segments2index(msg) for msg in [m0, m1, m2]]
+            indexed_messages = [dc.segments_to_index(msg) for msg in [m0, m1, m2]]
             chunk_pairs = [
                 (0, 0, 1, indexed_messages[0], indexed_messages[1]),
                 (1, 0, 2, indexed_messages[0], indexed_messages[2]),
@@ -128,7 +128,7 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
         short_seg = (9, 3, (99.0, 1.0, 2.0))
         long_seg = (0, 4, (1.0, 2.0, 3.0, 4.0))
 
-        method, shift, (s_idx, l_idx, dist) = DistanceCalculator.embedSegment(short_seg, long_seg, method='canberra')
+        method, shift, (s_idx, l_idx, dist) = DistanceCalculator.embed_segment(short_seg, long_seg, method='canberra')
         self.assertEqual(shift, -1)
         self.assertEqual(s_idx, 9)
         self.assertEqual(l_idx, 0)
@@ -136,7 +136,7 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
 
     def test_memmap_large_filled_and_matrix_from_tpairs(self):
         # Test largeFilled with zeros and custom fillers
-        memmap_arr = MemmapDC.largeFilled((10, 10), filler=0)
+        memmap_arr = MemmapDC.large_filled((10, 10), filler=0)
         self.assertEqual(memmap_arr.shape, (10, 10))
         self.assertTrue((memmap_arr == 0).all())
 
@@ -147,7 +147,7 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
             (dummy_elements[0], dummy_elements[2], 0.8),
             (dummy_elements[1], dummy_elements[2], 0.2),
         ]
-        res_matrix = matrixFromTpairs(tpairs, dummy_elements, incomparable=-1.0, identity=1.0)
+        res_matrix = matrix_from_tpairs(tpairs, dummy_elements, incomparable=-1.0, identity=1.0)
         self.assertEqual(res_matrix.shape, (3, 3))
         self.assertEqual(res_matrix[0, 0], 1.0)
         self.assertAlmostEqual(float(res_matrix[0, 1]), 0.5, places=2)

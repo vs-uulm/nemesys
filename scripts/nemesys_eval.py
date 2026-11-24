@@ -42,7 +42,7 @@ from nemere.inference.pipeline import (
     run_cached_pipeline,
     run_direct_segmentation,
 )
-from nemere.inference.segmentHandler import symbolsFromSegments
+from nemere.inference.segmentHandler import symbols_from_segments
 from nemere.inference.templates import ClusterAutoconfException
 from nemere.validation.dissectorMatcher import DissectorMatcher, MessageComparator
 from nemere.visualization.evalPlotter import (
@@ -120,8 +120,8 @@ def _run_full_eval(args: argparse.Namespace) -> int:
     relevantSubclusters: List[int] = []
     eigenVnV = {}
     if pca_relocators:
-        relevantSubclusters, eigenVnV, _screeKnees = RelocatePCA.filterRelevantClusters(
-            [a.similarSegments for a in pca_relocators]
+        relevantSubclusters, eigenVnV, _screeKnees = RelocatePCA.filter_relevant_clusters(
+            [a.similar_segments for a in pca_relocators]
         )
 
     report_ts_dir = filechecker.report_with_timestamp(refinementTitle)
@@ -133,10 +133,10 @@ def _run_full_eval(args: argparse.Namespace) -> int:
             print("Plot component analyses...")
             for cid, sc in enumerate(pca_relocators):
                 if is_zeros_tokenizer or cid in relevantSubclusters:
-                    relocate = sc.relocateOffsets(report_ts_dir, filechecker.pcapstrippedname, comparator)
+                    relocate = sc.relocate_offsets(report_ts_dir, filechecker.pcapstrippedname, comparator)
                     eig = getattr(sc, "eigen", None) if is_zeros_tokenizer else eigenVnV.get(cid)
                     if eig is None:
-                        eig = numpy.linalg.eigh(sc.similarSegments.cov)
+                        eig = numpy.linalg.eigh(sc.similar_segments.cov)
                     plotComponentAnalysis(sc, eig, relocate, comparator, filechecker.report_full_path)
 
     if collectedSubclusters:
@@ -246,8 +246,8 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
     )
     print(f"Segmented and refined in {direct.refinement_time:.3f}s")
 
-    symbols = symbolsFromSegments(direct.raw_messages)
-    refinedSymbols = symbolsFromSegments(direct.refined_messages)
+    symbols = symbols_from_segments(direct.raw_messages)
+    refinedSymbols = symbols_from_segments(direct.refined_messages)
 
     comparator.pprintInterleaved(refinedSymbols)
 
@@ -345,7 +345,7 @@ def _run_deviation_plot(args: argparse.Namespace) -> int:
     )
     print(f"Segmented and refined in {direct.refinement_time:.3f}s")
 
-    refinedSymbols = symbolsFromSegments(direct.refined_messages)
+    refinedSymbols = symbols_from_segments(direct.refined_messages)
 
     plotFieldDeviationHeatmap(
         specimens,

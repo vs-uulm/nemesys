@@ -106,19 +106,19 @@ class TestFieldTypeTemplates(unittest.TestCase):
         vec = np.array([11.0, 20.0])
 
         default_ftm = FieldTypeMemento(mean, stdev, cov, "flags")
-        self.assertEqual(default_ftm.confidenceWeight, 1.0)
+        self.assertEqual(default_ftm.confidence_weight, 1.0)
         self.assertAlmostEqual(default_ftm.confidence(vec), default_ftm.mahalanobis(vec))
 
         id_ftm = FieldTypeMemento(mean, stdev, cov, "id")
-        self.assertEqual(id_ftm.confidenceWeight, 2.0)
+        self.assertEqual(id_ftm.confidence_weight, 2.0)
         self.assertAlmostEqual(id_ftm.confidence(vec), 2.0 * id_ftm.mahalanobis(vec))
 
         custom_ftm = FieldTypeMemento(mean, stdev, cov, "id", confidenceWeight=0.5)
-        self.assertEqual(custom_ftm.confidenceWeight, 0.5)
+        self.assertEqual(custom_ftm.confidence_weight, 0.5)
         self.assertAlmostEqual(custom_ftm.confidence(vec), 0.5 * custom_ftm.mahalanobis(vec))
-        self.assertIn("confidenceWeight=0.5", custom_ftm.codePersist)
+        self.assertIn("confidenceWeight=0.5", custom_ftm.code_persist)
 
-        custom_ftm.confidenceWeight = 3.0
+        custom_ftm.confidence_weight = 3.0
         self.assertAlmostEqual(custom_ftm.confidence(vec), 3.0 * custom_ftm.mahalanobis(vec))
 
     def test_prevent_large_cluster_raises_without_kneelocator(self):
@@ -131,7 +131,7 @@ class TestFieldTypeTemplates(unittest.TestCase):
         dc = DistanceCalculator(segs)
         clusterer = DBSCANsegmentClusterer(dc, segs, min_samples=2, eps=0.5)
         with self.assertRaises(ValueError):
-            clusterer.preventLargeCluster()
+            clusterer.prevent_large_cluster()
 
     def test_template_distances_to_mixed_length_offset_sign(self):
         """Verify offset sign relative to medoid for both shorter and longer base segments."""
@@ -141,12 +141,12 @@ class TestFieldTypeTemplates(unittest.TestCase):
 
         # Medoid is shorter than long_seg -> long_seg starts 2 bytes before medoid (-2)
         tpl_short = Template(short_seg, [short_seg, long_seg])
-        dist_offs_short = tpl_short.distancesToMixedLength(dc)
+        dist_offs_short = tpl_short.distances_to_mixed_length(dc)
         self.assertEqual([off for _, off in dist_offs_short], [0, -2])
 
         # Medoid is longer than short_seg -> short_seg starts 2 bytes into medoid (+2)
         tpl_long = Template(long_seg, [short_seg, long_seg])
-        dist_offs_long = tpl_long.distancesToMixedLength(dc)
+        dist_offs_long = tpl_long.distances_to_mixed_length(dc)
         self.assertEqual([off for _, off in dist_offs_long], [2, 0])
         self.assertAlmostEqual(float(dist_offs_short[1][0]), float(dist_offs_long[0][0]))
         self.assertEqual(float(dist_offs_short[0][0]), 0.0)

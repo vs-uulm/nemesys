@@ -11,7 +11,7 @@ from nemere.core.pcap_importer import RAW_LAYER
 from nemere.validation.dissectorMatcher import BaseComparator, MessageComparator
 from nemere.core.evaluationHelpers import CachedDistances
 from nemere.inference.segments import MessageSegment
-from nemere.inference.segmentHandler import pcaMocoRefinements
+from nemere.inference.segmentHandler import pca_moco_refinements
 
 
 @pytest.fixture(scope="module")
@@ -62,7 +62,7 @@ def test_cached_distances_without_groundtruth(synthetic_no_dissector_pcap):
     assert not isinstance(cd.comparator, MessageComparator)
     assert len(cd.segmented_messages) == 25
     assert cd.dc is not None
-    assert cd.dc.distanceMatrix is not None
+    assert cd.dc.distance_matrix is not None
 
 
 def test_inference_and_pca_refinement_without_groundtruth(synthetic_no_dissector_pcap):
@@ -74,7 +74,7 @@ def test_inference_and_pca_refinement_without_groundtruth(synthetic_no_dissector
     cd.dissect_groundtruth = False
     cd.disable_cache = True
     cd.configure_tokenizer("nemesys", sigma=0.9)
-    cd.configure_refinement(pcaMocoRefinements, forwardComparator=False)
+    cd.configure_refinement(pca_moco_refinements, forwardComparator=False)
     cd.get()
 
     assert isinstance(cd.comparator, BaseComparator)

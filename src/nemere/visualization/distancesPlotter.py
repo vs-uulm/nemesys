@@ -180,10 +180,10 @@ class DistancesPlotter(MessagePlotter):
         >>> for seg in segments[6:]:
         ...     seg.fieldtype = "ft3"
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments, thresholdFunction=DistanceCalculator.neutralThreshold, thresholdArgs=None)
+        >>> dc = DistanceCalculator(segments, thresholdFunction=DistanceCalculator.neutral_threshold, thresholdArgs=None)
         Calculated distances for 37 segment pairs in ... seconds.
         >>> dp = DistancesPlotter(specimens, "test", False)
-        >>> dp.plotManifoldDistances(segments, dc.distanceMatrix, numpy.array([1,2,3,1,1,0,1,0,2]))
+        >>> dp.plotManifoldDistances(segments, dc.distance_matrix, numpy.array([1,2,3,1,1,0,1,0,2]))
         >>> dp.writeOrShowFigure()  # doctest: +SKIP
 
         :param segments: If `segments` is a list of `TypedSegment`s, field types are marked as small markers
@@ -328,7 +328,7 @@ class DistancesPlotter(MessagePlotter):
                 segments, labels, pos[:, 0].tolist(), pos[:, 1].tolist()
             ):
                 keyLabel = seg.fieldtype if (useFieldtype and isinstance(seg, (TypedSegment, TypedTemplate))) else lab
-                weight = len(seg.baseSegments) if isinstance(seg, Template) else 1
+                weight = len(seg.base_segments) if isinstance(seg, Template) else 1
                 coordCounter[(posX, posY, keyLabel)] += weight
             for (posX, posY, lab), cnt in coordCounter.items():
                 if cnt > 1:
@@ -397,10 +397,10 @@ class DistancesPlotter(MessagePlotter):
         :param labels: list of labels in the order of segments as they are contained in tg.segments.
         """
         assert type(labels) == numpy.ndarray
-        assert len(dc.segments) == len(dc.distanceMatrix)  # all have pairwise similarities assigned
+        assert len(dc.segments) == len(dc.distance_matrix)  # all have pairwise similarities assigned
 
         segGroup = dc.segments
-        similarities = dc.distanceMatrix
+        similarities = dc.distance_matrix
         self.plotManifoldDistances(segGroup, similarities, labels)
 
 
@@ -416,9 +416,9 @@ class DistancesPlotter(MessagePlotter):
         """
         from nemere.core.baseAlgorithms import tril
         statistics = list()
-        cltrs = [[dc.segments[idx] for idx, *rest in cluster] for cluster in dc.groupByLength().values()]
+        cltrs = [[dc.segments[idx] for idx, *rest in cluster] for cluster in dc.group_by_length().values()]
         for cluster in cltrs:
-            similarities = tril(dc.distancesSubset(cluster))
+            similarities = tril(dc.distances_subset(cluster))
             statistics.append(tril(similarities))
 
         plt.rc('xtick', labelsize=6)  # fontsize of the tick labels
@@ -454,7 +454,7 @@ class SegmentTopology(object):
         # look up inferred data types for the segments in the selected subset of clusters and generate labels for them.
         clusterStatsLookup = {stats[0]: (stats[4], stats[2], stats[1])  # label, mostFreqentType, precision, recall, numSegsinCuster
                               for stats in clusterStats if stats is not None}
-        sortedClusters = sorted(fTypeTemplates, key=lambda x: -len(x.baseSegments))
+        sortedClusters = sorted(fTypeTemplates, key=lambda x: -len(x.base_segments))
         if type(self).clusterCutoff > 0:
             selectedClusters = [ftt for ftt in sortedClusters
                                 if clusterStatsLookup[ftt.fieldtype][2] != type(self).unknown][:type(self).clusterCutoff]
@@ -462,9 +462,9 @@ class SegmentTopology(object):
             selectedClusters = sortedClusters
         omittedClusters = [ftt for ftt in sortedClusters if ftt not in selectedClusters]
         clustermask = {segid: "{}: {} seg.s ({:.2f} {})".format(ftt.fieldtype, *clusterStatsLookup[ftt.fieldtype])
-            for ftt in selectedClusters for segid in dc.segments2index(ftt.baseSegments)}
-        clustermask.update({segid: "Noise" for segid in dc.segments2index(
-            noise + [bs for ftt in omittedClusters for bs in ftt.baseSegments]
+            for ftt in selectedClusters for segid in dc.segments_to_index(ftt.base_segments)}
+        clustermask.update({segid: "Noise" for segid in dc.segments_to_index(
+            noise + [bs for ftt in omittedClusters for bs in ftt.base_segments]
         )})
         self.labels = numpy.array([clustermask[segid] for segid in range(len(dc.segments))])
         self.dc = dc
@@ -482,7 +482,7 @@ class SegmentTopology(object):
         sdp.plotManifoldDistances(
             [elementsReport.typed_match_templates[seg][1] if elementsReport.typed_match_templates[seg][0] > 0.5
              else seg for seg in self.dc.segments],
-            self.dc.distanceMatrix, self.labels)
+            self.dc.distance_matrix, self.labels)
         # sdp.plotSegmentDistances(dc, labels)
         target_dir = output_dir if output_dir is not None else filechecker.report_full_path
         sdp.writeOrShowFigure(target_dir)

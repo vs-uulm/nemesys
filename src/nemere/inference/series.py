@@ -40,7 +40,7 @@ class AnalysisSeries(dict):
         return self[humhash][AnalysisSeries.CANDIDATE].values[position:position+length]
 
 
-    def candFull(self, humhash):
+    def cand_full(self, humhash):
         """
         convenience method
 
@@ -60,7 +60,7 @@ class AnalysisSeries(dict):
         return self[humhash][AnalysisSeries.FEATURE].values
 
 
-    def shiftFeature(self, humhash):
+    def shift_feature(self, humhash):
         """
         values of feature of analysis series at human hash humhash
 

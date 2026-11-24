@@ -237,16 +237,16 @@ class TestClusterAlignerSymmetry(unittest.TestCase):
 
         # Construct multiple templates with different subsets of segments
         self.t_zero = Template(tuple(ClusterMerger.FC_DYN), [self.segments[0]])
-        self.t_zero.medoid = self.dc.findMedoid(self.t_zero.baseSegments)
+        self.t_zero.medoid = self.dc.find_medoid(self.t_zero.base_segments)
 
         self.t_cluster1 = Template(tuple(ClusterMerger.FC_DYN), [self.segments[1], self.segments[2]])
-        self.t_cluster1.medoid = self.dc.findMedoid(self.t_cluster1.baseSegments)
+        self.t_cluster1.medoid = self.dc.find_medoid(self.t_cluster1.base_segments)
 
         self.t_cluster2 = Template(tuple(ClusterMerger.FC_DYN), [self.segments[3], self.segments[4], self.segments[5]])
-        self.t_cluster2.medoid = self.dc.findMedoid(self.t_cluster2.baseSegments)
+        self.t_cluster2.medoid = self.dc.find_medoid(self.t_cluster2.base_segments)
 
         self.t_cluster3 = Template(tuple(ClusterMerger.FC_DYN), [self.segments[6], self.segments[7]])
-        self.t_cluster3.medoid = self.dc.findMedoid(self.t_cluster3.baseSegments)
+        self.t_cluster3.medoid = self.dc.find_medoid(self.t_cluster3.base_segments)
 
         self.templates = [self.t_zero, self.t_cluster1, self.t_cluster2, self.t_cluster3]
         self.all_entities = self.segments + self.templates
@@ -283,8 +283,8 @@ class TestClusterAlignerSymmetry(unittest.TestCase):
         self.assertEqual(sim_small_large, sim_large_small)
 
         # Verify direct computation formula: (sim_KL + sim_LK) / 2.0
-        raw_sim_1 = 1.0 - 0.4 * t_large.distToNearest(t_small.baseSegments, self.dc)
-        raw_sim_2 = 1.0 - 0.4 * t_small.distToNearest(t_large.baseSegments, self.dc)
+        raw_sim_1 = 1.0 - 0.4 * t_large.dist_to_nearest(t_small.base_segments, self.dc)
+        raw_sim_2 = 1.0 - 0.4 * t_small.dist_to_nearest(t_large.base_segments, self.dc)
         expected = (raw_sim_1 + raw_sim_2) / 2.0
         self.assertAlmostEqual(sim_small_large, expected, places=7)
 

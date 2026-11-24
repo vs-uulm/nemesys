@@ -47,9 +47,9 @@ class Alignment(ABC):
             return out
         from nemere.inference.templates import MemmapDC
         if isinstance(similarityMatrix, numpy.memmap) or (
-            hasattr(similarityMatrix, 'size') and similarityMatrix.size > getattr(MemmapDC, 'maxMemMatrix', 750000)
+            hasattr(similarityMatrix, 'size') and similarityMatrix.size > getattr(MemmapDC, 'max_mem_matrix', 750000)
         ):
-            res = MemmapDC.largeFilled(similarityMatrix.shape, filler=0)
+            res = MemmapDC.large_filled(similarityMatrix.shape, filler=0)
             numpy.multiply(similarityMatrix, factor, out=res)
             if score_mismatch != 0:
                 numpy.add(res, score_mismatch, out=res)

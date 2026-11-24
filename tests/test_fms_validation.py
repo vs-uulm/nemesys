@@ -121,7 +121,7 @@ class TestFMSValidation(unittest.TestCase):
                 continue
 
             # Introduce a 1-byte offset shift on one boundary
-            offsets = [s.nextOffset for s in tsegs[:-1]]
+            offsets = [s.next_offset for s in tsegs[:-1]]
             shifted_offsets = [offsets[0] + 1] + offsets[1:]
             segs = segmentFixedOffsets(msg, shifted_offsets)
 

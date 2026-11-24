@@ -102,9 +102,9 @@ def write_and_print_fms_report(
     Compute FMS for segmented messages, write the FMS report files to ``folder``,
     and print a concise console summary (min/mean/max and match counts).
     """
-    from nemere.inference.segmentHandler import symbolsFromSegments
+    from nemere.inference.segmentHandler import symbols_from_segments
 
-    message2quality = DissectorMatcher.symbolListFMS(comparator, symbolsFromSegments(segmented_messages))
+    message2quality = DissectorMatcher.symbolListFMS(comparator, symbols_from_segments(segmented_messages))
     write_report(message2quality, runtime, comparator, inference_title, folder)
     exactcount, offbyonecount, offbymorecount, trueboundcount = count_matches(message2quality.values())
     minmeanmax = get_min_mean_max_fms([round(q.score, 3) for q in message2quality.values()])
@@ -140,7 +140,7 @@ def write_subcluster_overview(
     :return: Path to the written CSV file.
     """
     from nemere.inference.formatRefinement import RelocatePCA
-    from nemere.inference.segmentHandler import isExtendedCharSeq
+    from nemere.inference.segmentHandler import is_extended_char_seq
 
     sco_header = [
         "trace", "cluster label", "cluster size", "max segment length",
@@ -157,14 +157,14 @@ def write_subcluster_overview(
 
     relevant_set = set(relevant_subclusters) if relevant_subclusters is not None else None
     for cid, sc in enumerate(entries):
-        segment_context = sc.similarSegments if isinstance(sc, RelocatePCA) else sc
-        bslen = {bs.length for bs in segment_context.baseSegments}
+        segment_context = sc.similar_segments if isinstance(sc, RelocatePCA) else sc
+        bslen = {bs.length for bs in segment_context.base_segments}
         lendiff = max(bslen) - min(bslen)
-        uniqvals = {bs.bytes for bs in segment_context.baseSegments}
-        intern_dis = [dis for dis, _idx in segment_context.distancesToMixedLength(dc)]
+        uniqvals = {bs.bytes for bs in segment_context.base_segments}
+        intern_dis = [dis for dis, _idx in segment_context.distances_to_mixed_length(dc)]
         ischar = (
-            sum(isExtendedCharSeq(seg.bytes) for seg in segment_context.baseSegments)
-            > 0.5 * len(segment_context.baseSegments)
+            sum(is_extended_char_seq(seg.bytes) for seg in segment_context.base_segments)
+            > 0.5 * len(segment_context.base_segments)
         )
         interesting = (cid in relevant_set) if relevant_set is not None else isinstance(sc, RelocatePCA)
 
@@ -176,7 +176,7 @@ def write_subcluster_overview(
             segcsv.writerow([
                 trace_name,
                 segment_context.fieldtype,
-                len(segment_context.baseSegments),
+                len(segment_context.base_segments),
                 segment_context.length,
                 repr(interesting),
                 lendiff,
@@ -203,14 +203,14 @@ def write_segment_clusters_csv(
     with open(fn, "a", newline="") as segfile:
         segcsv = csv.writer(segfile)
         for sc in collected_subclusters:
-            segment_context = sc.similarSegments if isinstance(sc, RelocatePCA) else sc
+            segment_context = sc.similar_segments if isinstance(sc, RelocatePCA) else sc
             segcsv.writerows([
                 [],
-                ["# Cluster", segment_context.fieldtype, "Segments", len(segment_context.baseSegments)],
+                ["# Cluster", segment_context.fieldtype, "Segments", len(segment_context.base_segments)],
                 ["-" * 10] * 4,
             ])
             segcsv.writerows(
-                {(seg.bytes.hex(), seg.bytes) for seg in segment_context.baseSegments}
+                {(seg.bytes.hex(), seg.bytes) for seg in segment_context.base_segments}
             )
     return fn
 
@@ -864,7 +864,7 @@ class CombinatorialClustersReport(ClusteringReport):
         from scipy.special import binom
 
         self.seg_total = sum(
-            sum(len(el.baseSegments) if isinstance(el, Template) else 1 for el in cl)
+            sum(len(el.base_segments) if isinstance(el, Template) else 1 for el in cl)
             for cl in clusters.values())
         self.seg_unique = sum(len(cl) for cl in clusters.values())
 
@@ -1005,7 +1005,7 @@ def plot_multi_segment_lines(segmentGroups: List[Tuple[str, List[Tuple[str, Type
         for label, segList in segmentGroups:
             for tl, seg in segList:
                 if isinstance(seg, Template):
-                    clusters[label].extend(seg.baseSegments)
+                    clusters[label].extend(seg.base_segments)
                 else:
                     clusters[label].append(seg)
 
@@ -1065,7 +1065,7 @@ class SegmentClusterReport(ClusteringReport):
             if self.clusters:
                 for cLabel, segments in self.clusters.items():
                     segcsv.writerows({
-                        (cLabel, seg.bytes.hex(), seg.bytes, 1 if not isinstance(seg, Template) else len(seg.baseSegments))
+                        (cLabel, seg.bytes.hex(), seg.bytes, 1 if not isinstance(seg, Template) else len(seg.base_segments))
                         for seg in segments
                     })
         return outfile
@@ -1148,11 +1148,11 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
                     segcsv.writerows({
                         (
                             cLabel, seg.bytes.hex(), seg.bytes,
-                            len(seg.baseSegments) if isinstance(seg, Template) else 1,
+                            len(seg.base_segments) if isinstance(seg, Template) else 1,
                             typedMatchTemplates[seg][1].fieldtype if seg_is_typed(typedMatchTemplates[seg][1]) else unknown,
                             typedMatchTemplates[seg][0],
                             self._comparator.lookupField(
-                                typedMatchTemplates[seg][1].baseSegments[0] if isinstance(typedMatchTemplates[seg][1],
+                                typedMatchTemplates[seg][1].base_segments[0] if isinstance(typedMatchTemplates[seg][1],
                                                                                           Template)
                                 else typedMatchTemplates[seg][1])[1],
                             *self.relative_offsets(seg)
@@ -1166,9 +1166,9 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
 
     def relative_offsets(self, infSegment):
         """(Matched templates have offsets and lengths identical to seg (inferred) and not the true one.)"""
-        infSegment = infSegment.baseSegments[0] if isinstance(infSegment, Template) else infSegment
+        infSegment = infSegment.base_segments[0] if isinstance(infSegment, Template) else infSegment
         overlapRatio, overlapIndex, overlapStart, overlapEnd = self._comparator.fieldOverlap(infSegment)
-        return infSegment.offset - overlapStart, infSegment.nextOffset - overlapEnd
+        return infSegment.offset - overlapStart, infSegment.next_offset - overlapEnd
 
     def _match_segments(self):
         # mark segment matches with > 50% overlap with the prevalent true data type for the nearest boundaries.
@@ -1181,8 +1181,8 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
                 typedMatchSegs[seg] = self._comparator.segment2typed(seg)
                 typedMatchTemplates[seg] = self._comparator.segment2typed(seg)
             elif isinstance(seg, Template):
-                typedBaseSegments = [self._comparator.segment2typed(bs) for bs in seg.baseSegments]
-                typedMatchSegs.update({bs: ts for bs, ts in zip(seg.baseSegments, typedBaseSegments)})
+                typedBaseSegments = [self._comparator.segment2typed(bs) for bs in seg.base_segments]
+                typedMatchSegs.update({bs: ts for bs, ts in zip(seg.base_segments, typedBaseSegments)})
                 if any(not isinstance(baseS, TypedSegment) for ratio, baseS in typedBaseSegments):
                     typedMatchTemplates[seg] = (-1.0, seg)
                     # we have no info about this segment's gt
