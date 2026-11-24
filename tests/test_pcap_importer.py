@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from scapy.all import wrpcap, Ether, IP, TCP, UDP, Raw
 
-from nemere.core.pcap_importer import PCAPImporter, TRANSPORT_LAYER, NETWORK_LAYER, LINK_LAYER, RAW_LAYER
+from nemere.core.pcapImporter import PCAPImporter, TRANSPORT_LAYER, NETWORK_LAYER, LINK_LAYER, RAW_LAYER
 
 
 def test_pcap_importer_file_not_found(tmp_path: Path) -> None:

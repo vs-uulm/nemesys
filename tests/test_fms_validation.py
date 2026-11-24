@@ -11,7 +11,7 @@ from typing import List
 from nemere.core import reportWriter
 from nemere.core.loader import SpecimenLoader
 from nemere.core.message import AbstractMessage
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.pcapImporter import TOP_LAYER
 from nemere.core.symbol import Symbol, Field, Raw
 from nemere.inference.analyzers import NoneAnalysis
 from nemere.inference.segments import MessageSegment

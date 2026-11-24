@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from typing import List, Tuple, Union, Any, Dict, Optional
 import warnings
 
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.pcapImporter import TOP_LAYER
 from nemere.validation import DissectionInvalidError
 from nemere.validation.dissection import Layer, Field
 from nemere.validation.parsedMessage import ParsedMessage

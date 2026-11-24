@@ -6,7 +6,7 @@ import itertools
 from pathlib import Path
 from nemere.core.message import L2NetworkMessage, L4NetworkMessage
 from nemere.core.symbol import Field, Symbol
-from nemere.core.pcap_importer import PCAPImporter, RAW_LAYER, LINK_LAYER, NETWORK_LAYER, TRANSPORT_LAYER
+from nemere.core.pcapImporter import PCAPImporter, RAW_LAYER, LINK_LAYER, NETWORK_LAYER, TRANSPORT_LAYER
 
 
 def test_l2_network_message_compat() -> None:

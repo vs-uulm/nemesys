@@ -14,7 +14,7 @@ from tabulate import tabulate
 from nemere.core import reportFolder, cacheFolder
 from nemere.core.loader import SpecimenLoader
 from nemere.core.message import RawMessage, AbstractMessage
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.pcapImporter import TOP_LAYER
 from nemere.validation.dissectorMatcher import MessageComparator, BaseComparator
 from nemere.visualization.simplePrint import inferred_for_segment, mark_seg_near_match
 from nemere.inference.analyzers import (

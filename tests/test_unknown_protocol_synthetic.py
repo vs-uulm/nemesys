@@ -7,7 +7,7 @@ import pytest
 import scapy.all as scapy
 
 from nemere.core.loader import SpecimenLoader
-from nemere.core.pcap_importer import RAW_LAYER
+from nemere.core.pcapImporter import RAW_LAYER
 from nemere.validation.dissectorMatcher import BaseComparator, MessageComparator
 from nemere.core.evaluationHelpers import CachedDistances
 from nemere.inference.segments import MessageSegment

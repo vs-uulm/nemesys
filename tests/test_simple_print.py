@@ -13,7 +13,7 @@ from unittest.mock import patch
 from nemere.core.evaluationHelpers import StartupFilecheck
 from nemere.core.loader import SpecimenLoader
 from nemere.core.message import RawMessage, AbstractMessage
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.pcapImporter import TOP_LAYER
 from nemere.core.reportWriter import write_report, write_field_types_tikz, write_segmented_messages_to_csv
 from nemere.inference.analyzers import Value, NoneAnalysis
 from nemere.inference.segments import MessageSegment

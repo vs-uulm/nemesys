@@ -225,7 +225,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         Bulk create ParsedMessages in one tshark run for better performance.
 
         >>> # noinspection PyUnresolvedReferences
-        >>> from nemere.core.pcap_importer import PCAPImporter
+        >>> from nemere.core.pcapImporter import PCAPImporter
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>>
         >>> pkt = PCAPImporter.read_file("data/deduped-orig/dns_ictf2010_deduped-100.pcap", importLayer=1)
@@ -793,7 +793,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
 
         Example:
         >>> # noinspection PyUnresolvedReferences
-        >>> from nemere.core.pcap_importer import PCAPImporter
+        >>> from nemere.core.pcapImporter import PCAPImporter
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>>
         >>> dhcp = PCAPImporter.read_file("data/deduped-orig/dhcp_SMIA2011101X_deduped-100.pcap",

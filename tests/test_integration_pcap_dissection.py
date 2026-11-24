@@ -13,7 +13,7 @@ import pytest
 from scapy.all import Ether, IP, TCP, UDP, Raw, wrpcap
 from scapy.layers.l2 import Ether
 
-from nemere.core.pcap_importer import PCAPImporter
+from nemere.core.pcapImporter import PCAPImporter
 from nemere.core.message import Field as NemereField
 from nemere.core.message import (
     L2NetworkMessage,

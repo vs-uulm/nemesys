@@ -20,7 +20,7 @@ src/nemere/core/cli.py
 src/nemere/core/evaluationHelpers.py
 src/nemere/core/loader.py
 src/nemere/core/message.py
-src/nemere/core/pcap_importer.py
+src/nemere/core/pcapImporter.py
 src/nemere/core/reportCombiner.py
 src/nemere/core/reportWriter.py
 src/nemere/core/symbol.py

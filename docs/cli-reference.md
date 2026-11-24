@@ -160,4 +160,4 @@ All former standalone research, production, transformation, and batch scripts ha
 | `batch/eval-nemesys-refined.sh`, `batch/eval-zeropca-refine.sh` | `batch/eval-nemesys.sh [config.env]` |
 | `batch/eval-nemetyl-messagetype.sh` | `batch/eval-nemetyl.sh [config.env]` |
 | `batch/eval-nemeftr-*.sh` (5 scripts) | `batch/eval-nemeftr.sh [config.env]` |
-| `netzob_fms.py`, `netzob_messagetypes.py` | Removed (Netzob dependency replaced by Scapy / `nemere.core.pcap_importer`) |
+| `netzob_fms.py`, `netzob_messagetypes.py` | Removed (Netzob dependency replaced by Scapy / `nemere.core.pcapImporter`) |

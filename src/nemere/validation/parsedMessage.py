@@ -177,7 +177,7 @@ class ParsedMessage(ABC):
         # Layer 0 is not allowed
         if self.layernumber == 0:
             raise ValueError(
-                f"Requested layer number {self.layernumber} not allowed. See nemere/core/pcap_importer.py constants:"
+                f"Requested layer number {self.layernumber} not allowed. See nemere/core/pcapImporter.py constants:"
                 f" RAW_LAYER, LINK_LAYER, NETWORK_LAYER, TRANSPORT_LAYER.")
 
         # Handle raw frame (layer 1)

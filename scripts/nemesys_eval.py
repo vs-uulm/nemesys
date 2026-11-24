@@ -32,7 +32,7 @@ from nemere.core.evaluationHelpers import (
     annotate_field_types,
 )
 from nemere.core.loader import SpecimenLoader
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.pcapImporter import TOP_LAYER
 from nemere.inference.formatRefinement import RelocatePCA
 from nemere.inference.pipeline import (
     REFINEMENT_METHODS,

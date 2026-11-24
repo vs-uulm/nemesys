@@ -7,7 +7,7 @@ from typing import List, Optional
 
 from nemere.core.loader import SpecimenLoader, BaseLoader
 from nemere.core.message import RawMessage
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.pcapImporter import TOP_LAYER
 from nemere.core.symbol import Symbol
 from nemere.inference.segmentHandler import bc_delta_gauss_message_segmentation, refinements, symbols_from_segments, \
     zerochar_pca_moco_sf_refinements

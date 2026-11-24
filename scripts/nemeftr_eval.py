@@ -44,7 +44,7 @@ from nemere.core.reportWriter import (
     write_semantic_type_hypotheses,
 )
 from nemere.inference.analyzers import Value
-from nemere.inference.nemeftr_pipeline import (
+from nemere.inference.nemeftrPipeline import (
     ANALYSIS_METHOD,
     DEFAULT_NEMEFTR_REFINEMENT,
     DISTANCE_METHOD,

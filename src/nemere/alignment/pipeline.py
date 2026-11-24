@@ -22,7 +22,7 @@ from nemere.core.evaluationHelpers import (
     TitleBuilder,
 )
 from nemere.core.loader import SpecimenLoader
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.pcapImporter import TOP_LAYER
 from nemere.core.reportWriter import CombinatorialClustersReport, IndividualClusterReport
 from nemere.inference.pipeline import (
     REFINEMENT_METHODS,

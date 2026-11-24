@@ -37,7 +37,7 @@ uv run scripts/nemesys.py --help
 
 ## Selecting the Protocol Layer (`-l`)
 
-Selecting the wrong protocol layer is one of the most common sources of usage errors when analyzing new traces. Use `-l <layer>` to choose which encapsulated layer of each packet to extract (defined in `nemere.core.pcap_importer`):
+Selecting the wrong protocol layer is one of the most common sources of usage errors when analyzing new traces. Use `-l <layer>` to choose which encapsulated layer of each packet to extract (defined in `nemere.core.pcapImporter`):
 
 | `-l` Value | Constant | Meaning |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ When analyzing unknown, proprietary, or custom protocols where Wireshark / `tsha
 NEMESYS, FMS, NEMETYL, NEMEFTR, and NEMEPCA are designed both as a reusable Python library (`src/nemere/`) for integration into your own scripts and for interactive exploration:
 
 - Pass `-i` / `--interactive` to any production or evaluation CLI (`nemesys.py`, `nemetyl.py`, `nemeftr.py`, etc.) to drop into an IPython session with all inferred symbols, segments, clusters, and distance matrices pre-loaded.
-- See [`scripts/nemesys.py`](../scripts/nemesys.py), [`scripts/nemetyl.py`](../scripts/nemetyl.py), and [`scripts/nemeftr.py`](../scripts/nemeftr.py) for clean examples of calling the high-level pipeline APIs (`nemere.inference.pipeline`, `nemere.alignment.pipeline`, and `nemere.inference.nemeftr_pipeline`).
+- See [`scripts/nemesys.py`](../scripts/nemesys.py), [`scripts/nemetyl.py`](../scripts/nemetyl.py), and [`scripts/nemeftr.py`](../scripts/nemeftr.py) for clean examples of calling the high-level pipeline APIs (`nemere.inference.pipeline`, `nemere.alignment.pipeline`, and `nemere.inference.nemeftrPipeline`).
 
 ---
 

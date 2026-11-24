@@ -13,7 +13,7 @@ import copy, math, numpy
 
 from nemere.core.message import L2NetworkMessage, AbstractMessage, RawMessage
 from nemere.core import LINKTYPES
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.pcapImporter import TOP_LAYER
 from nemere.validation.dissectionHandler import DissectionHandler
 from nemere.validation.legacy.messageParser import DirectParsedMessage
 from nemere.validation.parsedMessage import ParsedMessage

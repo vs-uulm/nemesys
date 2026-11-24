@@ -2,7 +2,7 @@ import unittest
 
 from nemere.validation import DissectionInvalidError
 from nemere.validation.parsedMessage import ParsedMessage
-from nemere.core.pcap_importer import RAW_LAYER, LINK_LAYER, NETWORK_LAYER, TRANSPORT_LAYER, TOP_LAYER
+from nemere.core.pcapImporter import RAW_LAYER, LINK_LAYER, NETWORK_LAYER, TRANSPORT_LAYER, TOP_LAYER
 
 
 class MockParsedMessage(ParsedMessage):

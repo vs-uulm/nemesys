@@ -16,7 +16,7 @@ logging.getLogger("scapy.runtime").setLevel(logging.ERROR)
 from scapy.utils import RawPcapWriter
 
 from nemere.core.message import RawMessage
-from nemere.core.pcap_importer import (
+from nemere.core.pcapImporter import (
     PCAPImporter,
     RAW_LAYER,
     LINK_LAYER,

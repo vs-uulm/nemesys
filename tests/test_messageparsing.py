@@ -4,7 +4,7 @@ import sys
 from contextlib import contextmanager
 from io import StringIO
 
-from nemere.core.pcap_importer import PCAPImporter
+from nemere.core.pcapImporter import PCAPImporter
 
 from nemere.validation.legacy.messageParser import DirectParsedMessage
 

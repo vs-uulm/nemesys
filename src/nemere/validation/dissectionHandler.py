@@ -41,7 +41,7 @@ import IPython
 
 import nemere
 from nemere.core.loader import SpecimenLoader
-from nemere.core.pcap_importer import RAW_LAYER
+from nemere.core.pcapImporter import RAW_LAYER
 from nemere.validation import DissectionInvalidError
 from nemere.validation.dissection import Field
 from nemere.validation.dissectedMessage import DissectedMessage, ParsedMessage

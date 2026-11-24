@@ -23,7 +23,7 @@ import numpy
 
 from nemere.core.evaluationHelpers import StartupFilecheck, TitleBuilderSens
 from nemere.core.reportWriter import SegmentClusterReport
-from nemere.inference.nemeftr_pipeline import (
+from nemere.inference.nemeftrPipeline import (
     DEFAULT_KNEEDLE_SENSITIVITY,
     DEFAULT_NEMEFTR_REFINEMENT,
     NEMEFTR_TOKENIZERS,

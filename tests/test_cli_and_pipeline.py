@@ -17,7 +17,7 @@ import scapy.all as scapy
 
 from nemere.core.evaluationHelpers import CachedDistances
 from nemere.core.loader import SpecimenLoader
-from nemere.core.pcap_importer import RAW_LAYER
+from nemere.core.pcapImporter import RAW_LAYER
 from nemere.inference.pipeline import (
     DEFAULT_PRODUCTION_REFINEMENT,
     REFINEMENT_METHODS,
@@ -363,7 +363,7 @@ def test_nemetyl_production_and_eval_isolated_outputs(tmp_path):
 
 
 def test_nemeftr_pipeline_helpers():
-    from nemere.inference.nemeftr_pipeline import (
+    from nemere.inference.nemeftrPipeline import (
         NEMEFTR_TOKENIZERS,
         build_nemeftr_run_title,
         format_refinement_label,

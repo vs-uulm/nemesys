@@ -22,7 +22,7 @@ from nemere.core import reportFolder as defaultReportFolder
 from nemere.core import reportWriter
 from nemere.core.evaluationHelpers import StartupFilecheck
 from nemere.core.loader import SpecimenLoader
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.pcapImporter import TOP_LAYER
 from nemere.core.symbol import Symbol
 from nemere.inference.formatRefinement import RelocatePCA
 from nemere.inference.pipeline import (

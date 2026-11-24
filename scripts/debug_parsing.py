@@ -11,7 +11,7 @@ from tqdm import tqdm
 from tabulate import tabulate
 
 from nemere.core.loader import SpecimenLoader
-from nemere.core.pcap_importer import ImportException, RAW_LAYER, LINK_LAYER, NETWORK_LAYER, TRANSPORT_LAYER, TOP_LAYER
+from nemere.core.pcapImporter import ImportException, RAW_LAYER, LINK_LAYER, NETWORK_LAYER, TRANSPORT_LAYER, TOP_LAYER
 from nemere.validation.dissectedMessage import DissectedMessage
 from nemere.validation.dissectionHandler import DissectionHandler
 from nemere.visualization.bcolors import OKGREEN, ENDC

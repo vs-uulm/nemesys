@@ -9,7 +9,7 @@ from os.path import isfile
 from typing import List, Tuple, Dict, Sequence, Iterable, Optional, Union
 
 from nemere.core.message import AbstractMessage, RawMessage
-from nemere.core.pcap_importer import (
+from nemere.core.pcapImporter import (
     PCAPImporter,
     TRANSPORT_LAYER,
 )

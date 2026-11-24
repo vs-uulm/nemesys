@@ -16,7 +16,7 @@ from nemere.core.evaluationHelpers import (
     sigmapertrace,
 )
 from nemere.core.loader import SpecimenLoader
-from nemere.core.pcap_importer import TOP_LAYER
+from nemere.core.pcapImporter import TOP_LAYER
 from nemere.inference.analyzers import BitCongruenceDeltaGauss, BitCongruenceDeltaGaussLE, ValueVariance
 from nemere.inference.formatRefinement import RelocatePCA
 from nemere.inference.segmentHandler import (

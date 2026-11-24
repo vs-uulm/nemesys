@@ -1,7 +1,7 @@
 import unittest
 
 from nemere.core.loader import SpecimenLoader
-from nemere.core.pcap_importer import TRANSPORT_LAYER
+from nemere.core.pcapImporter import TRANSPORT_LAYER
 from nemere.validation.dissectionHandler import DissectionHandler
 
 
