@@ -165,11 +165,11 @@ def test_production_cli_runs_without_groundtruth(synthetic_unknown_pcap, tmp_pat
     assert (out_orig / "inferredMessages.tikz").is_file()
 
 
-def test_eval_cli_pca_no_groundtruth(synthetic_unknown_pcap, tmp_path):
+def test_eval_cli_full_no_groundtruth(synthetic_unknown_pcap, tmp_path):
     eval_mod = _load_script_module("nemesys_eval.py")
-    out_dir = tmp_path / "eval_pca_nogt"
+    out_dir = tmp_path / "eval_full_nogt"
     rc = eval_mod.main([
-        "pca",
+        "full",
         "-r",
         "--no-cache",
         "-f", "original",
@@ -182,11 +182,11 @@ def test_eval_cli_pca_no_groundtruth(synthetic_unknown_pcap, tmp_path):
     assert (out_dir / "run-metadata.md").is_file()
 
 
-def test_eval_cli_pca_with_groundtruth(small_dns_pcap, tmp_path):
+def test_eval_cli_full_with_groundtruth(small_dns_pcap, tmp_path):
     eval_mod = _load_script_module("nemesys_eval.py")
-    out_dir = tmp_path / "eval_pca_gt"
+    out_dir = tmp_path / "eval_full_gt"
     rc = eval_mod.main([
-        "pca",
+        "full",
         "--no-cache",
         "-f", "original",
         "-s", "0.9",
@@ -199,12 +199,12 @@ def test_eval_cli_pca_with_groundtruth(small_dns_pcap, tmp_path):
     assert len(score_csvs) >= 2  # raw + refined
 
 
-def test_eval_cli_fms_bcdg_and_value_variance(small_dns_pcap, tmp_path):
+def test_eval_cli_direct_bcdg_and_value_variance(small_dns_pcap, tmp_path):
     eval_mod = _load_script_module("nemesys_eval.py")
 
-    out_bcdg = tmp_path / "eval_fms_bcdg"
+    out_bcdg = tmp_path / "eval_direct_bcdg"
     rc_bcdg = eval_mod.main([
-        "fms",
+        "direct",
         "-a", "bcdg",
         "-s", "0.9",
         "-o", str(out_bcdg),
@@ -215,9 +215,9 @@ def test_eval_cli_fms_bcdg_and_value_variance(small_dns_pcap, tmp_path):
     assert len(list(out_bcdg.rglob("ScoreStatistics.csv"))) == 2  # refined + withoutRefinement
     assert any(out_bcdg.rglob("*.pdf"))
 
-    out_vv = tmp_path / "eval_fms_vv"
+    out_vv = tmp_path / "eval_direct_vv"
     rc_vv = eval_mod.main([
-        "fms",
+        "direct",
         "-a", "value-variance",
         "--steepness", "200",
         "-o", str(out_vv),

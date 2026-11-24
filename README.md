@@ -50,14 +50,14 @@ Consolidated evaluation CLI exposing subcommands for ground-truth benchmarking a
 
 ```bash
 # Full NEMESYS / NEMEPCA refinement evaluation (FMS, overlays, optional PCA plots)
-uv run scripts/nemesys_eval.py pca [options] <trace.pcap>
+uv run scripts/nemesys_eval.py full [options] <trace.pcap>
 
 # NEMEZERO (zero-slice tokenizer) refinement evaluation
-uv run scripts/nemesys_eval.py pca --tokenizer zeros [options] <trace.pcap>
+uv run scripts/nemesys_eval.py full --tokenizer zeros [options] <trace.pcap>
 
-# WOOT 2018 FMS evaluation + min/mean/max signal plot (BCDG or ValueVariance)
-uv run scripts/nemesys_eval.py fms [options] <trace.pcap>
-uv run scripts/nemesys_eval.py fms --analyzer value-variance [options] <trace.pcap>
+# Direct single-pass WOOT 2018 evaluation + min/mean/max signal plot (BCDG or ValueVariance)
+uv run scripts/nemesys_eval.py direct [options] <trace.pcap>
+uv run scripts/nemesys_eval.py direct --analyzer value-variance [options] <trace.pcap>
 
 # WOOT 2018 field-boundary deviation histogram
 uv run scripts/nemesys_eval.py deviation-plot [options] <trace.pcap>
@@ -68,10 +68,10 @@ uv run scripts/nemesys_eval.py deviation-plot [options] <trace.pcap>
 | Former Script | Unified CLI Command |
 | --- | --- |
 | `scripts/nemepca.py` | `uv run scripts/nemesys.py <trace.pcap>` |
-| `scripts/research_nemesys_pca-refinement.py` | `uv run scripts/nemesys_eval.py pca <trace.pcap>` |
-| `scripts/research_nemezero_pca-refinement.py` | `uv run scripts/nemesys_eval.py pca --tokenizer zeros <trace.pcap>` |
-| `scripts/research_nemesys_fms.py` | `uv run scripts/nemesys_eval.py fms <trace.pcap>` |
-| `scripts/research_nemesys_vd.py` | `uv run scripts/nemesys_eval.py fms --analyzer value-variance <trace.pcap>` |
+| `scripts/research_nemesys_pca-refinement.py` | `uv run scripts/nemesys_eval.py full <trace.pcap>` |
+| `scripts/research_nemezero_pca-refinement.py` | `uv run scripts/nemesys_eval.py full --tokenizer zeros <trace.pcap>` |
+| `scripts/research_nemesys_fms.py` | `uv run scripts/nemesys_eval.py direct <trace.pcap>` |
+| `scripts/research_nemesys_vd.py` | `uv run scripts/nemesys_eval.py direct --analyzer value-variance <trace.pcap>` |
 | `scripts/research_nemesys_field-deviation-plot.py` | `uv run scripts/nemesys_eval.py deviation-plot <trace.pcap>` |
 | `scripts/transform_combine-nemesys-fms.py` | `uv run batch/combine-reports.py nemesys-fms <report-dir>` |
 | `scripts/transform_combine-stats.py` | `uv run batch/combine-reports.py pca-stats <report-dir>` |
@@ -102,9 +102,9 @@ When working with unknown, proprietary, or custom protocols where Wireshark / `t
    ```bash
    uv run scripts/nemesys.py data/unknown_proto.pcap
    ```
-   Or pass `-r` / `--no-groundtruth` to `scripts/nemesys_eval.py pca`:
+   Or pass `-r` / `--no-groundtruth` to `scripts/nemesys_eval.py full`:
    ```bash
-   uv run scripts/nemesys_eval.py pca -r data/unknown_proto.pcap
+   uv run scripts/nemesys_eval.py full -r data/unknown_proto.pcap
    ```
 2. In Python code, use `CachedDistances`:
    ```python

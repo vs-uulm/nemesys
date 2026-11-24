@@ -3,10 +3,10 @@
 Unified evaluation and paper-figure CLI for NEMESYS / NEMEPCA dissertation reproducibility.
 
 Consolidates the former standalone evaluation and visualization scripts in ``scripts/``:
-  - ``nemesys_pca-refinement.py``     -> subcommand ``pca`` (default ``--tokenizer nemesys``)
-  - ``nemezero_pca-refinement.py``    -> subcommand ``pca --tokenizer zeros``
-  - ``nemesys_fms.py``                -> subcommand ``fms`` (default ``--analyzer bcdg``)
-  - ``nemesys_vd.py``                 -> subcommand ``fms --analyzer value-variance``
+  - ``nemesys_pca-refinement.py``     -> subcommand ``full`` (default ``--tokenizer nemesys``)
+  - ``nemezero_pca-refinement.py``    -> subcommand ``full --tokenizer zeros``
+  - ``nemesys_fms.py``                -> subcommand ``direct`` (default ``--analyzer bcdg``)
+  - ``nemesys_vd.py``                 -> subcommand ``direct --analyzer value-variance``
   - ``nemesys_field-deviation-plot.py`` -> subcommand ``deviation-plot``
 
 For clean production inference on unknown protocols (without ground truth), see
@@ -53,8 +53,8 @@ from nemere.visualization.evalPlotter import (
 from nemere.visualization.simplePrint import ComparingPrinter
 
 
-def _run_pca_eval(args: argparse.Namespace) -> int:
-    """Execute the ``pca`` subcommand (replaces nemesys_pca-refinement.py and nemezero_pca-refinement.py)."""
+def _run_full_eval(args: argparse.Namespace) -> int:
+    """Execute the ``full`` subcommand (replaces nemesys_pca-refinement.py and nemezero_pca-refinement.py)."""
     if not isfile(args.pcapfilename):
         print(f"File not found: {args.pcapfilename}", file=sys.stderr)
         return 1
@@ -210,8 +210,8 @@ def _run_pca_eval(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_fms_eval(args: argparse.Namespace) -> int:
-    """Execute the ``fms`` subcommand (replaces nemesys_fms.py and nemesys_vd.py)."""
+def _run_direct_eval(args: argparse.Namespace) -> int:
+    """Execute the ``direct`` subcommand (replaces nemesys_fms.py and nemesys_vd.py)."""
     if not isfile(args.pcapfilename):
         print(f"File not found: {args.pcapfilename}", file=sys.stderr)
         return 1
@@ -370,22 +370,22 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
             "Dissertation evaluation and visualization CLI for NEMESYS / NEMEPCA. "
-            "Use a subcommand (pca, fms, deviation-plot) to run specific evaluations or paper figures."
+            "Use a subcommand (full, direct, deviation-plot) to run specific evaluations or paper figures."
         )
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # 1. pca subcommand (nemesys_pca-refinement.py + nemezero_pca-refinement.py)
-    pca_parser = subparsers.add_parser(
-        "pca",
-        help="Run NEMESYS / NEMEPCA / NEMEZERO refinement evaluation (FMS, overlays, PCA plots).",
+    # 1. full subcommand (nemesys_pca-refinement.py + nemezero_pca-refinement.py)
+    full_parser = subparsers.add_parser(
+        "full",
+        help="Run full cached NEMESYS / NEMEPCA / NEMEZERO pipeline evaluation (FMS, overlays, optional PCA plots).",
         description=(
             "Segment and refine messages using CachedDistances, evaluate against tshark dissectors "
             "(unless --no-groundtruth is set), and optionally plot PCA component analyses."
         ),
     )
     add_common_cli_args(
-        pca_parser,
+        full_parser,
         default_layer=TOP_LAYER,
         default_sigma=None,
         sigma_help="Sigma for Gaussian smoothing in NEMESYS (default: per-trace lookup or 0.9).",
@@ -393,92 +393,92 @@ def build_parser() -> argparse.ArgumentParser:
             "Show interactive output where applicable and open an IPython prompt after finishing."
         ),
     )
-    pca_parser.add_argument(
+    full_parser.add_argument(
         "-t", "--tokenizer",
         choices=TOKENIZER_METHODS,
         default="nemesys",
         help="Segmentation tokenizer to use (default: nemesys; use 'zeros' for NEMEZERO).",
     )
-    pca_parser.add_argument(
+    full_parser.add_argument(
         "-f", "--refinement",
         choices=REFINEMENT_METHODS,
         default=None,
         help="Select segment refinement method.",
     )
-    pca_parser.add_argument(
+    full_parser.add_argument(
         "-p", "--with-plots",
         action="store_true",
         help="Generate PCA eigenvector and covariance heatmap plots.",
     )
-    pca_parser.add_argument(
+    full_parser.add_argument(
         "-r", "--no-groundtruth", "--no-ground-truth",
         dest="no_groundtruth",
         action="store_true",
         help="Do not parse ground-truth dissection from tshark (skip verification/FMS/overlays).",
     )
-    pca_parser.add_argument(
+    full_parser.add_argument(
         "--print-overlay-contexts",
         action="store_true",
         help="Also print underspecific and overspecific field/datatype segment contexts.",
     )
-    pca_parser.add_argument(
+    full_parser.add_argument(
         "--no-cache",
         action="store_true",
         help="Disable DistanceCalculator filesystem caching.",
     )
-    pca_parser.add_argument(
+    full_parser.add_argument(
         "-o", "--output-dir",
         default=None,
         help="Optional output directory for reports (default: reports/<trace>).",
     )
-    pca_parser.add_argument("--debug", action="store_true", help="Enable verbose debug output.")
-    pca_parser.set_defaults(func=_run_pca_eval)
+    full_parser.add_argument("--debug", action="store_true", help="Enable verbose debug output.")
+    full_parser.set_defaults(func=_run_full_eval)
 
-    # 2. fms subcommand (nemesys_fms.py + nemesys_vd.py)
-    fms_parser = subparsers.add_parser(
-        "fms",
-        help="Run WOOT 2018 FMS evaluation (BCDG or ValueVariance) and min/mean/max signal plot.",
+    # 2. direct subcommand (nemesys_fms.py + nemesys_vd.py)
+    direct_parser = subparsers.add_parser(
+        "direct",
+        help="Run direct single-pass WOOT 2018 evaluation (BCDG or ValueVariance) and min/mean/max signal plot.",
         description=(
             "Segment messages with BCDG or ValueVariance, evaluate FMS against tshark dissectors, "
             "write FMS reports, and plot the min/mean/max FMS messages."
         ),
     )
     add_common_cli_args(
-        fms_parser,
+        direct_parser,
         default_layer=TOP_LAYER,
         default_sigma=None,
         sigma_help="Sigma for Gaussian smoothing when --analyzer=bcdg (default: per-trace lookup or 0.6).",
     )
-    fms_parser.add_argument(
+    direct_parser.add_argument(
         "-a", "--analyzer",
         choices=("bcdg", "value-variance"),
         default="bcdg",
         help="Segmentation analyzer to evaluate (default: bcdg).",
     )
-    fms_parser.add_argument(
+    direct_parser.add_argument(
         "--steepness",
         type=int,
         default=200,
         help="Steepness threshold when --analyzer=value-variance (default: 200).",
     )
-    fms_parser.add_argument(
+    direct_parser.add_argument(
         "-f", "--refinement",
         choices=("none", "original", "char", "base", "nemetyl"),
         default=None,
         help="Refinement step (default: 'original' for bcdg, 'char' for value-variance).",
     )
-    fms_parser.add_argument(
+    direct_parser.add_argument(
         "--no-plot",
         action="store_true",
         help="Skip generating the min/mean/max analyzer signal plot.",
     )
-    fms_parser.add_argument(
+    direct_parser.add_argument(
         "-o", "--output-dir",
         default=None,
         help="Optional output directory for FMS reports and plots (default: reports/<trace>).",
     )
-    fms_parser.add_argument("--debug", action="store_true", help="Enable verbose debug output.")
-    fms_parser.set_defaults(func=_run_fms_eval)
+    direct_parser.add_argument("--debug", action="store_true", help="Enable verbose debug output.")
+    direct_parser.set_defaults(func=_run_direct_eval)
 
     # 3. deviation-plot subcommand (nemesys_field-deviation-plot.py)
     dev_parser = subparsers.add_parser(

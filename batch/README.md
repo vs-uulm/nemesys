@@ -13,7 +13,7 @@ batch/eval-nemesys.sh
 # Or specify a specific experiment configuration:
 batch/eval-nemesys.sh batch/configs/woot2018-maxdiff100.env
 batch/eval-nemesys.sh batch/configs/woot2018-full-sigmas.env
-batch/eval-nemesys.sh batch/configs/woot2018-fms-original.env
+batch/eval-nemesys.sh batch/configs/woot2018-direct-original.env
 batch/eval-nemesys.sh batch/configs/zeropca-maxdiff100.env
 batch/eval-nemesys.sh batch/configs/set2025-maxdiff100.env
 
@@ -39,8 +39,8 @@ batch/eval-nemesys.sh -j 8 batch/configs/woot2018-maxdiff100.env
 - [`woot2018-maxdiff-all.env`](configs/woot2018-maxdiff-all.env): WOOT 2018 evaluation on all maxdiff traces (`*-100` and `*-1000`).
 - [`woot2018-full-sigmas.env`](configs/woot2018-full-sigmas.env): Full sigma parameter sweep ($\sigma \in [0.1, 2.3]$).
 - [`woot2018-full-refines.env`](configs/woot2018-full-refines.env): Comprehensive comparison of all refinement methods.
-- [`woot2018-fms-original.env`](configs/woot2018-fms-original.env): Direct WOOT 2018 BCDG FMS evaluation (`MODE="fms"`, without `DistanceCalculator` caching) with signal plots.
-- [`zeropca-maxdiff100.env`](configs/zeropca-maxdiff100.env): NEMEZERO (`TOKENIZER="zeros"`) PCA refinement evaluation on maxdiff-100 traces.
+- [`woot2018-direct-original.env`](configs/woot2018-direct-original.env): Direct WOOT 2018 BCDG evaluation (`MODE="direct"`, without `DistanceCalculator` caching) with signal plots.
+- [`zeropca-maxdiff100.env`](configs/zeropca-maxdiff100.env): NEMEZERO (`TOKENIZER="zeros"`) full refinement evaluation on maxdiff-100 traces.
 - [`set2025-maxdiff100.env`](configs/set2025-maxdiff100.env): 2025 dataset evaluation on `-100` traces (`.pcap` and `.pcapng`).
 - [`set2025-maxdiff1000.env`](configs/set2025-maxdiff1000.env): 2025 dataset evaluation on `-1000` traces.
 - [`diss2024-Table38.env`](configs/diss2024-Table38.env): Dissertation (S. Kleber 2024) Table 38 evaluation on WOOT 2018 dataset.
@@ -52,11 +52,11 @@ batch/eval-nemesys.sh -j 8 batch/configs/woot2018-maxdiff100.env
 All NEMESYS, NEMEPCA, NEMEZERO, and direct WOOT 2018 FMS batch sweeps share the single [`eval-nemesys.sh`](eval-nemesys.sh) runner:
 
 - `input=( ... )`: Required array of PCAP/PCAPNG paths.
-- `sigmas=( ... )`: Required array of smoothing sigmas (optional when `MODE="fms"` and `ANALYZER="value-variance"`).
-- `refines=( ... )`: Required for `MODE="pca"`; optional for `MODE="fms"` (defaults to `original` for `bcdg` or `char` for `value-variance`).
-- `MODE`: `"pca"` (default, cached pipeline) or `"fms"` (direct single-pass segmentation + min/mean/max signal plots).
-- `TOKENIZER`: `"nemesys"` (default) or `"zeros"` (NEMEZERO) when `MODE="pca"`.
-- `ANALYZER`: `"bcdg"` (default) or `"value-variance"` when `MODE="fms"`.
+- `sigmas=( ... )`: Required array of smoothing sigmas (optional when `MODE="direct"` and `ANALYZER="value-variance"`).
+- `refines=( ... )`: Required for `MODE="full"`; optional for `MODE="direct"` (defaults to `original` for `bcdg` or `char` for `value-variance`).
+- `MODE`: `"full"` (default, cached pipeline) or `"direct"` (single-pass segmentation + min/mean/max signal plots).
+- `TOKENIZER`: `"nemesys"` (default) or `"zeros"` (NEMEZERO) when `MODE="full"`.
+- `ANALYZER`: `"bcdg"` (default) or `"value-variance"` when `MODE="direct"`.
 - `USE_LITTLE_ENDIAN`: `"auto"` (default: per-trace heuristic for `nemesys`/`bcdg`, disabled for `zeros`), `"1"`/`"true"`, or `"0"`/`"false"`.
 - `REPORT_PREFIX`, `REPORT_KIND`, `REPORT_SEQ_BASE`: Optional overrides for the output folder name `reports/<prefix>-<seq>-<kind>-<commit>`.
 - `EXTRA_ARGS=( ... )`: Optional array of extra flags forwarded directly to `scripts/nemesys_eval.py`.

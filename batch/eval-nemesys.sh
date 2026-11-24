@@ -4,18 +4,18 @@
 #
 # Evaluation parameters are driven by the loaded .env configuration file:
 #   input=( ... )            Required. Array of PCAP/PCAPNG trace paths.
-#   sigmas=( ... )           Required (optional for MODE=fms + ANALYZER=value-variance).
-#   refines=( ... )          Required for MODE=pca; optional for MODE=fms (defaults to
+#   sigmas=( ... )           Required (optional for MODE=direct + ANALYZER=value-variance).
+#   refines=( ... )          Required for MODE=full; optional for MODE=direct (defaults to
 #                            'original' for bcdg or 'char' for value-variance).
-#   MODE="pca"               Optional: "pca" (default) or "fms" (direct segmentation).
-#   TOKENIZER="nemesys"      Optional (MODE=pca): "nemesys" (default), "zeros", etc.
-#   ANALYZER="bcdg"          Optional (MODE=fms): "bcdg" (default) or "value-variance".
+#   MODE="full"              Optional: "full" (default, cached pipeline) or "direct" (single-pass).
+#   TOKENIZER="nemesys"      Optional (MODE=full): "nemesys" (default), "zeros", etc.
+#   ANALYZER="bcdg"          Optional (MODE=direct): "bcdg" (default) or "value-variance".
 #   USE_LITTLE_ENDIAN="auto" Optional: "auto" (default: per-trace for nemesys/bcdg,
 #                            disabled for zeros), "1"/"true" (enable auto-detect),
 #                            or "0"/"false" (disable -e).
 #   REPORT_PREFIX            Optional: auto-derived ("zeropca" for zeros, else "nemesys").
-#   REPORT_KIND              Optional: auto-derived ("original" for fms, else "refinement").
-#   REPORT_SEQ_BASE          Optional: auto-derived (199 fms, 349 zeros, 499 pca).
+#   REPORT_KIND              Optional: auto-derived ("direct" for direct, else "refinement").
+#   REPORT_SEQ_BASE          Optional: auto-derived (199 direct, 349 zeros, 499 full).
 #   EXTRA_ARGS=( ... )       Optional: extra flags forwarded to scripts/nemesys_eval.py.
 
 set -u
@@ -26,16 +26,16 @@ source "${SCRIPT_DIR}/common.sh"
 
 parse_common_flags "$@"
 
-MODE="${MODE:-pca}"
+MODE="${MODE:-full}"
 TOKENIZER="${TOKENIZER:-nemesys}"
 ANALYZER="${ANALYZER:-bcdg}"
 USE_LITTLE_ENDIAN="${USE_LITTLE_ENDIAN:-auto}"
 
 case "${MODE}" in
-  pca|fms)
+  full|direct)
     ;;
   *)
-    echo "Error: Unsupported MODE='${MODE}' in '${CONFIG_FILE}'. Expected 'pca' or 'fms'." >&2
+    echo "Error: Unsupported MODE='${MODE}' in '${CONFIG_FILE}'. Expected 'full' or 'direct'." >&2
     exit 1
     ;;
 esac
@@ -49,7 +49,7 @@ case "${USE_LITTLE_ENDIAN}" in
     ;;
 esac
 
-if [ "${MODE}" = "fms" ] && [ "${ANALYZER}" = "value-variance" ]; then
+if [ "${MODE}" = "direct" ] && [ "${ANALYZER}" = "value-variance" ]; then
   if [ -z "${sigmas+x}" ] || [ "${#sigmas[@]}" -eq 0 ]; then
     sigmas=( "na" )
   fi
@@ -59,14 +59,14 @@ elif [ -z "${sigmas+x}" ] || [ "${#sigmas[@]}" -eq 0 ]; then
 fi
 
 if [ -z "${refines+x}" ] || [ "${#refines[@]}" -eq 0 ]; then
-  if [ "${MODE}" = "fms" ]; then
+  if [ "${MODE}" = "direct" ]; then
     if [ "${ANALYZER}" = "value-variance" ]; then
       refines=( char )
     else
       refines=( original )
     fi
   else
-    echo "Error: '${CONFIG_FILE}' must define a non-empty array for 'refines' when MODE='pca'." >&2
+    echo "Error: '${CONFIG_FILE}' must define a non-empty array for 'refines' when MODE='full'." >&2
     exit 1
   fi
 fi
@@ -82,7 +82,7 @@ resolve_endian_flag() {
       get_trace_endian "${fn}"
       ;;
     auto)
-      if [ "${MODE}" = "pca" ] && [ "${TOKENIZER}" = "zeros" ]; then
+      if [ "${MODE}" = "full" ] && [ "${TOKENIZER}" = "zeros" ]; then
         echo ""
       else
         get_trace_endian "${fn}"
@@ -101,7 +101,7 @@ build_eval_cmd() {
   local fn="$6"
 
   cmd=( uv run scripts/nemesys_eval.py "${MODE}" )
-  if [ "${MODE}" = "pca" ]; then
+  if [ "${MODE}" = "full" ]; then
     [ "${TOKENIZER}" != "nemesys" ] && cmd+=( --tokenizer "${TOKENIZER}" )
     cmd+=( -s "${sig}" )
   else
@@ -118,24 +118,24 @@ build_eval_cmd() {
 }
 
 # Derive default report naming and combine mode from MODE and TOKENIZER
-if [ "${MODE}" = "fms" ]; then
+if [ "${MODE}" = "direct" ]; then
   prefix="${REPORT_PREFIX:-nemesys}"
-  kind="${REPORT_KIND:-original}"
+  kind="${REPORT_KIND:-direct}"
   seq_base="${REPORT_SEQ_BASE:-199}"
   combine_mode="nemesys-fms"
-  mode_summary="fms (analyzer=${ANALYZER})"
+  mode_summary="direct (analyzer=${ANALYZER})"
 elif [ "${TOKENIZER}" = "zeros" ]; then
   prefix="${REPORT_PREFIX:-zeropca}"
   kind="${REPORT_KIND:-refinement}"
   seq_base="${REPORT_SEQ_BASE:-349}"
   combine_mode="nemesys"
-  mode_summary="pca (tokenizer=${TOKENIZER})"
+  mode_summary="full (tokenizer=${TOKENIZER})"
 else
   prefix="${REPORT_PREFIX:-nemesys}"
   kind="${REPORT_KIND:-refinement}"
   seq_base="${REPORT_SEQ_BASE:-499}"
   combine_mode="nemesys"
-  mode_summary="pca (tokenizer=${TOKENIZER})"
+  mode_summary="full (tokenizer=${TOKENIZER})"
 fi
 
 total_runs=$(( ${#refines[@]} * ${#sigmas[@]} * ${#input[@]} ))

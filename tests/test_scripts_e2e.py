@@ -204,28 +204,28 @@ class TestResearchScriptsE2E:
         assert "Segmented and refined" in stdout
         assert list(tmp_path.glob("*.pdf")), "Expected deviation plot PDF in output dir"
 
-    def test_nemesys_eval_fms_bcdg(self, tmp_path):
-        res = run_script("nemesys_eval.py", ["fms", "-o", str(tmp_path), str(PCAP_DNS_2)])
-        assert res.returncode == 0, f"nemesys_eval.py fms failed: {res.stderr.decode()}"
+    def test_nemesys_eval_direct_bcdg(self, tmp_path):
+        res = run_script("nemesys_eval.py", ["direct", "-o", str(tmp_path), str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"nemesys_eval.py direct failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "Calculate FMS..." in stdout
 
-    def test_nemesys_eval_fms_value_variance(self, tmp_path):
-        res = run_script("nemesys_eval.py", ["fms", "--analyzer", "value-variance", "-o", str(tmp_path), str(PCAP_DNS_2)])
-        assert res.returncode == 0, f"nemesys_eval.py fms --analyzer value-variance failed: {res.stderr.decode()}"
+    def test_nemesys_eval_direct_value_variance(self, tmp_path):
+        res = run_script("nemesys_eval.py", ["direct", "--analyzer", "value-variance", "-o", str(tmp_path), str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"nemesys_eval.py direct --analyzer value-variance failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "Segmented and refined" in stdout
         assert "Calculate FMS..." in stdout
 
-    def test_nemesys_eval_pca_nemesys(self, tmp_path):
-        res = run_script("nemesys_eval.py", ["pca", "-o", str(tmp_path), str(PCAP_DNS_2)])
-        assert res.returncode == 0, f"nemesys_eval.py pca failed: {res.stderr.decode()}"
+    def test_nemesys_eval_full_nemesys(self, tmp_path):
+        res = run_script("nemesys_eval.py", ["full", "-o", str(tmp_path), str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"nemesys_eval.py full failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "Format Match Scores" in stdout
 
-    def test_nemesys_eval_pca_zeros(self, tmp_path):
-        res = run_script("nemesys_eval.py", ["pca", "--tokenizer", "zeros", "-o", str(tmp_path), str(PCAP_DNS_2)])
-        assert res.returncode == 0, f"nemesys_eval.py pca --tokenizer zeros failed: {res.stderr.decode()}"
+    def test_nemesys_eval_full_zeros(self, tmp_path):
+        res = run_script("nemesys_eval.py", ["full", "--tokenizer", "zeros", "-o", str(tmp_path), str(PCAP_DNS_2)])
+        assert res.returncode == 0, f"nemesys_eval.py full --tokenizer zeros failed: {res.stderr.decode()}"
         stdout = res.stdout.decode()
         assert "Format Match Scores" in stdout
 

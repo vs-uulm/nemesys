@@ -122,7 +122,7 @@ class TestParsers:
             "scriptRuntime: 2.506 s\n"
             "host: TEST-HOST\n\n"
             "# Report Metadata\n\n"
-            "fullCommandLine: scripts/nemesys_eval.py pca -s 1.2 -f emzcPCAmocoSF data/dns.pcap\n"
+            "fullCommandLine: scripts/nemesys_eval.py full -s 1.2 -f emzcPCAmocoSF data/dns.pcap\n"
             "scriptRuntime: 10.125 s\n"
             "host: TEST-HOST\n",
             encoding="utf-8",
@@ -147,7 +147,7 @@ class TestParsers:
             "Layer:       default\n"
             "Endian:      big (default)\n"
             "Started:     2026-11-22T23:49:18Z\n"
-            "Command:     uv run scripts/nemesys_eval.py pca -s 1.2 -f emzcPCAmocoSF data/dns_trace-100.pcap\n"
+            "Command:     uv run scripts/nemesys_eval.py full -s 1.2 -f emzcPCAmocoSF data/dns_trace-100.pcap\n"
             "==============================\n"
             "Write report to reports/dns_trace-100/nemesys-s1.2_emzcPCAmocoSF-refined_20261122-234942\n",
             encoding="utf-8",
@@ -214,7 +214,7 @@ class TestScanAndRender:
 
         (trace_dir / "run-metadata.md").write_text(
             "# Report Metadata\n\n"
-            "fullCommandLine: scripts/nemesys_eval.py pca -s 1.2 -f emzcPCAmocoSF data/dns_sample_maxdiff-100.pcap\n"
+            "fullCommandLine: scripts/nemesys_eval.py full -s 1.2 -f emzcPCAmocoSF data/dns_sample_maxdiff-100.pcap\n"
             "absolutepcapfilename: /abs/data/dns_sample_maxdiff-100.pcap\n"
             "dcCacheFile: n/a\n"
             "gitCommit: e4b5910abcd (main)\n"
