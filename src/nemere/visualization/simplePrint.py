@@ -4,7 +4,7 @@ Helper methods and classes to generate human-readable output from the inference 
 from collections import defaultdict
 from itertools import chain
 from time import strftime
-from typing import Tuple, Iterable, Sequence, Dict, List, Union
+from typing import Tuple, Iterable, Sequence, Dict, List, Union, Optional
 
 from tabulate import tabulate
 from colorhash import ColorHash
@@ -523,7 +523,7 @@ class FieldtypeHelper(object):
             offlab += [None] * offdiff
         return offlab
 
-    def colorHashStyles(self, selectMessages: Iterable[AbstractMessage]):
+    def colorHashStyles(self, selectMessages: Optional[Iterable[AbstractMessage]] = None):
         """
         Returns two lists and two dicts:
         :return: List of tikz style definitions; map of label to style name; map of color name to style name; list of color definitions
@@ -539,14 +539,20 @@ class FieldtypeHelper(object):
         styles = [f"{sty}/.style={{fill={ftcolornames[sty]}}}" for sty in ftstyles.values() ]
         return styles, ftstyles, ftcolornames, ftcolors
 
-    def _colorlabels(self, selectMessages: Iterable[AbstractMessage]):
+    def _colorlabels(self, selectMessages: Optional[Iterable[AbstractMessage]] = None):
         """
         Return a set of all possible color labels to be returned by _offset2colorlabel.
-        TODO Currently ignores selectMessages. Should return only those fieldtypes that are present in
-          selectMessages' segments.
+        If selectMessages is given, return only the field types present in those messages' segments;
+        if selectMessages is None, return all field types across all clusters.
         """
-        # TODO use all messages if selectMessages is None
-        return {ftc.fieldtype for ftc in self.ftclusters}
+        if selectMessages is None:
+            return {ftc.fieldtype for ftc in self.ftclusters}
+        return {
+            self._segments2labels[seg]
+            for msg in selectMessages
+            for seg in self.segmentedMessages.get(msg, ())
+            if seg in self._segments2labels
+        }
 
 
 
@@ -635,6 +641,7 @@ class FieldtypeComparingPrinter(ComparingPrinter):
         return texcode + "\n"
 
     def toTikz(self, selectMessages: Iterable[AbstractMessage] = None, styles = None):
+        selectMessages = list(selectMessages) if selectMessages is not None else None
         # define labels, colors, styles
         autostyles, self.__ftstyles, ftcolornames, ftcolors = self._ftHelper.colorHashStyles(selectMessages)
         if styles is not None:

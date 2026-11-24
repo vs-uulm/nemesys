@@ -556,6 +556,22 @@ class TestFieldClassesPrinter(unittest.TestCase):
         self.assertIn("FIELD\\_TYPE\\_A", tikz_out)
         self.assertIn("FIELD\\_TYPE\\_B", tikz_out)
 
+    def test_color_labels_filtered_by_selected_messages(self):
+        ft_only_msg1 = FieldTypeTemplate([self.seg1_0])
+        ft_only_msg1.fieldtype = "ONLY_MSG1"
+        ft_only_msg2 = FieldTypeTemplate([self.seg2_1])
+        ft_only_msg2.fieldtype = "ONLY_MSG2"
+        printer = FieldClassesPrinter([ft_only_msg1, ft_only_msg2])
+
+        tikz_msg1 = printer.toTikz([self.msg1])
+        self.assertIn("ONLY\\_MSG1", tikz_msg1)
+        self.assertNotIn("ONLY\\_MSG2", tikz_msg1)
+
+        # None selects all messages and includes all field types
+        tikz_all = printer.toTikz(None)
+        self.assertIn("ONLY\\_MSG1", tikz_all)
+        self.assertIn("ONLY\\_MSG2", tikz_all)
+
     def test_unrepresented_message_raises_assertion(self):
         foreign_msg = RawMessage(b"\xDE\xAD\xBE\xEF")
         with self.assertRaises(AssertionError):
