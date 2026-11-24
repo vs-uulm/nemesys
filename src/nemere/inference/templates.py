@@ -2611,8 +2611,9 @@ class DBSCANsegmentClusterer(AbstractClusterer):
     def preventLargeCluster(self):
         """Prevent a large cluster > 60 % of non-noise by searching for a smaller epsilon."""
         if self.kneelocator is None:
-            # TODO this probably is worth raising an exception
-            return
+            raise ValueError(
+                "preventLargeCluster() requires a knee-autoconfigured clusterer (kneelocator is None)."
+            )
         clusterLabels = self.getClusterLabels()
         # if one cluster is larger than 60% of all non-noise segments...
         if type(self).largestClusterExceeds(clusterLabels, 0.6):

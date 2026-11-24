@@ -10,7 +10,12 @@ from nemere.core.message import RawMessage
 from nemere.inference.analyzers import Value
 from nemere.inference.segments import MessageSegment
 from nemere.inference.fieldTypes import FieldTypeMemento
-from nemere.inference.templates import FieldTypeTemplate, FieldTypeContext
+from nemere.inference.templates import (
+    DBSCANsegmentClusterer,
+    DistanceCalculator,
+    FieldTypeContext,
+    FieldTypeTemplate,
+)
 
 
 class TestFieldTypeTemplates(unittest.TestCase):
@@ -114,6 +119,18 @@ class TestFieldTypeTemplates(unittest.TestCase):
 
         custom_ftm.confidenceWeight = 3.0
         self.assertAlmostEqual(custom_ftm.confidence(vec), 3.0 * custom_ftm.mahalanobis(vec))
+
+    def test_prevent_large_cluster_raises_without_kneelocator(self):
+        raw_msgs = [
+            RawMessage(bytes([1, 2, 3, 4])),
+            RawMessage(bytes([1, 2, 3, 5])),
+            RawMessage(bytes([100, 200, 150, 250])),
+        ]
+        segs = [MessageSegment(Value(m), 0, 4) for m in raw_msgs]
+        dc = DistanceCalculator(segs)
+        clusterer = DBSCANsegmentClusterer(dc, segs, min_samples=2, eps=0.5)
+        with self.assertRaises(ValueError):
+            clusterer.preventLargeCluster()
 
 
 if __name__ == '__main__':
