@@ -164,9 +164,7 @@ class Merger(MessageModifier, ABC):
         mergedSegments = self.segments[0:1]
         if len(self.segments) > 1:
             for segl, segr in zip(self.segments[:-1], self.segments[1:]):
-                # TODO check for equal analyzer, requires implementing a suitable equality-check in analyzer
-                # from inference.MessageAnalyzer import MessageAnalyzer
-                if segl.offset + segl.length == segr.offset and self.condition(segl, segr):
+                if segl.analyzer == segr.analyzer and segl.offset + segl.length == segr.offset and self.condition(segl, segr):
                     mergedSegments[-1] = MessageSegment(mergedSegments[-1].analyzer, mergedSegments[-1].offset,
                                                         mergedSegments[-1].length + segr.length)
                     if self._debug:
@@ -329,9 +327,6 @@ class RelocateSplits(MessageModifier, ABC):
         mangledSegments = list()
         if len(self.segments) > 1:
             while segmentStack:
-                # TODO check for equal analyzer, requires equality-check in analyzer
-                # from inference.MessageAnalyzer import MessageAnalyzer
-
                 segc = segmentStack.pop()
                 # TODO: this is char specific only!
                 if not isPrintable(segc.bytes):
@@ -342,7 +337,7 @@ class RelocateSplits(MessageModifier, ABC):
                 if mangledSegments:
                     # integrate segment to the left into center
                     segl = mangledSegments[-1]
-                    if segl.offset + segl.length == segc.offset:
+                    if segl.analyzer == segc.analyzer and segl.offset + segl.length == segc.offset:
                         splitpos = self.toTheLeft(segl)
                         # segment to the left ends with chars, add them to the center segment
                         if splitpos < segl.length:
@@ -362,7 +357,7 @@ class RelocateSplits(MessageModifier, ABC):
                 if segmentStack:
                     # integrate segment to the right into center
                     segr = segmentStack[-1]
-                    if segc.offset + segc.length == segr.offset:
+                    if segc.analyzer == segr.analyzer and segc.offset + segc.length == segr.offset:
                         splitpos = self.toTheRight(segr)
                         # segment to the right starts with chars, add them to the center segment
                         if splitpos > 0:

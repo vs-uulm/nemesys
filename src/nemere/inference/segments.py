@@ -34,6 +34,19 @@ class MessageAnalyzer(ABC):
         self._values = None
         self._startskip = 0
 
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, MessageAnalyzer):
+            return NotImplemented
+        return (
+            type(self) is type(other)
+            and self._unit == other._unit
+            and self._message == other._message
+            and self._analysisArgs == other._analysisArgs
+        )
+
+    def __hash__(self) -> int:
+        return hash((type(self), self._unit, self._message, self._analysisArgs))
+
     @property
     def unit(self):
         return self._unit
@@ -827,5 +840,4 @@ class TypedSegment(MessageSegment):
         :param value: One of the types defined in ParsingConstants.TYPELOOKUP
         """
         self._fieldtype = value
-
 

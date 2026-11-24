@@ -4,7 +4,7 @@ Unit tests for format refinement segment modifiers and heuristics.
 
 import unittest
 from nemere.core.message import RawMessage
-from nemere.inference.analyzers import Value
+from nemere.inference.analyzers import Value, BitCongruence
 from nemere.inference.segments import MessageSegment, TypedSegment
 from nemere.inference.formatRefinement import (
     isPrintableChar,
@@ -104,6 +104,29 @@ class TestMergeConsecutiveChars(unittest.TestCase):
 
         merger_empty = MergeConsecutiveChars([])
         self.assertEqual(merger_empty.merge(), [])
+
+    def test_analyzer_equality_and_mismatch_guards(self):
+        msg1 = RawMessage(b"\x00AB" + b"CDEF" + b"GH\x00")
+        msg2 = RawMessage(b"\x00AB" + b"CDEF" + b"GH\x00")
+        val1a = Value(msg1)
+        val1b = Value(msg1)
+        bc1 = BitCongruence(msg1)
+        val2 = Value(msg2)
+
+        self.assertEqual(val1a, val1b)
+        self.assertEqual(hash(val1a), hash(val1b))
+        self.assertNotEqual(val1a, bc1)
+        self.assertNotEqual(val1a, val2)
+
+        # Merger must not merge contiguous printable segments from different analyzers
+        merged = MergeConsecutiveChars([MessageSegment(val1a, 1, 2), MessageSegment(bc1, 3, 4)]).merge()
+        self.assertEqual(len(merged), 2)
+
+        # RelocateSplits (via ResplitConsecutiveChars) must not shift across mismatched analyzers
+        resplit = ResplitConsecutiveChars(
+            [MessageSegment(bc1, 0, 3), MessageSegment(val1a, 3, 4), MessageSegment(bc1, 7, 3)]
+        ).split()
+        self.assertEqual([(s.offset, s.length) for s in resplit], [(0, 3), (3, 4), (7, 3)])
 
 
 class TestEntropyMerger(unittest.TestCase):
