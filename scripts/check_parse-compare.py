@@ -31,7 +31,7 @@ class MessagePair:
     newparsed: Optional[DissectedMessage]
 
 
-def printAllMismatches(mismatchesToPrint: Dict[RawMessage, MessagePair]):
+def print_all_mismatches(mismatchesToPrint: Dict[RawMessage, MessagePair]):
     for mismatch in mismatchesToPrint.values():
         print(f"\nFrame of {mismatch.newparsed.protocolname}, number: {mismatch.newparsed.frame.number}")
         print(tabulate(

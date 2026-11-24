@@ -87,7 +87,7 @@ def inferred_for_segment(
     return next(msegs for msegs in segmentedMessages if msegs[0].message == segment.message)
 
 
-def inferredFEs4segment(
+def inferred_fes_for_segment(
     segment: MessageSegment,
     segmentedMessages: Sequence[Sequence[MessageSegment]],
 ) -> List[int]:

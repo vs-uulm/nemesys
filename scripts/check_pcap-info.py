@@ -12,7 +12,7 @@ from tabulate import tabulate
 from nemere.core.loader import SpecimenLoader
 
 
-def countByteFrequency():
+def count_byte_frequency():
     from collections import Counter
     from itertools import chain
 
@@ -20,7 +20,7 @@ def countByteFrequency():
     return bytefreq.most_common()
 
 
-def meanByteDiff(messages: Sequence) -> List[List[float]]:
+def mean_byte_diff(messages: Sequence) -> List[List[float]]:
     return [[numpy.diff(list(msg.data)).mean()] for msg in messages]
 
 
@@ -48,10 +48,10 @@ if __name__ == '__main__':
     print(f"Sum of message payload: {specimens.cumulated_message_length:,} bytes")
     print("Most frequent byte values:")
     print(tabulate(
-        ((hex(b), o) for b, o in countByteFrequency()[:10])
+        ((hex(b), o) for b, o in count_byte_frequency()[:10])
         , headers=["byte value", "occurrences"]))
     print("Mean difference between bytes per message: "
-          f"{numpy.mean(list(chain.from_iterable(meanByteDiff(specimens.message_pool.keys())))):.3f}")
+          f"{numpy.mean(list(chain.from_iterable(mean_byte_diff(specimens.message_pool.keys())))):.3f}")
     # print(tabulate(meanByteDiff(specimens.messagePool.keys())))
     print()
 

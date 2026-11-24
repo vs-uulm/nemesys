@@ -67,11 +67,11 @@ def relign(segseqA, segseqB, dc: DistanceCalculator):
     )
 
 
-def columnOfAlignment(alignedSegments: List[List[MessageSegment]], colnum: int):
+def column_of_alignment(alignedSegments: List[List[MessageSegment]], colnum: int):
     return [msg[colnum] for msg in alignedSegments]
 
 
-def column2first(dc: DistanceCalculator, alignedSegments: List[List[MessageSegment]], colnum: int):
+def column_to_first(dc: DistanceCalculator, alignedSegments: List[List[MessageSegment]], colnum: int):
     """Similarities of entries 1 to n of one column to its first (not None) entry."""
     column = [msg[colnum] for msg in alignedSegments]
     nonepos = [idx for idx, seg in enumerate(column) if seg is None]
@@ -83,7 +83,7 @@ def column2first(dc: DistanceCalculator, alignedSegments: List[List[MessageSegme
     return list(map(list, zip(column, dists2first)))
 
 
-def printSegDist(d2ft: List[Tuple[MessageSegment, float]]):
+def print_seg_dist(d2ft: List[Tuple[MessageSegment, float]]):
     print(
         tabulate(
             [(s.bytes.hex() if isinstance(s, MessageSegment) else "-", d) for s, d in d2ft],
@@ -93,7 +93,7 @@ def printSegDist(d2ft: List[Tuple[MessageSegment, float]]):
     )
 
 
-def seg2seg(
+def seg_to_seg(
     dc: DistanceCalculator,
     alignedSegments: List[List[MessageSegment]],
     coordA: Tuple[int, int],
@@ -107,11 +107,11 @@ def seg2seg(
     return dc.pair_distance(segA, segB)
 
 
-def quicksegmentTuple(dc: DistanceCalculator, segment: MessageSegment):
+def quick_segment_tuple(dc: DistanceCalculator, segment: MessageSegment):
     return dc.segments_to_index([segment])[0], segment.length, tuple(segment.values)
 
 
-def printm4c(clusters, selected, printer):
+def print_messages_for_clusters(clusters, selected, printer):
     """Print messages for selected clusters."""
     for lab, msgs in clusters.items():
         if lab in selected:
@@ -120,7 +120,7 @@ def printm4c(clusters, selected, printer):
                 printer(msg)
 
 
-def selectField(comparator, specimens, field, clusters, selected):
+def select_field(comparator, specimens, field, clusters, selected):
     valCounter = {}
     for lab, msgs in clusters.items():
         if lab in selected:
@@ -135,7 +135,7 @@ def selectField(comparator, specimens, field, clusters, selected):
     return valCounter
 
 
-def singularFields(clusters, cmp):
+def singular_fields(clusters, cmp):
     fields = defaultdict(lambda: defaultdict(set))
     for lab, msgs in clusters.items():
         for msg in msgs:

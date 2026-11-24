@@ -61,7 +61,7 @@ class MessageValueCommonality:
 
 
 # noinspection PyShadowingNames
-def canberraDissimFilter(specimens: BaseLoader, packetcount: int):
+def canberra_dissim_filter(specimens: BaseLoader, packetcount: int):
     """
     Interpret each message as one segment, calculate their Canberra dissimilarity and filter for the largest mean
     dissimilarities in the resulting DC matrix.
@@ -79,7 +79,7 @@ def canberraDissimFilter(specimens: BaseLoader, packetcount: int):
     return filteredMsgs
 
 # noinspection PyShadowingNames
-def cosineCommonalityFilter(refinedPerMsg: List[List[MessageSegment]], packetcount: int):
+def cosine_commonality_filter(refinedPerMsg: List[List[MessageSegment]], packetcount: int):
     """
     unfinished filter, originally intended to validate simpler filters.
 
@@ -112,7 +112,7 @@ def cosineCommonalityFilter(refinedPerMsg: List[List[MessageSegment]], packetcou
     return filteredMsgs
 
 # noinspection PyShadowingNames
-def valueCommonalityFilter(refinedPerMsg: List[List[MessageSegment]], packetcount: int):
+def value_commonality_filter(refinedPerMsg: List[List[MessageSegment]], packetcount: int):
     """
     Filter for the messages with the least common segments on average. The average is calculated by the median since it
     is sensitive to the extremes of singular segment values.
@@ -202,13 +202,13 @@ if __name__ == '__main__':
     filterduration = time.time()
     if args.filter == filterOptions[0]:
         print("Canberra Dissimilarity...")
-        filteredMsgs = canberraDissimFilter(specimens, packetcount)
+        filteredMsgs = canberra_dissim_filter(specimens, packetcount)
     elif args.filter == filterOptions[1]:
         print("Cosine Commonality...")
-        filteredMsgs = cosineCommonalityFilter(refinedPerMsg, packetcount)
+        filteredMsgs = cosine_commonality_filter(refinedPerMsg, packetcount)
     elif args.filter == filterOptions[2]:
         print("Value Commonality...")
-        filteredMsgs = valueCommonalityFilter(refinedPerMsg, packetcount)
+        filteredMsgs = value_commonality_filter(refinedPerMsg, packetcount)
     else:
         raise RuntimeError(f"Unknown filter {args.filter} selected.")
     filterduration = time.time() - filterduration
