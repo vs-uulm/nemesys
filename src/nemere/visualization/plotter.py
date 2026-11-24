@@ -56,7 +56,7 @@ class MessagePlotter(object):
         """
         if plotfolder is None:
             plotfolder = reportFolder
-        pcapName = splitext(basename(self._specimens.pcapFileName))[0]
+        pcapName = splitext(basename(self._specimens.pcap_file_name))[0]
         plotfile = join(plotfolder, '{}_{}.pdf'.format(self._title, pcapName))
 
         if self._autoLegend:

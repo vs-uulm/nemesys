@@ -42,8 +42,8 @@ def synthetic_no_dissector_pcap():
 def test_specimen_loader_on_synthetic_trace(synthetic_no_dissector_pcap):
     """Verify SpecimenLoader can ingest a synthetic trace without dissector."""
     loader = SpecimenLoader(synthetic_no_dissector_pcap, layer=RAW_LAYER)
-    assert len(loader.messagePool) == 25
-    for msg in loader.messagePool.keys():
+    assert len(loader.message_pool) == 25
+    for msg in loader.message_pool.keys():
         assert len(msg.data) > 0
 
 
@@ -53,14 +53,14 @@ def test_cached_distances_without_groundtruth(synthetic_no_dissector_pcap):
     using BaseComparator on a trace without dissector.
     """
     cd = CachedDistances(synthetic_no_dissector_pcap, "value", layer=RAW_LAYER)
-    cd.dissectGroundtruth = False
-    cd.disableCache = True
-    cd.configureTokenizer("nemesys", sigma=0.9)
+    cd.dissect_groundtruth = False
+    cd.disable_cache = True
+    cd.configure_tokenizer("nemesys", sigma=0.9)
     cd.get()
 
     assert isinstance(cd.comparator, BaseComparator)
     assert not isinstance(cd.comparator, MessageComparator)
-    assert len(cd.segmentedMessages) == 25
+    assert len(cd.segmented_messages) == 25
     assert cd.dc is not None
     assert cd.dc.distanceMatrix is not None
 
@@ -71,15 +71,15 @@ def test_inference_and_pca_refinement_without_groundtruth(synthetic_no_dissector
     runs cleanly on synthetic unknown traces without ground truth.
     """
     cd = CachedDistances(synthetic_no_dissector_pcap, "value", layer=RAW_LAYER)
-    cd.dissectGroundtruth = False
-    cd.disableCache = True
-    cd.configureTokenizer("nemesys", sigma=0.9)
-    cd.configureRefinement(pcaMocoRefinements, forwardComparator=False)
+    cd.dissect_groundtruth = False
+    cd.disable_cache = True
+    cd.configure_tokenizer("nemesys", sigma=0.9)
+    cd.configure_refinement(pcaMocoRefinements, forwardComparator=False)
     cd.get()
 
     assert isinstance(cd.comparator, BaseComparator)
-    assert len(cd.segmentedMessages) == 25
-    for seg_tuple in cd.segmentedMessages:
+    assert len(cd.segmented_messages) == 25
+    for seg_tuple in cd.segmented_messages:
         assert len(seg_tuple) > 0
         for seg in seg_tuple:
             assert isinstance(seg, MessageSegment)

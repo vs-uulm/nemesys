@@ -474,16 +474,16 @@ class SegmentTopology(object):
                     output_dir: str = None):
         print("Plot distances...")
         if type(self).clusterCutoff > 0:
-            inferenceParams.postProcess = "largest{}clusters".format(type(self).clusterCutoff)
-        atitle = 'segment-distances_' + inferenceParams.plotTitle
+            inferenceParams.post_process = "largest{}clusters".format(type(self).clusterCutoff)
+        atitle = 'segment-distances_' + inferenceParams.plot_title
 
         sdp = DistancesPlotter(specimens, atitle, False)
         # hand over selected subset of clusters to plot
         sdp.plotManifoldDistances(
-            [elementsReport.typedMatchTemplates[seg][1] if elementsReport.typedMatchTemplates[seg][0] > 0.5
+            [elementsReport.typed_match_templates[seg][1] if elementsReport.typed_match_templates[seg][0] > 0.5
              else seg for seg in self.dc.segments],
             self.dc.distanceMatrix, self.labels)
         # sdp.plotSegmentDistances(dc, labels)
-        target_dir = output_dir if output_dir is not None else filechecker.reportFullPath
+        target_dir = output_dir if output_dir is not None else filechecker.report_full_path
         sdp.writeOrShowFigure(target_dir)
         del sdp

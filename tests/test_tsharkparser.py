@@ -23,8 +23,8 @@ class TestTsharkParser(unittest.TestCase):
 
         # Mock the SpecimenLoader
         self.mock_specimens = Mock(spec=SpecimenLoader)
-        self.mock_specimens.pcapFileName = "mock_trace.pcap"
-        self.mock_specimens.messagePool = OrderedDict({
+        self.mock_specimens.pcap_file_name = "mock_trace.pcap"
+        self.mock_specimens.message_pool = OrderedDict({
             AbstractMessage(self.dummy_bytes, date=backtothefuture): RawMessage(self.dummy_bytes, date=backtothefuture)
         })
 

@@ -16,7 +16,7 @@ def countByteFrequency():
     from collections import Counter
     from itertools import chain
 
-    bytefreq = Counter(chain.from_iterable(msg.data for msg in specimens.messagePool.keys()))
+    bytefreq = Counter(chain.from_iterable(msg.data for msg in specimens.message_pool.keys()))
     return bytefreq.most_common()
 
 
@@ -42,16 +42,16 @@ if __name__ == '__main__':
     # pkt = list(specimens.messagePool.keys())
 
     print("Filename:", basename(args.pcapfilename))
-    print("PCAP base layer is:", specimens.getBaseLayerOfPCAP())
-    print(f"Number of messages: {len(specimens.messagePool):,}")
-    print("Longest message without its encapsulation:", specimens.maximumMessageLength)
-    print(f"Sum of message payload: {specimens.cumulatedMessageLength:,} bytes")
+    print("PCAP base layer is:", specimens.get_base_layer_of_pcap())
+    print(f"Number of messages: {len(specimens.message_pool):,}")
+    print("Longest message without its encapsulation:", specimens.maximum_message_length)
+    print(f"Sum of message payload: {specimens.cumulated_message_length:,} bytes")
     print("Most frequent byte values:")
     print(tabulate(
         ((hex(b), o) for b, o in countByteFrequency()[:10])
         , headers=["byte value", "occurrences"]))
     print("Mean difference between bytes per message: "
-          f"{numpy.mean(list(chain.from_iterable(meanByteDiff(specimens.messagePool.keys())))):.3f}")
+          f"{numpy.mean(list(chain.from_iterable(meanByteDiff(specimens.message_pool.keys())))):.3f}")
     # print(tabulate(meanByteDiff(specimens.messagePool.keys())))
     print()
 

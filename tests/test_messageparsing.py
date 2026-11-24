@@ -195,8 +195,8 @@ class TestParsedMessage(unittest.TestCase):
 
     def setUp(self) -> None:
         """Import DHCP and DNS traces as samples using netzob's PCAPImporter."""
-        self.dhcp = PCAPImporter.readFile(TESTDHCP, importLayer = 1)
-        self.dns  = PCAPImporter.readFile(TESTDNS,  importLayer = 1)
+        self.dhcp = PCAPImporter.read_file(TESTDHCP, importLayer = 1)
+        self.dns  = PCAPImporter.read_file(TESTDNS,  importLayer = 1)
         self.dhcpPms = DirectParsedMessage.parseMultiple(self.dhcp)
         self.dnsPms = []
 

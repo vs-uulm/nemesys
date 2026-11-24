@@ -351,7 +351,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("Clustering failed:", exc, file=sys.stderr)
         return 10
 
-    run_dir = filechecker.reportWithTimestamp(result.refinement_title)
+    run_dir = filechecker.report_with_timestamp(result.refinement_title)
     specimens, dc = result.specimens, result.dc
     collectedSubclusters = result.collected_subclusters
     pca_clusters = [sc for sc in collectedSubclusters if isinstance(sc, RelocatePCA)]
@@ -376,7 +376,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         noise = [seg for seg in dc.segments if not any(seg in clu for clu in clusters)]
         run_segment_distance_plot_study(specimens, dc, clusters, noise, run_dir)
 
-    filechecker.writeReportMetadata(result.from_cache.dccachefn if result.from_cache.isLoaded else None)
+    filechecker.write_report_metadata(result.from_cache.dccachefn if result.from_cache.is_loaded else None)
 
     if args.interactive:
         import IPython

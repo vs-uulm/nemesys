@@ -1774,7 +1774,7 @@ class RelocatePCA(object):
         :return: Relocated boundaries.
         """
         from os.path import splitext, basename
-        trace = splitext(basename(comparator.specimens.pcapFileName))[0] if comparator else None
+        trace = splitext(basename(comparator.specimens.pcap_file_name))[0] if comparator else None
 
         # prepare proposed new bounds
         relocate = self.relocateOffsets(reportFolder, trace, comparator)
@@ -1901,7 +1901,7 @@ class RelocatePCA(object):
                              "uobofreq",
                              "vals"
                              ]
-                scoTrace = splitext(basename(comparator.specimens.pcapFileName))[0]
+                scoTrace = splitext(basename(comparator.specimens.pcap_file_name))[0]
                 fn = join(reportFolder, scoFile)
                 writeheader = not exists(fn)
 

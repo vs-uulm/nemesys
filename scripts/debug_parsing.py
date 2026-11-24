@@ -108,7 +108,7 @@ def main():
                 print(e)
                 print("Skipping PCAP file:", pcapfilename)
                 continue
-            pkt = list(specimens.messagePool.values())
+            pkt = list(specimens.message_pool.values())
             print(f"PCAP {pcapfilename} imported.")
 
             dissectionHandler = DissectionHandler(specimens, interactive=False)

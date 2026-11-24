@@ -450,16 +450,16 @@ class SegmentedMessages(object):
             neighbors.append(sorted([(i, d) for i, d in enumerate(dists) if i != idx], key=lambda x: x[1]))
         return neighbors
 
-    def autoconfigureDBSCAN(self):
+    def autoconfigure_dbscan(self):
         """
         Auto configure the clustering parameters epsilon and minPts regarding the input data
 
         :return: minpts, epsilon
         """
-        from nemere.core.baseAlgorithms import autoconfigureDBSCAN
+        from nemere.core.baseAlgorithms import autoconfigure_dbscan
         # can we omit k = 0 ?
         # No - recall and even more so precision deteriorates for dns and dhcp (1000s)
-        epsilon, min_samples, k = autoconfigureDBSCAN(self.neighbors())
+        epsilon, min_samples, k = autoconfigure_dbscan(self.neighbors())
         print("eps {:0.3f} autoconfigured from k {}".format(epsilon, k))
         return epsilon, min_samples
 
@@ -537,7 +537,7 @@ class TypeIdentificationByAlignment(object):
 
         print('Clustering messages...')
         self.cluster_params_autoconfTime = time.time()
-        self.eps, min_samples = self.sm.autoconfigureDBSCAN()
+        self.eps, min_samples = self.sm.autoconfigure_dbscan()
         self.cluster_params_autoconfTime = time.time() - self.cluster_params_autoconfTime
         if self._isNemesys:
             self.eps *= .8

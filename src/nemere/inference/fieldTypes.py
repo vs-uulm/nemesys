@@ -91,8 +91,8 @@ class FieldTypeMemento(BaseTypeMemento):
         There is some rounding error so the stdev is not entierely identical to the diagonal of the covariance matrix.
 
         >>> from nemere.inference.templates import FieldTypeTemplate
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
-        >>> bs = generateTestSegments()
+        >>> from nemere.core.baseAlgorithms import generate_test_segments
+        >>> bs = generate_test_segments()
         >>> ftt = FieldTypeTemplate(bs)
         >>> # numpy.round(ftt.stdev, 8) == numpy.round(ftt.cov.diagonal(), 8)
         >>> numpy.round(ftt.stdev, 8)

@@ -471,7 +471,7 @@ class FieldtypeHelper(object):
     """Common functions to handle field types."""
     def __init__(self, ftclusters: List[FieldTypeTemplate]):
         self.ftclusters = ftclusters  # type: List[FieldTypeTemplate]
-        self.segmentedMessages = defaultdict(list)  # type: Dict[AbstractMessage, List[MessageSegment]]
+        self.segmented_messages = defaultdict(list)  # type: Dict[AbstractMessage, List[MessageSegment]]
         self._mapMessages2Segments(ftclusters)
         # this is FieldtypeComparingPrinter specific:
         self._segments2labels = type(self).segments2Labels(ftclusters)  # type: Dict[MessageSegment, str]
@@ -495,14 +495,14 @@ class FieldtypeHelper(object):
         for ftc in ftclusters:
             self._recurseTemplates(ftc)
         sortedSegments = dict()
-        for msg, segs in self.segmentedMessages.items():
+        for msg, segs in self.segmented_messages.items():
             sortedSegments[msg] = sorted(set(segs), key=lambda s: s.offset)
-        self.segmentedMessages = sortedSegments
+        self.segmented_messages = sortedSegments
 
     def _recurseTemplates(self, template: Template):
         for bs in template.baseSegments:
             if isinstance(bs, MessageSegment):
-                self.segmentedMessages[bs.message].append(bs)
+                self.segmented_messages[bs.message].append(bs)
             else:
                 # recursively add base segments of Templates among segments in the cluster
                 self._recurseTemplates(bs)
@@ -511,7 +511,7 @@ class FieldtypeHelper(object):
         """
         style label for the inferred segment cluster as color
         """
-        segs = self.segmentedMessages[message] if message in self.segmentedMessages else []
+        segs = self.segmented_messages[message] if message in self.segmented_messages else []
         offlab = list()
         for seg in segs:
             offdiff = seg.offset - len(offlab)
@@ -550,7 +550,7 @@ class FieldtypeHelper(object):
         return {
             self._segments2labels[seg]
             for msg in selectMessages
-            for seg in self.segmentedMessages.get(msg, ())
+            for seg in self.segmented_messages.get(msg, ())
             if seg in self._segments2labels
         }
 
@@ -565,7 +565,7 @@ class FieldtypeComparingPrinter(ComparingPrinter):
         # We populate the inferred segments from ftclusters ourselves right afterwards by _mapMessages2Segments().
         super().__init__(comparator, ())
         self._ftHelper = FieldtypeHelper(ftclusters)
-        self._segmentedMessages = self._ftHelper.segmentedMessages
+        self._segmentedMessages = self._ftHelper.segmented_messages
         self._ftclusters = ftclusters  # type: List[FieldTypeTemplate]
         # transiently used during fieldtypes()
         self._offset2color = dict()
@@ -656,7 +656,7 @@ class FieldClassesPrinter(SegmentPrinter):
     def __init__(self, ftclusters: List[FieldTypeTemplate]):
         super().__init__(())
         self._ftHelper = FieldtypeHelper(ftclusters)
-        self._segmentedMessages = self._ftHelper.segmentedMessages
+        self._segmentedMessages = self._ftHelper.segmented_messages
         self._ftclusters = ftclusters  # type: List[FieldTypeTemplate]
         self._offset2color = dict()
         # set at the beginning of toTikz() and used in _msgoffs2label() during callback of super().toTikz()

@@ -228,7 +228,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>> from nemere.core.pcap_importer import PCAPImporter
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>>
-        >>> pkt = PCAPImporter.readFile("data/deduped-orig/dns_ictf2010_deduped-100.pcap", importLayer=1)
+        >>> pkt = PCAPImporter.read_file("data/deduped-orig/dns_ictf2010_deduped-100.pcap", importLayer=1)
         >>> pms = DirectParsedMessage.parseMultiple(pkt)
         Wait for tshark output (max 20s)...
 
@@ -341,12 +341,12 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
     @classmethod
     def parseOneshot(cls, specimens, failOnUndissectable=True):
         cls._tshark = TsharkOneshot()
-        jsontext = cls._tshark.readfile(specimens.pcapFileName)
+        jsontext = cls._tshark.readfile(specimens.pcap_file_name)
         # noinspection PyTypeChecker
         dissectjson = json.loads(jsontext, object_pairs_hook=list)
         prsdmsgs = {}
 
-        for paketjson, msg in zip(dissectjson, specimens.messagePool.values()):
+        for paketjson, msg in zip(dissectjson, specimens.message_pool.values()):
             # Prevent individual tshark call for parsing by creating a
             #   DirectParsedMessage with message set to None...
             pm = DirectParsedMessage(None, layernumber=specimens.layer,
@@ -796,7 +796,7 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         >>> from nemere.core.pcap_importer import PCAPImporter
         >>> from nemere.validation.legacy.messageParser import DirectParsedMessage
         >>>
-        >>> dhcp = PCAPImporter.readFile("data/deduped-orig/dhcp_SMIA2011101X_deduped-100.pcap",
+        >>> dhcp = PCAPImporter.read_file("data/deduped-orig/dhcp_SMIA2011101X_deduped-100.pcap",
         ...                              importLayer=1)
         >>> pms = DirectParsedMessage.parseMultiple(dhcp)
         Wait for tshark output (max 20s)...

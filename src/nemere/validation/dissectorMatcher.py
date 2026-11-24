@@ -64,9 +64,9 @@ class BaseComparator(object):
 
     def __init__(self, specimens: sl.SpecimenLoader, layer: int = TOP_LAYER, debug=False):
         self.specimens = specimens
-        self.messages = specimens.messagePool  # type: OrderedDict[AbstractMessage, RawMessage]
+        self.messages = specimens.message_pool  # type: OrderedDict[AbstractMessage, RawMessage]
         """:type messages: OrderedDict[AbstractMessage, RawMessage]"""
-        self.baselayer = specimens.getBaseLayerOfPCAP()
+        self.baselayer = specimens.get_base_layer_of_pcap()
         self.debug = debug
         self._targetlayer = layer
 
@@ -173,7 +173,7 @@ class MessageComparator(BaseComparator):
             raise ValueError('Message in input symbol unknown by this comparator.')
 
         if (nsymbol, message) not in MessageComparator.__messageCellCache:
-            mcells = nsymbol.getMessageCells(encoded=False)  # dict of cells keyed by message
+            mcells = nsymbol.get_message_cells(encoded=False)  # dict of cells keyed by message
             for msg, fields in mcells.items():
                 MessageComparator.__messageCellCache[(nsymbol, msg)] = fields
 
@@ -191,7 +191,7 @@ class MessageComparator(BaseComparator):
         if type(message) == RawMessage:
             rawMessage = message
         else:
-            rawMessage = self.specimens.messagePool[message]
+            rawMessage = self.specimens.message_pool[message]
         return MessageComparator.fieldEndsFromLength(
             [flen for t, flen in self.dissections[rawMessage]] )
 
@@ -858,7 +858,7 @@ class DissectorMatcher(AbstractDissectorMatcher):
 
         if self.debug:
             ssymbol = Symbol(name="Tshark Dissection", fields=tfields, messages=[samplemessage])
-            ssymbol.addEncodingFunction(TypeEncodingFunction(HexaString))
+            ssymbol.add_encoding_function(TypeEncodingFunction(HexaString))
             print(bcolors.HEADER + "Tshark Dissection:" + bcolors.ENDC)
             print(ssymbol)
 
@@ -867,9 +867,9 @@ class DissectorMatcher(AbstractDissectorMatcher):
         # fist, make a copy of nsymbol to only retain the first message
         if self.debug:
             ncsymbol = Symbol(copy.deepcopy(nsymbol.fields), nsymbol.messages, name=nsymbol.name)
-            ncsymbol.clearEncodingFunctions()
-            ncsymbol.addEncodingFunction(TypeEncodingFunction(HexaString))
-            ncsymbol.clearMessages()
+            ncsymbol.clear_encoding_functions()
+            ncsymbol.add_encoding_function(TypeEncodingFunction(HexaString))
+            ncsymbol.clear_messages()
             ncsymbol.messages = [samplemessage]
             print("\n{}Inference:{}".format(bcolors.HEADER, bcolors.ENDC))
             print(ncsymbol)

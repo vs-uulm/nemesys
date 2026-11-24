@@ -37,8 +37,8 @@ if __name__ == '__main__':
         specimens = SpecimenLoader(args.pcapfilename, args.targetlayer)
     else:
         specimens = SpecimenLoader(args.pcapfilename)
-    print('Loaded PCAP file:', specimens.pcapFileName)
-    pkt = list(specimens.messagePool.values())
+    print('Loaded PCAP file:', specimens.pcap_file_name)
+    pkt = list(specimens.message_pool.values())
 
     dissectionHandler = DissectionHandler(specimens, True)
     print(f"Dissection ran in {dissectionHandler.dissectionRuntime:3.2f} seconds.")

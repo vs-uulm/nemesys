@@ -103,7 +103,7 @@ class ClusterSplitter(object):
                           'num_vals', 'maxdiff_n', 'maxdiff_v', 'sum<n', 'sum>=n', 'mean<n', 'mean>=n',
                           'stdev<n', 'stdev>=n', 'median<n', 'median>=n'
                       ]
-            infCols = IndividualClusterReport.inferenceColumns(self.__runtitle)
+            infCols = IndividualClusterReport.inference_columns(self.__runtitle)
             headers = list(infCols.keys()) + headers
             infParams = list(infCols.values())
 

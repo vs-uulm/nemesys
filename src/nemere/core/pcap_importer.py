@@ -62,7 +62,7 @@ class PCAPImporter:
     """
 
     @staticmethod
-    def decapsulatePacket(pkt) -> Tuple[object, bool, Optional[str]]:
+    def decapsulate_packet(pkt) -> Tuple[object, bool, Optional[str]]:
         """
         Decapsulates nested tunnels (VXLAN, GRE, IP-in-IP) down to inner payload
         and normalizes Linux Cooked Capture (SLL / SLL2) into standard Ethernet frames.
@@ -118,7 +118,7 @@ class PCAPImporter:
         return curr, was_decapsulated, tunnel_type
 
     @staticmethod
-    def readMessagesAndRaw(
+    def read_messages_and_raw(
         filePath: Union[str, Path],
         importLayer: int = TRANSPORT_LAYER,
         maxMessages: Optional[int] = None,
@@ -156,7 +156,7 @@ class PCAPImporter:
                 linktype = LINKTYPE_TRANSLATION.get(raw_linktype, raw_linktype)
 
             for i, pkt in enumerate(reader):
-                decapsulated_pkt, was_decapsulated, t_type = PCAPImporter.decapsulatePacket(pkt)
+                decapsulated_pkt, was_decapsulated, t_type = PCAPImporter.decapsulate_packet(pkt)
                 if was_decapsulated:
                     encapsulation_detected = True
                     if t_type:
@@ -322,7 +322,7 @@ class PCAPImporter:
         return layer_messages, raw_messages, linktype
 
     @staticmethod
-    def readFile(
+    def read_file(
         filePath: Union[str, Path],
         importLayer: int = TRANSPORT_LAYER,
         maxMessages: Optional[int] = None,
@@ -332,7 +332,7 @@ class PCAPImporter:
         """
         Reads a PCAP file and returns a List of layer-specific Messages.
         """
-        layer_messages, _, _ = PCAPImporter.readMessagesAndRaw(
+        layer_messages, _, _ = PCAPImporter.read_messages_and_raw(
             filePath=filePath,
             importLayer=importLayer,
             maxMessages=maxMessages,
@@ -341,13 +341,13 @@ class PCAPImporter:
         )
         return layer_messages
 
-    importMessages = readFile
-    readPCAP = readFile
+    import_messages = read_file
+    read_pcap = read_file
 
     @staticmethod
-    def getLinktype(filePath: Union[str, Path]) -> int:
+    def get_linktype(filePath: Union[str, Path]) -> int:
         """
         Returns the base linktype of a PCAP file.
         """
-        _, _, linktype = PCAPImporter.readMessagesAndRaw(filePath=filePath, maxMessages=1)
+        _, _, linktype = PCAPImporter.read_messages_and_raw(filePath=filePath, maxMessages=1)
         return linktype

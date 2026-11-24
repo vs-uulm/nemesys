@@ -29,9 +29,9 @@ from nemere.core.evaluationHelpers import (
     StartupFilecheck,
     TitleBuilder,
     TitleBuilderSens,
-    annotateFieldTypes,
-    consolidateLabels,
-    labelForSegment,
+    annotate_field_types,
+    consolidate_labels,
+    label_for_segment,
 )
 from nemere.core.loader import SpecimenLoader
 from nemere.core.reportWriter import (
@@ -39,9 +39,9 @@ from nemere.core.reportWriter import (
     IndividualClusterReport,
     SegmentClusterGroundtruthReport,
     SegmentClusterReport,
-    plotMultiSegmentLines,
-    writeFieldTypesTikz,
-    writeSemanticTypeHypotheses,
+    plot_multi_segment_lines,
+    write_field_types_tikz,
+    write_semantic_type_hypotheses,
 )
 from nemere.inference.analyzers import Value
 from nemere.inference.nemeftr_pipeline import (
@@ -109,7 +109,7 @@ def _run_cluster(args: argparse.Namespace) -> int:
     resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9) if args.tokenizer == "nemesys" else None
     effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
     ref_label = format_refinement_label(effective_ref, args.littleendian)
-    run_dir = filechecker.reportWithTimestamp(
+    run_dir = filechecker.report_with_timestamp(
         build_nemeftr_run_title("cluster", resolved_tok, resolved_sig, ref_label)
     )
 
@@ -189,21 +189,21 @@ def _run_cluster(args: argparse.Namespace) -> int:
         indiv_report = IndividualClusterReport(elementsReport.groundtruth, filechecker, reportPath=run_dir)
         cluDists = {lab: clusterer.distanceCalculator.distancesSubset(clu) for lab, clu in ftclusters.items()}
         cluDistsMax = {lab: clu.max() if clu.size > 0 else 0.0 for lab, clu in cluDists.items()}
-        indiv_report.addColumn(cluDistsMax, "$d_max$")
+        indiv_report.add_column(cluDistsMax, "$d_max$")
         indiv_report.write(ftclusters, inferenceParams.dict)
-        clusterStats = indiv_report.precisionRecallList
+        clusterStats = indiv_report.precision_recall_list
 
         if args.with_plots:
             topoplot = SegmentTopology(clusterStats, fTypeTemplates, cauldron.noise, dc)
             topoplot.writeFigure(specimens, inferenceParams, elementsReport, filechecker, output_dir=run_dir)
 
-        writeFieldTypesTikz(comparator, segmentedMessages, fTypeTemplates, filechecker, output_dir=run_dir)
+        write_field_types_tikz(comparator, segmentedMessages, fTypeTemplates, filechecker, output_dir=run_dir)
     else:
         elementsReport = SegmentClusterReport(filechecker, run_dir)
         elementsReport.write(ftclusters)
 
-    writeSemanticTypeHypotheses(cauldron, filechecker, output_dir=run_dir)
-    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
+    write_semantic_type_hypotheses(cauldron, filechecker, output_dir=run_dir)
+    filechecker.write_report_metadata(seg_res.from_cache.dccachefn if seg_res.from_cache.is_loaded else None)
 
     if args.interactive:
         import IPython
@@ -228,7 +228,7 @@ def _run_cluster_eps(args: argparse.Namespace) -> int:
     resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9) if args.tokenizer == "nemesys" else None
     effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
     ref_label = format_refinement_label(effective_ref, args.littleendian)
-    run_dir = filechecker.reportWithTimestamp(
+    run_dir = filechecker.report_with_timestamp(
         build_nemeftr_run_title("cluster-eps", resolved_tok, resolved_sig, ref_label)
     )
 
@@ -301,9 +301,9 @@ def _run_cluster_eps(args: argparse.Namespace) -> int:
             indiv_report = IndividualClusterReport(elementsReport.groundtruth, filechecker, reportPath=run_dir)
             cluDists = {lab: clusterer.distanceCalculator.distancesSubset(clu) for lab, clu in ftclusters.items()}
             cluDistsMax = {lab: clu.max() if clu.size > 0 else 0.0 for lab, clu in cluDists.items()}
-            indiv_report.addColumn(cluDistsMax, "$d_max$")
+            indiv_report.add_column(cluDistsMax, "$d_max$")
             indiv_report.write(ftclusters, inferenceParams.dict)
-            clusterStats = indiv_report.precisionRecallList
+            clusterStats = indiv_report.precision_recall_list
 
             if args.with_plots:
                 topoplot = SegmentTopology(clusterStats, fTypeTemplates, uniqueNoise, dc)
@@ -312,7 +312,7 @@ def _run_cluster_eps(args: argparse.Namespace) -> int:
             elementsReport = SegmentClusterReport(filechecker, run_dir)
             elementsReport.write(ftclusters)
 
-    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
+    filechecker.write_report_metadata(seg_res.from_cache.dccachefn if seg_res.from_cache.is_loaded else None)
 
     if args.interactive:
         import IPython
@@ -332,7 +332,7 @@ def _run_true_fields(args: argparse.Namespace) -> int:
         os.makedirs(args.output_dir, exist_ok=True)
 
     filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
-    run_dir = filechecker.reportWithTimestamp(build_nemeftr_run_title("true-fields", "tshark"))
+    run_dir = filechecker.report_with_timestamp(build_nemeftr_run_title("true-fields", "tshark"))
 
     try:
         seg_res = load_nemeftr_segments(
@@ -393,7 +393,7 @@ def _run_true_fields(args: argparse.Namespace) -> int:
         sdp = DistancesPlotter(specimens, "distances-" + titleFormat, False)
         labels = numpy.array([cauldron.label4segment(seg) for seg in dc.segments])
         if len(set(labels)) > 20:
-            consolidateLabels(labels)
+            consolidate_labels(labels)
         sdp.plotManifoldDistances(dc.segments, dc.distanceMatrix, labels)
         sdp.writeOrShowFigure(run_dir)
         del sdp
@@ -407,7 +407,7 @@ def _run_true_fields(args: argparse.Namespace) -> int:
         ]
         typeDict = segments2types(dc.rawSegments)
         for pagetitle, segmentClusters in paginatedGroups:
-            plotMultiSegmentLines(
+            plot_multi_segment_lines(
                 segmentClusters,
                 specimens,
                 pagetitle,
@@ -440,8 +440,8 @@ def _run_true_fields(args: argparse.Namespace) -> int:
     if args.with_plots:
         for i in range(len(cauldron.regularClusters)):
             cauldron.regularClusters.plotDistances(i, specimens, report_folder=run_dir)
-    writeSemanticTypeHypotheses(cauldron, filechecker, output_dir=run_dir)
-    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
+    write_semantic_type_hypotheses(cauldron, filechecker, output_dir=run_dir)
+    filechecker.write_report_metadata(seg_res.from_cache.dccachefn if seg_res.from_cache.is_loaded else None)
 
     if args.interactive:
         import IPython
@@ -462,7 +462,7 @@ def _run_true_fields_eps(args: argparse.Namespace) -> int:
         os.makedirs(args.output_dir, exist_ok=True)
 
     filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
-    run_dir = filechecker.reportWithTimestamp(build_nemeftr_run_title("true-fields-eps", "tshark"))
+    run_dir = filechecker.report_with_timestamp(build_nemeftr_run_title("true-fields-eps", "tshark"))
 
     try:
         seg_res = load_nemeftr_segments(
@@ -541,9 +541,9 @@ def _run_true_fields_eps(args: argparse.Namespace) -> int:
         if args.with_plots:
             print("Plot distances...")
             sdp = DistancesPlotter(specimens, "distances-" + titleFormat, False)
-            labels = numpy.array([labelForSegment(uniqueGroups, seg) for seg in dc.segments])
+            labels = numpy.array([label_for_segment(uniqueGroups, seg) for seg in dc.segments])
             if len(set(labels)) > 20:
-                consolidateLabels(labels)
+                consolidate_labels(labels)
             sdp.plotManifoldDistances(dc.segments, dc.distanceMatrix, labels)
             sdp.writeOrShowFigure(run_dir)
             del sdp
@@ -565,7 +565,7 @@ def _run_true_fields_eps(args: argparse.Namespace) -> int:
         elementsReport = SegmentClusterGroundtruthReport(comparator, dc.segments, filechecker, reportPath=run_dir)
         elementsReport.write(ftclusters)
 
-    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
+    filechecker.write_report_metadata(seg_res.from_cache.dccachefn if seg_res.from_cache.is_loaded else None)
 
     if args.interactive:
         import IPython
@@ -590,14 +590,14 @@ def _run_visualize(args: argparse.Namespace) -> int:
         os.makedirs(args.output_dir, exist_ok=True)
 
     filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
-    run_dir = filechecker.reportWithTimestamp(build_nemeftr_run_title("visualize", "tshark"))
+    run_dir = filechecker.report_with_timestamp(build_nemeftr_run_title("visualize", "tshark"))
 
     specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
     print("Load messages...")
     comparator = MessageComparator(specimens, layer=args.layer, debug=args.debug)
 
     print("Segmenting messages...")
-    segmentedMessages = annotateFieldTypes(Value, None, comparator)
+    segmentedMessages = annotate_field_types(Value, None, comparator)
     filteredSegments = list(chain.from_iterable(segmentedMessages))
 
     print("Calculating dissimilarities...")
@@ -627,7 +627,7 @@ def _run_visualize(args: argparse.Namespace) -> int:
         mmp.histoToSubfig(figIdx, [match, mismatch], bins=numpy.linspace(0, 1, 20), label=[typlabl, "not " + typlabl])
     mmp.writeOrShowFigure(run_dir)
 
-    filechecker.writeReportMetadata()
+    filechecker.write_report_metadata()
 
     if args.interactive:
         import IPython

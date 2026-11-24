@@ -81,19 +81,19 @@ class TestCli(unittest.TestCase):
     def test_configure_refinement_by_name(self):
         cache_mock = MagicMock()
         configure_refinement_by_name(cache_mock, "original", "nemesys", False)
-        cache_mock.configureRefinement.assert_called()
+        cache_mock.configure_refinement.assert_called()
 
         cache_mock.reset_mock()
         configure_refinement_by_name(cache_mock, "PCA1", "nemesys", True)
-        cache_mock.configureRefinement.assert_called_with(unittest.mock.ANY, littleEndian=True)
+        cache_mock.configure_refinement.assert_called_with(unittest.mock.ANY, littleEndian=True)
 
         cache_mock.reset_mock()
         configure_refinement_by_name(cache_mock, "zero", "zeros", False)
-        cache_mock.configureRefinement.assert_called()
+        cache_mock.configure_refinement.assert_called()
 
         cache_mock.reset_mock()
         configure_refinement_by_name(cache_mock, "none", "nemesys", False)
-        cache_mock.configureRefinement.assert_not_called()
+        cache_mock.configure_refinement.assert_not_called()
 
     @patch("nemere.core.cli.StartupFilecheck")
     def test_bootstrap_runner(self, mock_startup):
@@ -126,8 +126,8 @@ class TestCli(unittest.TestCase):
             self.assertEqual(ctx.tokenizer, "nemesysle")
             self.assertTrue(ctx.little_endian)
             self.assertEqual(ctx.from_cache, mock_dc_inst)
-            mock_dc_inst.configureTokenizer.assert_called()
-            mock_dc_inst.configureRefinement.assert_called()
+            mock_dc_inst.configure_tokenizer.assert_called()
+            mock_dc_inst.configure_refinement.assert_called()
 
 
     def test_merging_and_analyzer_arguments(self):

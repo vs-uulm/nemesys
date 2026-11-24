@@ -41,7 +41,7 @@ from nemere.alignment.pipeline import (
 from nemere.core.evaluationHelpers import (
     StartupFilecheck,
     TitleBuilder,
-    writePerformanceStatistics,
+    write_performance_statistics,
 )
 from nemere.core.message import RawMessage
 from nemere.core.reportWriter import IndividualClusterReport
@@ -127,7 +127,7 @@ def selectField(comparator, specimens, field, clusters, selected):
             print("\n\nCluster", lab, "\n")
             valCounter[lab] = Counter(
                 chain.from_iterable(
-                    comparator.parsedMessages[specimens.messagePool[msg[0].message]].getValuesByName(field)
+                    comparator.parsedMessages[specimens.message_pool[msg[0].message]].getValuesByName(field)
                     for msg in msgs
                 )
             )
@@ -139,7 +139,7 @@ def singularFields(clusters, cmp):
     fields = defaultdict(lambda: defaultdict(set))
     for lab, msgs in clusters.items():
         for msg in msgs:
-            pm = cmp.parsedMessages[cmp.specimens.messagePool[msg[0].message]]
+            pm = cmp.parsedMessages[cmp.specimens.message_pool[msg[0].message]]
             for fn in pm.getFieldNames():
                 fields[lab][fn].update(pm.getValuesByName(fn))
     single = {
@@ -178,7 +178,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
     resolved_tok = resolve_tokenizer(args.tokenizer, args.littleendian)
     resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9)
     effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
-    run_dir = filechecker.reportWithTimestamp(
+    run_dir = filechecker.report_with_timestamp(
         build_nemetyl_run_title(resolved_tok, resolved_sig, effective_ref)
     )
 
@@ -216,7 +216,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
         dc,
         segmentedMessages,
         tokenizer,
-        specimens.messagePool,
+        specimens.message_pool,
         **extract_merging_params(args),
     )
 
@@ -225,7 +225,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
     inferenceParams = TitleBuilder(tokenizer, seg_res.refinement, seg_res.sigma, tyl.clusterer)
 
     if args.with_plots:
-        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plotTitle, run_dir)
+        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plot_title, run_dir)
         eps_plot_title = tokenizer + (
             f"-s{seg_res.sigma}-{seg_res.refinement}" if tokenizer.startswith("nemesys") else ""
         )
@@ -250,19 +250,19 @@ def _run_full_eval(args: argparse.Namespace) -> int:
 
     # 3. Split clusters based on fields without rare values
     if groundtruth is not None and fullClusterReport is not None:
-        inferenceParams.postProcess = tyl.splitClusters(
+        inferenceParams.post_process = tyl.splitClusters(
             runtitle=inferenceParams.dict,
             trace=filechecker.pcapstrippedname,
             clusterPrecisions={
-                cs[0]: cs[2] for cs in fullClusterReport.precisionRecallList if cs is not None
+                cs[0]: cs[2] for cs in fullClusterReport.precision_recall_list if cs is not None
             },
             output_dir=run_dir,
         )
     else:
-        inferenceParams.postProcess = tyl.splitClusters()
+        inferenceParams.post_process = tyl.splitClusters()
 
     if args.with_plots:
-        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plotTitle, run_dir)
+        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plot_title, run_dir)
 
     if groundtruth is not None:
         write_stage_cluster_reports(
@@ -275,10 +275,10 @@ def _run_full_eval(args: argparse.Namespace) -> int:
         )
 
     # 4. Merge clusters based on alignment heuristics
-    inferenceParams.postProcess = tyl.mergeClusters()
+    inferenceParams.post_process = tyl.mergeClusters()
 
     if args.with_plots:
-        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plotTitle, run_dir)
+        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plot_title, run_dir)
 
     if groundtruth is not None:
         write_stage_cluster_reports(
@@ -290,10 +290,10 @@ def _run_full_eval(args: argparse.Namespace) -> int:
             min_csize=min_csize,
         )
 
-    writePerformanceStatistics(
+    write_performance_statistics(
         specimens,
         tyl.clusterer,
-        inferenceParams.plotTitle,
+        inferenceParams.plot_title,
         seg_res.segmentation_time,
         seg_res.dist_calc_segments_time,
         tyl.dist_calc_messagesTime,
@@ -306,13 +306,13 @@ def _run_full_eval(args: argparse.Namespace) -> int:
     write_alignments_csv(
         tyl,
         run_dir,
-        inferenceParams.plotTitle,
+        inferenceParams.plot_title,
         filechecker.pcapstrippedname,
         groundtruth=groundtruth,
         comparator=comparator,
         overwrite=True,
     )
-    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
+    filechecker.write_report_metadata(seg_res.from_cache.dccachefn if seg_res.from_cache.is_loaded else None)
 
     if args.interactive:
         import IPython
@@ -344,7 +344,7 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
     resolved_tok = resolve_tokenizer(args.tokenizer, args.littleendian)
     resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9)
     effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
-    run_dir = filechecker.reportWithTimestamp(
+    run_dir = filechecker.report_with_timestamp(
         f"{build_nemetyl_run_title(resolved_tok, resolved_sig, effective_ref)}_meta-merge"
     )
 
@@ -376,7 +376,7 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
         dc,
         segmentedMessages,
         tokenizer,
-        specimens.messagePool,
+        specimens.message_pool,
         **extract_merging_params(args),
     )
     tyl.clusterMessages()
@@ -388,25 +388,25 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
     if groundtruth is not None:
         fullClusterReport = IndividualClusterReport(groundtruth, filechecker, reportPath=run_dir)
         fullClusterReport.write(tyl.messageObjClusters, inferenceParams.dict)
-        inferenceParams.postProcess = tyl.splitClusters(
+        inferenceParams.post_process = tyl.splitClusters(
             runtitle=inferenceParams.dict,
             trace=filechecker.pcapstrippedname,
             clusterPrecisions={
-                cs[0]: cs[2] for cs in fullClusterReport.precisionRecallList if cs is not None
+                cs[0]: cs[2] for cs in fullClusterReport.precision_recall_list if cs is not None
             },
             output_dir=run_dir,
         )
         splitClusterReport = IndividualClusterReport(groundtruth, filechecker, reportPath=run_dir)
         splitClusterReport.write(tyl.messageObjClusters, inferenceParams.dict)
     else:
-        inferenceParams.postProcess = tyl.splitClusters()
+        inferenceParams.post_process = tyl.splitClusters()
 
     print("\n" + "=" * 80)
     print("EXPLORATORY STUDY: Cluster-of-Clusters Meta-Clustering via DBSCAN")
     print("=" * 80)
 
     clusterclusterer = ClusterClusterer(tyl.alignedClusters, dc)
-    mergeEps, mergeMpts = clusterclusterer.autoconfigureDBSCAN()
+    mergeEps, mergeMpts = clusterclusterer.autoconfigure_dbscan()
     print(f"ClusterClusterer autoconfigured parameters: eps = {mergeEps:.3f}, min_samples = {mergeMpts}")
 
     cluclu, labels, mergeclusterer = clusterclusterer.clusterMessageTypesDBSCAN(mergeEps, min_samples=2)
@@ -415,10 +415,10 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
 
     if splitClusterReport is not None:
         ClusterClusterer.printShouldMerge(
-            list(clusterClustersNoiseless.values()), splitClusterReport.precisionRecallList
+            list(clusterClustersNoiseless.values()), splitClusterReport.precision_recall_list
         )
 
-    inferenceParams.postProcess = (inferenceParams.postProcess or "") + (
+    inferenceParams.post_process = (inferenceParams.post_process or "") + (
         f"-split+mergedAlt-{type(mergeclusterer).__name__}-eps={mergeclusterer.eps:.2f}"
         f"-min_samples={mergeclusterer.min_samples}"
     )
@@ -436,17 +436,17 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
         for clun in clusterclusterer.clusterOrder:
             clusta = None
             if clusteredClusterReport is not None:
-                for stats in clusteredClusterReport.precisionRecallList:
+                for stats in clusteredClusterReport.precision_recall_list:
                     if stats is not None and stats[0] == clun:
                         clusta = stats[1] if stats[2] == 1.0 else f"({stats[1]})"
                         break
             typedClusterDummys.append(RawMessage(messageType=clusta))
 
-        dipl = DistancesPlotter(specimens, "cluster-clustering-" + inferenceParams.plotTitle, False)
+        dipl = DistancesPlotter(specimens, "cluster-clustering-" + inferenceParams.plot_title, False)
         dipl.plotManifoldDistances(typedClusterDummys, clusterclusterer.distances, labels)
         dipl.writeOrShowFigure(run_dir)
 
-    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
+    filechecker.write_report_metadata(seg_res.from_cache.dccachefn if seg_res.from_cache.is_loaded else None)
 
     if args.interactive:
         import IPython

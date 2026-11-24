@@ -230,11 +230,11 @@ def load_nemeftr_segments(
     resolved_sig = resolve_sigma(pcap_filename, sigma, default=0.9) if tokenizer == "nemesys" else None
 
     from_cache = CachedDistances(pcap_filename, ANALYSIS_METHOD, layer)
-    from_cache.dissectGroundtruth = dissect_groundtruth
-    from_cache.disableCache = disable_cache
+    from_cache.dissect_groundtruth = dissect_groundtruth
+    from_cache.disable_cache = disable_cache
     from_cache.debug = debug
     from_cache.filter = filter_segments
-    from_cache.configureTokenizer(resolved_tok, resolved_sig)
+    from_cache.configure_tokenizer(resolved_tok, resolved_sig)
 
     effective_refinement = refinement if tokenizer in ("nemesys", "zeros") else None
     if effective_refinement is not None:
@@ -252,19 +252,19 @@ def load_nemeftr_segments(
     assert from_cache.specimens is not None
     assert from_cache.comparator is not None
     assert from_cache.dc is not None
-    assert from_cache.segmentedMessages is not None
+    assert from_cache.segmented_messages is not None
 
     return NemeftrSegmentsResult(
         specimens=from_cache.specimens,
         comparator=from_cache.comparator,
         dc=from_cache.dc,
-        segmented_messages=from_cache.segmentedMessages,
+        segmented_messages=from_cache.segmented_messages,
         resolved_tokenizer=resolved_tok,
         sigma=from_cache.sigma,
         refinement=effective_refinement,
         refinement_label=format_refinement_label(effective_refinement, little_endian),
-        segmentation_time=from_cache.segmentationTime,
-        dist_calc_segments_time=from_cache.dist_calc_segmentsTime,
+        segmentation_time=from_cache.segmentation_time,
+        dist_calc_segments_time=from_cache.dist_calc_segments_time,
         from_cache=from_cache,
     )
 

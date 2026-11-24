@@ -86,7 +86,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9) if args.tokenizer == "nemesys" else None
     effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
     ref_label = format_refinement_label(effective_ref, args.littleendian)
-    run_dir = filechecker.reportWithTimestamp(
+    run_dir = filechecker.report_with_timestamp(
         build_nemeftr_run_title("nemeftr", resolved_tok, resolved_sig, ref_label)
     )
 
@@ -166,10 +166,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         if clusterCutoff > 0:
             selectedClusters = sortedClusters[:clusterCutoff]
-            inferenceParams.postProcess = f"largest{clusterCutoff}clusters"
+            inferenceParams.post_process = f"largest{clusterCutoff}clusters"
         else:
             selectedClusters = sortedClusters
-        atitle = "segment-distances_" + inferenceParams.plotTitle
+        atitle = "segment-distances_" + inferenceParams.plot_title
 
         omittedClusters = [ftt for ftt in sortedClusters if ftt not in selectedClusters] + ["Noise"]
         clustermask = {
@@ -190,10 +190,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if not args.no_tikz:
         cp = FieldClassesPrinter(ftTemplates)
-        msgsupto400bytes = [msg for msg in specimens.messagePool.keys() if len(msg.data) <= 400]
+        msgsupto400bytes = [msg for msg in specimens.message_pool.keys() if len(msg.data) <= 400]
         cp.toTikzFile(msgsupto400bytes[:100], folder=run_dir)
 
-    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
+    filechecker.write_report_metadata(seg_res.from_cache.dccachefn if seg_res.from_cache.is_loaded else None)
 
     if args.interactive:
         import IPython

@@ -228,7 +228,7 @@ def configure_refinement(
         kwargs["trace"] = trace
 
     effective_forward = forward_comparator and spec.uses_pca
-    from_cache.configureRefinement(
+    from_cache.configure_refinement(
         spec.func,
         forwardComparator=effective_forward,
         **kwargs,
@@ -278,19 +278,19 @@ def run_cached_pipeline(
     pca_clusterers: List[DBSCANsegmentClusterer] = []
 
     from_cache = CachedDistances(pcap_filename, analysis_title, layer)
-    from_cache.dissectGroundtruth = dissect_groundtruth
-    from_cache.disableCache = disable_cache
+    from_cache.dissect_groundtruth = dissect_groundtruth
+    from_cache.disable_cache = disable_cache
     from_cache.debug = debug
     if analysis_args is not None:
-        from_cache.configureAnalysis(*analysis_args)
-    from_cache.configureTokenizer(resolved_tokenizer, sigma)
+        from_cache.configure_analysis(*analysis_args)
+    from_cache.configure_tokenizer(resolved_tokenizer, sigma)
 
     inference_title, refinement_title = build_titles(
         resolved_tokenizer, from_cache.sigma, refinement, little_endian=little_endian
     )
 
     report_dir = (
-        filechecker.reportWithTimestamp(refinement_title)
+        filechecker.report_with_timestamp(refinement_title)
         if is_pca_refinement(refinement)
         else None
     )
@@ -313,19 +313,19 @@ def run_cached_pipeline(
     assert from_cache.specimens is not None
     assert from_cache.comparator is not None
     assert from_cache.dc is not None
-    assert from_cache.segmentedMessages is not None
+    assert from_cache.segmented_messages is not None
 
     return PipelineResult(
         specimens=from_cache.specimens,
         comparator=from_cache.comparator,
         dc=from_cache.dc,
-        refined_messages=from_cache.segmentedMessages,
-        raw_messages=from_cache.rawSegmentedMessages,
+        refined_messages=from_cache.segmented_messages,
+        raw_messages=from_cache.raw_segmented_messages,
         inference_title=inference_title,
         refinement_title=refinement_title,
         refinement_time=refinement_time,
-        segmentation_time=from_cache.segmentationTime,
-        dist_calc_time=from_cache.dist_calc_segmentsTime,
+        segmentation_time=from_cache.segmentation_time,
+        dist_calc_time=from_cache.dist_calc_segments_time,
         from_cache=from_cache,
         collected_subclusters=collected_subclusters,
         pca_clusterers=pca_clusterers,
@@ -366,7 +366,7 @@ def run_direct_segmentation(
             inference_title = f"bcDeltaGauss{sigma:.1f}"
     elif analyzer == "value-variance":
         raw_messages = []
-        for l4msg in specimens.messagePool.keys():
+        for l4msg in specimens.message_pool.keys():
             ana = ValueVariance(l4msg)
             ana.setAnalysisParams(steepness)
             ana.analyze()

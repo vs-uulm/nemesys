@@ -294,7 +294,7 @@ class MultiMessagePlotter(MessagePlotter):
         self._fig.legend()
 
 
-    def plotMultiSegmentLines(self, segmentGroups: List[Tuple[str, List[Tuple[str, TypedSegment]]]],
+    def plot_multi_segment_lines(self, segmentGroups: List[Tuple[str, List[Tuple[str, TypedSegment]]]],
                               colorPerLabel=False):
         """
 

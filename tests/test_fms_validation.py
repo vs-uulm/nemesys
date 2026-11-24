@@ -82,7 +82,7 @@ class TestFMSValidation(unittest.TestCase):
             raise unittest.SkipTest(f"Test trace {pcap_path} not found.")
         cls.specimens = SpecimenLoader(str(pcap_path), layer=TOP_LAYER)
         cls.comparator = MessageComparator(cls.specimens, layer=TOP_LAYER)
-        cls.messages = list(cls.specimens.messagePool.keys())
+        cls.messages = list(cls.specimens.message_pool.keys())
 
     def test_exact_groundtruth_fms(self):
         """Exact segmentation according to tshark dissections should yield FMS == 1.0."""
@@ -223,7 +223,7 @@ class TestFMSValidation(unittest.TestCase):
         fms = dm.calcFMS()
 
         formatmatchmetrics = {sample_msg: fms}
-        exactcount, offbyonecount, offbymorecount, trueboundcount = reportWriter.countMatches(formatmatchmetrics.values())
+        exactcount, offbyonecount, offbymorecount, trueboundcount = reportWriter.count_matches(formatmatchmetrics.values())
         self.assertEqual(exactcount, fms.exactCount)
         self.assertEqual(offbyonecount, 0)
         self.assertEqual(offbymorecount, 0)
@@ -231,7 +231,7 @@ class TestFMSValidation(unittest.TestCase):
         self.assertGreater(trueboundcount, 0)
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            reportWriter.writeReport(formatmatchmetrics, 1.23, self.comparator, "test_run", folder=tmpdir)
+            reportWriter.write_report(formatmatchmetrics, 1.23, self.comparator, "test_run", folder=tmpdir)
             score_csv = os.path.join(tmpdir, "ScoreStatistics.csv")
             self.assertTrue(os.path.exists(score_csv))
             with open(score_csv, "r") as f:
@@ -262,8 +262,8 @@ class TestDissectorMatcherUnit(unittest.TestCase):
         mc = object.__new__(MessageComparator)
         mc._dissections = {raw1: pm1, raw2: pm2, raw3: pm3}
         mc._specimens = MagicMock()
-        mc._specimens.messagePool = {l4_1: raw1, l4_2: raw2, l4_3: raw3}
-        mc.messages = mc._specimens.messagePool
+        mc._specimens.message_pool = {l4_1: raw1, l4_2: raw2, l4_3: raw3}
+        mc.messages = mc._specimens.message_pool
 
         self.assertEqual(mc.lookupValues4FieldName("dns.id"), ["0001", "0002", "0003"])
         self.assertEqual(mc.lookupValues4FieldName("dns.id", messages=[l4_1, l4_3]), ["0001", "0003"])
@@ -292,14 +292,14 @@ class TestDissectorMatcherUnit(unittest.TestCase):
         mc = object.__new__(MessageComparator)
         mc._dissections = {raw1: pm1, raw2: pm2}
         mc._specimens = MagicMock()
-        mc._specimens.messagePool = {msg1: raw1, msg2: raw2}
-        mc.messages = mc._specimens.messagePool
+        mc._specimens.message_pool = {msg1: raw1, msg2: raw2}
+        mc.messages = mc._specimens.message_pool
         mc.debug = False
 
         symbol = MagicMock()
         symbol.name = "Sym"
         symbol.messages = [msg1, msg2]
-        symbol.getMessageCells.return_value = {
+        symbol.get_message_cells.return_value = {
             msg1: [b"\x01\x01", b"\x01\x01", b"\x01\x01\x01\x01"],
             msg2: [b"\x02\x02", b"\x02\x02", b"\x02\x02\x02\x02"],
         }

@@ -22,7 +22,7 @@ class TestMessagePlotter(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.plot_folder = self.temp_dir.name
         self.mock_specimens = MagicMock()
-        self.mock_specimens.pcapFileName = "test_traffic.pcap"
+        self.mock_specimens.pcap_file_name = "test_traffic.pcap"
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -81,7 +81,7 @@ class TestMessagePlotter(unittest.TestCase):
 class TestDistancesPlotterMarkerCounts(unittest.TestCase):
     def setUp(self):
         self.mock_specimens = MagicMock()
-        self.mock_specimens.pcapFileName = "test_traffic.pcap"
+        self.mock_specimens.pcap_file_name = "test_traffic.pcap"
 
     def test_count_markers_uses_base_segments_for_templates(self):
         msgs = [RawMessage(bytes([1, 2, 3, 4])) for _ in range(5)]

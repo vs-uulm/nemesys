@@ -10,7 +10,7 @@ from nemere.core.pcap_importer import PCAPImporter, TRANSPORT_LAYER, NETWORK_LAY
 def test_pcap_importer_file_not_found(tmp_path: Path) -> None:
     missing = tmp_path / "missing.pcap"
     with pytest.raises(FileNotFoundError):
-        PCAPImporter.readFile(missing)
+        PCAPImporter.read_file(missing)
 
 
 def test_pcap_importer_empty_pcap(tmp_path: Path) -> None:
@@ -19,7 +19,7 @@ def test_pcap_importer_empty_pcap(tmp_path: Path) -> None:
     # Create an empty pcap by wrapping an empty list
     wrpcap(str(empty_pcap), [])
 
-    result = PCAPImporter.readFile(empty_pcap)
+    result = PCAPImporter.read_file(empty_pcap)
     assert len(result) == 0
 
 
@@ -37,7 +37,7 @@ def test_pcap_importer_layer_validation(tmp_path: Path) -> None:
     for layer_name in ['RAW_LAYER', 'LINK_LAYER']:
         invalid_layer = 6
         with pytest.raises(Exception, match=f"Unsupported importLayer: {invalid_layer}. Must be 1, 2, 3, or 4."):
-            PCAPImporter.readFile(tmp_path / "test.pcap", importLayer=invalid_layer)
+            PCAPImporter.read_file(tmp_path / "test.pcap", importLayer=invalid_layer)
 
 
 def test_pcap_importer_single_packet(tmp_path: Path) -> None:
@@ -51,7 +51,7 @@ def test_pcap_importer_single_packet(tmp_path: Path) -> None:
     wrpcap(str(tmp_path / "test.pcap"), [pkt])
 
     # Test L4 import (transport layer - just the payload)
-    l4_vec = PCAPImporter.readFile(tmp_path / "test.pcap", importLayer=TRANSPORT_LAYER)
+    l4_vec = PCAPImporter.read_file(tmp_path / "test.pcap", importLayer=TRANSPORT_LAYER)
 
     assert len(l4_vec) == 1
     msg = l4_vec[0]
@@ -68,7 +68,7 @@ def test_pcap_importer_single_empty_packet(tmp_path: Path) -> None:
     wrpcap(str(tmp_path / "test.pcap"), [pkt])
 
     # Test L4 import (transport layer - just the payload)
-    l4_vec = PCAPImporter.readFile(tmp_path / "test.pcap", importLayer=TRANSPORT_LAYER)
+    l4_vec = PCAPImporter.read_file(tmp_path / "test.pcap", importLayer=TRANSPORT_LAYER)
 
     assert len(l4_vec) == 0
 
@@ -90,7 +90,7 @@ def test_pcap_importer_multiple_packets(tmp_path: Path) -> None:
     wrpcap(str(tmp_path / "multi.pcap"), [pkt1, pkt2])
 
     # Test L2 import (full frame)
-    l2_vec = PCAPImporter.readFile(tmp_path / "multi.pcap", importLayer=2)
+    l2_vec = PCAPImporter.read_file(tmp_path / "multi.pcap", importLayer=2)
     assert len(l2_vec) == 2
 
     # Verify packet order is preserved
@@ -107,7 +107,7 @@ def test_imported_messages_iteration_and_slicing(tmp_path: Path) -> None:
     )
     wrpcap(str(tmp_path / "test.pcap"), [pkt])
 
-    vec = PCAPImporter.readFile(tmp_path / "test.pcap", importLayer=3)
+    vec = PCAPImporter.read_file(tmp_path / "test.pcap", importLayer=3)
     assert len(vec) == 1
 
     # Test iteration
@@ -134,7 +134,7 @@ def test_pcap_importer_layer_type_compliance(tmp_path: Path) -> None:
 
     # Import at different layers should work
     for layer in [RAW_LAYER, LINK_LAYER, NETWORK_LAYER, TRANSPORT_LAYER]:
-        vec = PCAPImporter.readFile(tmp_path / "layer_test.pcap", importLayer=layer)
+        vec = PCAPImporter.read_file(tmp_path / "layer_test.pcap", importLayer=layer)
         assert len(vec) == 1
 
 
@@ -146,7 +146,7 @@ def test_pcap_importer_timestamp_extraction(tmp_path: Path) -> None:
     )
     wrpcap(str(tmp_path / "test.pcap"), [pkt])
 
-    vec = PCAPImporter.readFile(tmp_path / "test.pcap", importLayer=RAW_LAYER)
+    vec = PCAPImporter.read_file(tmp_path / "test.pcap", importLayer=RAW_LAYER)
     assert len(vec) == 1
 
     # Timestamp should be non-negative float or default value
@@ -163,7 +163,7 @@ def test_pcap_importer_bytes_conversion(tmp_path: Path) -> None:
     )
     wrpcap(str(tmp_path / "test.pcap"), [pkt])
 
-    vec = PCAPImporter.readFile(tmp_path / "test.pcap", importLayer=NETWORK_LAYER)
+    vec = PCAPImporter.read_file(tmp_path / "test.pcap", importLayer=NETWORK_LAYER)
     assert len(vec) == 1
 
     # Payload should be accessible as bytes
@@ -191,9 +191,9 @@ def test_pcap_importer_layer_order(tmp_path: Path) -> None:
     wrpcap(str(tmp_path / "order_test.pcap"), [pkt1, pkt2])
 
     # Import at different layers should return same number of packets
-    l2_count = len(PCAPImporter.readFile(tmp_path / "order_test.pcap", importLayer=2))
-    l3_count = len(PCAPImporter.readFile(tmp_path / "order_test.pcap", importLayer=3))
-    l4_count = len(PCAPImporter.readFile(tmp_path / "order_test.pcap", importLayer=4))
+    l2_count = len(PCAPImporter.read_file(tmp_path / "order_test.pcap", importLayer=2))
+    l3_count = len(PCAPImporter.read_file(tmp_path / "order_test.pcap", importLayer=3))
+    l4_count = len(PCAPImporter.read_file(tmp_path / "order_test.pcap", importLayer=4))
 
     assert l2_count == 2
     assert l3_count == 2
@@ -208,5 +208,5 @@ def test_pcap_importer_len_method(tmp_path: Path) -> None:
     )
     wrpcap(str(tmp_path / "test.pcap"), [pkt] * 3)  # Three identical packets
 
-    vec = PCAPImporter.readFile(tmp_path / "test.pcap", importLayer=3)
+    vec = PCAPImporter.read_file(tmp_path / "test.pcap", importLayer=3)
     assert len(vec) == 3

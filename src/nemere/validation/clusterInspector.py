@@ -36,7 +36,7 @@ class ClusterLabel(object):
             else:
                 self.clusterNumber = clusterNumber
 
-        self.analysisTitle = None  # type: Union[None, str]
+        self.analysis_title = None  # type: Union[None, str]
         self.lengthsString = None  # type: Union[None, str]
         self.mostFrequentTypes = None  # type: Union[None, Sequence[Tuple[str, int]]]
         self.clusterSize = None  # type: Union[None, str]
@@ -59,8 +59,8 @@ class ClusterLabel(object):
                 return "Noise"
         if self.lengthsString is not None and self.clusterSize is not None \
                 and self.clusterNumber is not None and self.maxDist is not None:
-            if self.analysisTitle in ("split", "merged", "singular"):
-                prepend = self.analysisTitle + " "
+            if self.analysis_title in ("split", "merged", "singular"):
+                prepend = self.analysis_title + " "
             else:
                 prepend = ""
             # prevent overflowing plots
@@ -88,15 +88,15 @@ class ClusterLabel(object):
     def toString(self):
         """More classical string representation than `__repr__()`"""
         if self.isNoise:
-            if self.analysisTitle and self.lengthsString and self.clusterSize:
-                return '{} ({} bytes), Noise: {} Seg.s'.format(self.analysisTitle, self.lengthsString, self.clusterSize)
+            if self.analysis_title and self.lengthsString and self.clusterSize:
+                return '{} ({} bytes), Noise: {} Seg.s'.format(self.analysis_title, self.lengthsString, self.clusterSize)
             else:
                 return "Noise"
-        if self.analysisTitle and self.lengthsString and self.clusterSize and self.clusterNumber \
+        if self.analysis_title and self.lengthsString and self.clusterSize and self.clusterNumber \
                 and self.clusterSize and self.maxDist:
             if self.mostFrequentTypes:
                 return '{} ({} bytes), Cluster #{} ({:.2f} {}): {} Seg.s ($d_{{max}}$={:.3f})'.format(
-                    self.analysisTitle,
+                    self.analysis_title,
                     self.lengthsString,
                     self.clusterNumber,
                     self.mostFrequentRatio,
@@ -104,7 +104,7 @@ class ClusterLabel(object):
                     self.clusterSize,
                     self.maxDist)
             return '{} ({} bytes), Cluster #{}: {} Seg.s ($d_{{max}}$={:.3f})'.format(
-                self.analysisTitle,
+                self.analysis_title,
                 self.lengthsString,
                 self.clusterNumber,
                 self.clusterSize,
@@ -280,14 +280,14 @@ class SegmentClusterCauldron(object):
         # the label for noise is a bit different than for the others
         if cluster == self.noise:
             cLabel = ClusterLabel()
-            cLabel.analysisTitle = self._analysisTitle
+            cLabel.analysis_title = self._analysisTitle
             cLabel.lengthsString = segLenStr
             cLabel.clusterSize = len(self.noise)
             return cLabel
         else:
             # raises a ValueError if cluster is not known
             cLabel = ClusterLabel(self.clusters.index(cluster))
-            cLabel.analysisTitle = self._analysisTitle
+            cLabel.analysis_title = self._analysisTitle
             cLabel.lengthsString = " ".join(SegmentClusterCauldron.truncateList({seg.length for seg in cluster}))
             cLabel.clusterSize = len(cluster)
             cLabel.maxDist = self.clusterer.distanceCalculator.distancesSubset(cluster).max()
@@ -309,7 +309,7 @@ class SegmentClusterCauldron(object):
         if len(singularElements) > 0:
             singularLabel = ClusterLabel(
                 "+".join(self.singularClusters[i][0].clusterNumber for i in self.singularClusters.clusterIndices))
-            singularLabel.analysisTitle = "singular"
+            singularLabel.analysis_title = "singular"
             singularLabel.clusterSize = sum(
                 len(e.baseSegments) if isinstance(e, Template) else 1 for e in singularElements)
             # noinspection PyArgumentList
@@ -596,7 +596,7 @@ class SegmentClusterContainer(MutableSequence):
         :return: Label for the cluster with the given index.
         """
         cLabel = ClusterLabel(clusterNumber)
-        cLabel.analysisTitle = analysisTitle
+        cLabel.analysis_title = analysisTitle
         cLabel.lengthsString = " ".join(SegmentClusterCauldron.truncateList({seg.length for l, seg in subc}))
         cLabel.clusterSize = sum(len(e.baseSegments) if isinstance(e, Template) else 1 for e in subc)
         # noinspection PyArgumentList
@@ -749,10 +749,10 @@ class SegmentClusterContainer(MutableSequence):
 
         You may put this list in a Counter:
         >>> from collections import Counter
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
+        >>> from nemere.core.baseAlgorithms import generate_test_segments
         >>> from nemere.inference.templates import DelegatingDC
         >>> from nemere.validation.clusterInspector import SegmentClusterContainer
-        >>> segments = generateTestSegments()
+        >>> segments = generate_test_segments()
         >>> dc = DelegatingDC(segments)
         Calculated distances for 37 segment pairs in ... seconds.
         >>> someclusters = SegmentClusterContainer(dc)
@@ -801,10 +801,10 @@ class SegmentClusterContainer(MutableSequence):
         All segments contained in the cluster with index i are visited this way.
 
         >>> from tabulate import tabulate
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
+        >>> from nemere.core.baseAlgorithms import generate_test_segments
         >>> from nemere.inference.templates import DelegatingDC
         >>> from nemere.validation.clusterInspector import SegmentClusterContainer
-        >>> segments = generateTestSegments()
+        >>> segments = generate_test_segments()
         >>> dc = DelegatingDC(segments)
         Calculated distances for 37 segment pairs in ... seconds.
         >>> someclusters = SegmentClusterContainer(dc)
@@ -867,12 +867,12 @@ class SegmentClusterContainer(MutableSequence):
 
         >>> from pprint import pprint
         >>> from tabulate import tabulate
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
+        >>> from nemere.core.baseAlgorithms import generate_test_segments
         >>> from nemere.inference.templates import DistanceCalculator
         >>> from nemere.validation.clusterInspector import SegmentClusterCauldron
         >>> from nemere.inference.templates import DBSCANsegmentClusterer
         >>>
-        >>> segments = generateTestSegments()
+        >>> segments = generate_test_segments()
         >>> dc = DelegatingDC(segments)
         Calculated distances for 37 segment pairs in ... seconds.
         >>> clusterer = DBSCANsegmentClusterer(dc, segments)
@@ -1512,7 +1512,7 @@ class SegmentClusters(SegmentClusterContainer):
         if doPrint:
             print(tabulate(vals, headers=headers))
         from os.path import join
-        target_dir = output_dir if output_dir is not None else filechecker.reportFullPath
+        target_dir = output_dir if output_dir is not None else filechecker.report_full_path
         os.makedirs(target_dir, exist_ok=True)
         reportFile = join(target_dir, "shapeStats-" + filechecker.pcapstrippedname + ".csv")
         print("Write cluster shape statistics to", reportFile)

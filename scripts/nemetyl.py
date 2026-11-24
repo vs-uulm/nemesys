@@ -34,7 +34,7 @@ from nemere.alignment.pipeline import (
 from nemere.core.evaluationHelpers import (
     StartupFilecheck,
     TitleBuilder,
-    writePerformanceStatistics,
+    write_performance_statistics,
 )
 from nemere.inference.pipeline import resolve_sigma, resolve_tokenizer
 from nemere.inference.templates import ClusterAutoconfException
@@ -73,7 +73,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     resolved_tok = resolve_tokenizer(args.tokenizer, args.littleendian)
     resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9)
     effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
-    run_dir = filechecker.reportWithTimestamp(
+    run_dir = filechecker.report_with_timestamp(
         build_nemetyl_run_title(resolved_tok, resolved_sig, effective_ref)
     )
 
@@ -111,7 +111,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         dc,
         segmentedMessages,
         tokenizer,
-        specimens.messagePool,
+        specimens.message_pool,
         **extract_merging_params(args),
     )
 
@@ -119,26 +119,26 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     tyl.clusterMessages()
     inferenceParams = TitleBuilder(tokenizer, seg_res.refinement, seg_res.sigma, tyl.clusterer)
     if args.with_plots:
-        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plotTitle, run_dir)
+        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plot_title, run_dir)
 
     # ALIGN cluster members
     tyl.alignClusterMembers()
 
     # SPLIT clusters based on fields without rare values
-    inferenceParams.postProcess = tyl.splitClusters()
+    inferenceParams.post_process = tyl.splitClusters()
     if args.with_plots:
-        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plotTitle, run_dir)
+        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plot_title, run_dir)
 
     # Check for cluster MERGE candidates
-    inferenceParams.postProcess = tyl.mergeClusters()
+    inferenceParams.post_process = tyl.mergeClusters()
     if args.with_plots:
-        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plotTitle, run_dir)
+        plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plot_title, run_dir)
 
     # Write results to report
-    writePerformanceStatistics(
+    write_performance_statistics(
         specimens,
         tyl.clusterer,
-        inferenceParams.plotTitle,
+        inferenceParams.plot_title,
         seg_res.segmentation_time,
         seg_res.dist_calc_segments_time,
         tyl.dist_calc_messagesTime,
@@ -151,11 +151,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     write_alignments_csv(
         tyl,
         run_dir,
-        inferenceParams.plotTitle,
+        inferenceParams.plot_title,
         filechecker.pcapstrippedname,
         overwrite=False,
     )
-    filechecker.writeReportMetadata(seg_res.from_cache.dccachefn if seg_res.from_cache.isLoaded else None)
+    filechecker.write_report_metadata(seg_res.from_cache.dccachefn if seg_res.from_cache.is_loaded else None)
 
     if args.interactive:
         import IPython

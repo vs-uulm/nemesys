@@ -14,7 +14,7 @@ from nemere.core.reportWriter import (
     CombinatorialClustersReport,
     IndividualClusterReport,
     SegmentClusterReport,
-    plotMultiSegmentLines,
+    plot_multi_segment_lines,
 )
 
 
@@ -43,12 +43,12 @@ class TestReportWriter(unittest.TestCase):
         }
 
         report = CombinatorialClustersReport(groundtruth, pcap="test_trace")
-        report.reportPath = self.report_path
+        report.report_path = self.report_path
         report.write(clusters, runtitle="test_run", ignoreUnknown=False)
 
         # Total elements = 17
-        self.assertEqual(report.segTotal, 17)
-        self.assertEqual(report.segUniqu, 17)
+        self.assertEqual(report.seg_total, 17)
+        self.assertEqual(report.seg_unique, 17)
 
         # TP pairs:
         # Cluster A: "x": 5 -> binom(5, 2) = 10; "o": 1 -> binom(1, 2) = 0. Total = 10.
@@ -87,7 +87,7 @@ class TestReportWriter(unittest.TestCase):
         stats = report.calculate(clusters, ignoreUnknown=False)
 
         self.assertIsInstance(stats, dict)
-        self.assertEqual(report.segTotal, 5)
+        self.assertEqual(report.seg_total, 5)
         self.assertEqual(report.tp, 2)  # cluster A: binom(2,2)=1; cluster B: binom(2,2)=1. Total=2.
         
         # Ensure NO files were created during .calculate()
@@ -115,16 +115,16 @@ class TestReportWriter(unittest.TestCase):
         }
 
         report = IndividualClusterReport(groundtruth, pcap="test_trace")
-        report.reportPath = self.report_path
+        report.report_path = self.report_path
         report.write(clusters, runtitle="test_individual")
 
         # 2 clusters ("A", "B") vs 3 total types ("x", "o", "noise_type") -> conciseness = 2/3
         self.assertAlmostEqual(report.conciseness, 2 / 3)
-        self.assertTrue(report.hasNoise)
-        self.assertEqual(report.numNoise, 1)
+        self.assertTrue(report.has_noise)
+        self.assertEqual(report.num_noise, 1)
 
         # Cluster A: most frequent = "x" (3 / 4 elements = 0.75 precision), 3 / 4 "x" overall = 0.75 recall
-        pr_A = next(pr for pr in report.precisionRecallList if pr is not None and pr[0] == "A")
+        pr_A = next(pr for pr in report.precision_recall_list if pr is not None and pr[0] == "A")
         self.assertEqual(pr_A[1], "x")
         self.assertAlmostEqual(pr_A[2], 3 / 4)
         self.assertAlmostEqual(pr_A[3], 3 / 4)
@@ -165,7 +165,7 @@ class TestReportWriter(unittest.TestCase):
 
     def test_parse_runtitle_and_inference_columns_legacy_strings(self):
         """Verify structured legacy hyphen-delimited runtitle strings decompose into canonical metadata."""
-        parsed = ClusteringReport.parseRuntitle("nemesys-dbscan-eps=0.12-min_samples=5-split")
+        parsed = ClusteringReport.parse_runtitle("nemesys-dbscan-eps=0.12-min_samples=5-split")
         self.assertEqual(parsed, {
             "tokenizer": "nemesys",
             "tokenParams": None,
@@ -175,7 +175,7 @@ class TestReportWriter(unittest.TestCase):
             "postProcess": "split",
         })
         self.assertEqual(
-            ClusteringReport.inferenceColumns("nemesys-dbscan-eps=0.12-min_samples=5-split"),
+            ClusteringReport.inference_columns("nemesys-dbscan-eps=0.12-min_samples=5-split"),
             OrderedDict([
                 ("tokenrefine", "nemesys"),
                 ("clustering", "dbscan-eps=0.12 min_samples=5"),
@@ -183,7 +183,7 @@ class TestReportWriter(unittest.TestCase):
             ]),
         )
 
-        parsed_leading_post = ClusteringReport.parseRuntitle("merged-nemesys-optics-eps=0.3-min_samples=3-minCsize")
+        parsed_leading_post = ClusteringReport.parse_runtitle("merged-nemesys-optics-eps=0.3-min_samples=3-minCsize")
         self.assertEqual(parsed_leading_post, {
             "tokenizer": "nemesys",
             "tokenParams": None,
@@ -193,7 +193,7 @@ class TestReportWriter(unittest.TestCase):
             "postProcess": "merged-minCsize",
         })
 
-        parsed_ref = ClusteringReport.parseRuntitle("nemesys-original-dbscan-eps=0.12-min_samples=5")
+        parsed_ref = ClusteringReport.parse_runtitle("nemesys-original-dbscan-eps=0.12-min_samples=5")
         self.assertEqual(parsed_ref, {
             "tokenizer": "nemesys",
             "tokenParams": None,
@@ -203,7 +203,7 @@ class TestReportWriter(unittest.TestCase):
             "postProcess": None,
         })
 
-        parsed_sigma = ClusteringReport.parseRuntitle("nemesys-s0.9-pca-dbscan-eps=0.50-min_samples=5-split")
+        parsed_sigma = ClusteringReport.parse_runtitle("nemesys-s0.9-pca-dbscan-eps=0.50-min_samples=5-split")
         self.assertEqual(parsed_sigma, {
             "tokenizer": "nemesys",
             "tokenParams": "s0.9",
@@ -213,7 +213,7 @@ class TestReportWriter(unittest.TestCase):
             "postProcess": "split",
         })
         self.assertEqual(
-            ClusteringReport.inferenceColumns("nemesys-s0.9-pca-dbscan-eps=0.50-min_samples=5-split"),
+            ClusteringReport.inference_columns("nemesys-s0.9-pca-dbscan-eps=0.50-min_samples=5-split"),
             OrderedDict([
                 ("tokenrefine", "nemesys-s0.9-pca"),
                 ("clustering", "dbscan-eps=0.50 min_samples=5"),
@@ -221,7 +221,7 @@ class TestReportWriter(unittest.TestCase):
             ]),
         )
 
-        parsed_generic = ClusteringReport.parseRuntitle("test-run-eps=0.50-min_samples=5")
+        parsed_generic = ClusteringReport.parse_runtitle("test-run-eps=0.50-min_samples=5")
         self.assertEqual(parsed_generic, {
             "tokenizer": "test",
             "tokenParams": None,
@@ -237,23 +237,23 @@ class TestReportWriter(unittest.TestCase):
 
         dbscan = DBSCAN(eps=0.125, min_samples=4)
         tb = TitleBuilder("nemesys", "emzcPCAmocoSF", 1.2, dbscan)
-        tb.postProcess = "split+merged"
+        tb.post_process = "split+merged"
         self.assertEqual(
-            ClusteringReport.inferenceColumns(tb.plotTitle),
-            ClusteringReport.inferenceColumns(tb.dict),
+            ClusteringReport.inference_columns(tb.plot_title),
+            ClusteringReport.inference_columns(tb.dict),
         )
 
         optics = OPTICS(min_samples=6, max_eps=0.5)
         tb_optics = TitleBuilder("zeros", "PCAmocoSF", None, optics)
         self.assertEqual(
-            ClusteringReport.inferenceColumns(tb_optics.plotTitle),
-            ClusteringReport.inferenceColumns(tb_optics.dict),
+            ClusteringReport.inference_columns(tb_optics.plot_title),
+            ClusteringReport.inference_columns(tb_optics.dict),
         )
 
         # TitleBuilderSens format with sensitivity S
         sens_title = "nemesys-sigma 1.2-emzcPCAmocoSF DBSCANadjepsClusterer S 5.0 eps 0.120 ms 4"
         self.assertEqual(
-            ClusteringReport.inferenceColumns(sens_title),
+            ClusteringReport.inference_columns(sens_title),
             OrderedDict([
                 ("tokenrefine", "nemesys-sigma 1.2-emzcPCAmocoSF"),
                 ("clustering", "DBSCANadjepsClusterer-S 5.0 eps 0.120 ms 4"),
@@ -270,22 +270,22 @@ class TestReportWriter(unittest.TestCase):
         fake_clusterer.min_samples = 7
         tb_sens = TitleBuilderSens("tshark", None, None, fake_clusterer)
         self.assertEqual(
-            ClusteringReport.inferenceColumns(tb_sens.plotTitle),
-            ClusteringReport.inferenceColumns(tb_sens.dict),
+            ClusteringReport.inference_columns(tb_sens.plot_title),
+            ClusteringReport.inference_columns(tb_sens.dict),
         )
 
     def test_parse_runtitle_opaque_strings_fallback_to_run_title(self):
         """Verify unstructured/opaque runtitles fall back to a single run_title column."""
         for opaque in ("test_run", "custom_run", "run1", "", "   ", "single-label"):
-            self.assertIsNone(ClusteringReport.parseRuntitle(opaque))
+            self.assertIsNone(ClusteringReport.parse_runtitle(opaque))
             self.assertEqual(
-                ClusteringReport.inferenceColumns(opaque),
+                ClusteringReport.inference_columns(opaque),
                 OrderedDict([("run_title", opaque)]),
             )
 
     def test_inference_columns_handles_partial_dict(self):
         """Verify partial metadata dicts with omitted keys do not raise KeyError."""
-        cols = ClusteringReport.inferenceColumns({"tokenizer": "tshark", "clusterer": "DBSCAN"})
+        cols = ClusteringReport.inference_columns({"tokenizer": "tshark", "clusterer": "DBSCAN"})
         self.assertEqual(
             cols,
             OrderedDict([
@@ -329,7 +329,7 @@ class TestReportWriter(unittest.TestCase):
     def test_segment_cluster_report_build_out_filename_with_dict_runtitle(self):
         """Verify SegmentClusterReport._buildOutFilename serializes dict runtitles cleanly."""
         report = SegmentClusterReport(pcap="dns_trace", reportPath=self.report_path)
-        fn_dict = report._buildOutFilename({
+        fn_dict = report._build_out_filename({
             "tokenizer": "tshark",
             "tokenParams": None,
             "refinement": None,
@@ -341,7 +341,7 @@ class TestReportWriter(unittest.TestCase):
             fn_dict,
             os.path.join(self.report_path, "segmentclusters-tshark-DBSCAN-eps 0.200 ms 4-dns_trace.csv"),
         )
-        fn_str = report._buildOutFilename("myrun")
+        fn_str = report._build_out_filename("myrun")
         self.assertEqual(
             fn_str,
             os.path.join(self.report_path, "segmentclusters-myrun-dns_trace.csv"),
@@ -355,11 +355,11 @@ class TestReportWriter(unittest.TestCase):
         report.calculate(clusters)
 
         specimens = MagicMock()
-        specimens.pcapFileName = "dns_trace.pcap"
+        specimens.pcap_file_name = "dns_trace.pcap"
 
         with patch("nemere.visualization.multiPlotter.MultiMessagePlotter") as mock_mmp_cls:
             mock_mmp = mock_mmp_cls.return_value
-            plotMultiSegmentLines(
+            plot_multi_segment_lines(
                 [("A", []), ("B", [])],
                 specimens,
                 pagetitle="test_plot",

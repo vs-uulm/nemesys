@@ -14,7 +14,7 @@ from nemere.core.evaluationHelpers import StartupFilecheck
 from nemere.core.loader import SpecimenLoader
 from nemere.core.message import RawMessage, AbstractMessage
 from nemere.core.pcap_importer import TOP_LAYER
-from nemere.core.reportWriter import writeReport, writeFieldTypesTikz, writeSegmentedMessages2CSV
+from nemere.core.reportWriter import write_report, write_field_types_tikz, write_segmented_messages_to_csv
 from nemere.inference.analyzers import Value, NoneAnalysis
 from nemere.inference.segments import MessageSegment
 from nemere.inference.templates import DistanceCalculator, Template, FieldTypeTemplate
@@ -144,7 +144,7 @@ class TestSimplePrintStandaloneFunctions(unittest.TestCase):
         specimens = SpecimenLoader(pcap_path, layer=TOP_LAYER)
         comparator = MessageComparator(specimens)
 
-        msg = list(specimens.messagePool.keys())[0]
+        msg = list(specimens.message_pool.keys())[0]
         ana = Value(msg)
         s0 = MessageSegment(ana, 0, 2)
         s1 = MessageSegment(ana, 2, 2)
@@ -275,7 +275,7 @@ class TestComparingPrinter(unittest.TestCase):
         cls.comparator = MessageComparator(cls.specimens)
 
     def setUp(self):
-        self.msg = list(self.specimens.messagePool.keys())[0]
+        self.msg = list(self.specimens.message_pool.keys())[0]
         self.ana = Value(self.msg)
         self.s0 = MessageSegment(self.ana, 0, 2)
         self.s1 = MessageSegment(self.ana, 2, 2)
@@ -321,7 +321,7 @@ class TestComparingPrinter(unittest.TestCase):
 
     def test_write_report_with_comparing_printer(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            msgs = list(self.specimens.messagePool.keys())[:3]
+            msgs = list(self.specimens.message_pool.keys())[:3]
             format_metrics = {}
             for idx, m in enumerate(msgs):
                 ana = Value(m)
@@ -335,7 +335,7 @@ class TestComparingPrinter(unittest.TestCase):
                 fms.symbol = segs
                 format_metrics[m] = fms
 
-            writeReport(
+            write_report(
                 format_metrics, 1.23, self.comparator, "test_run", folder=tmpdir, withTitle=False
             )
             tikz_file = os.path.join(tmpdir, "example-inference-minmeanmax.tikz")
@@ -347,7 +347,7 @@ class TestComparingPrinter(unittest.TestCase):
 
     def test_write_segmented_messages_csv(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            writeSegmentedMessages2CSV([[self.s0, self.s1, self.s2]], folder=tmpdir)
+            write_segmented_messages_to_csv([[self.s0, self.s1, self.s2]], folder=tmpdir)
             csv_path = os.path.join(tmpdir, "SegmentedMessages.csv")
             self.assertTrue(os.path.exists(csv_path))
             with open(csv_path, "r") as f:
@@ -375,8 +375,8 @@ class TestFieldtypeHelper(unittest.TestCase):
         self.helper = FieldtypeHelper([self.ftt1, self.ftt2])
 
     def test_helper_initialization_and_mappings(self):
-        self.assertEqual(len(self.helper.segmentedMessages[self.msg1]), 2)
-        self.assertEqual(len(self.helper.segmentedMessages[self.msg2]), 2)
+        self.assertEqual(len(self.helper.segmented_messages[self.msg1]), 2)
+        self.assertEqual(len(self.helper.segmented_messages[self.msg2]), 2)
         self.assertEqual(self.helper._segments2labels[self.seg1_0], "HEADER_ID")
         self.assertEqual(self.helper._segments2labels[self.seg1_1], "PAYLOAD_DATA")
 
@@ -423,7 +423,7 @@ class TestFieldtypeComparingPrinter(unittest.TestCase):
         cls.comparator = MessageComparator(cls.specimens)
 
     def setUp(self):
-        msgs = list(self.specimens.messagePool.keys())
+        msgs = list(self.specimens.message_pool.keys())
         self.msg1 = msgs[0]
         self.msg2 = msgs[1]
         self.ana1 = Value(self.msg1)
@@ -476,7 +476,7 @@ class TestFieldtypeComparingPrinter(unittest.TestCase):
     def test_write_field_types_tikz_with_fieldtype_comparing_printer(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             filechecker = StartupFilecheck(self.pcap_path, reportFullPath=tmpdir)
-            msgs = list(self.specimens.messagePool.keys())[:6]
+            msgs = list(self.specimens.message_pool.keys())[:6]
             segmented_msgs = []
             all_segs = []
 
@@ -510,7 +510,7 @@ class TestFieldtypeComparingPrinter(unittest.TestCase):
             ft0 = FieldTypeTemplate(all_segs)
             ft0.fieldtype = "NTP_GENERIC"
 
-            writeFieldTypesTikz(self.comparator, segmented_msgs, [ft0], filechecker)
+            write_field_types_tikz(self.comparator, segmented_msgs, [ft0], filechecker)
             tikz_file = os.path.join(tmpdir, "example-messages-fieldtypes.tikz")
             self.assertTrue(os.path.exists(tikz_file))
             with open(tikz_file, "r") as f:

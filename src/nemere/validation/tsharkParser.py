@@ -52,26 +52,26 @@ class TsharkParser:
 
         self._temp_pcap = None
         # if getattr(specimens, 'isDecapsulated', False):
-        is_decap = getattr(specimens, 'isDecapsulated', False)
+        is_decap = getattr(specimens, 'is_decapsulated', False)
         if isinstance(is_decap, bool) and is_decap:
             temp_pcap = tempfile.NamedTemporaryFile(suffix='.pcap', delete=False)
             self._temp_pcap = temp_pcap.name
             temp_pcap.close()
 
             # linktype = specimens.getBaseLayerOfPCAP()
-            linktype = specimens.getBaseLayerOfPCAP() if callable(getattr(specimens, 'getBaseLayerOfPCAP', None)) else 1
+            linktype = specimens.get_base_layer_of_pcap() if callable(getattr(specimens, 'get_base_layer_of_pcap', None)) else 1
             if not isinstance(linktype, int):
                 linktype = 1
             l2cls = sy.conf.l2types.get(linktype, sy.conf.raw_layer)
             pkts = []
-            for rawmsg in specimens.messagePool.values():
+            for rawmsg in specimens.message_pool.values():
                 pkt = l2cls(rawmsg.data)
                 pkt.time = rawmsg.date
                 pkts.append(pkt)
             sy.wrpcap(self._temp_pcap, pkts, linktype=linktype)
             pcap_to_read = self._temp_pcap
         else:
-            pcap_to_read = specimens.pcapFileName
+            pcap_to_read = specimens.pcap_file_name
 
         # self.jsontext = self.tshark.readfile(specimens.pcapFileName)
         self.jsontext = self.tshark.readfile(pcap_to_read)
@@ -92,7 +92,7 @@ class TsharkParser:
         """
         Trigger parsing. The output is a list of `Frame` instances in self.frames
         """
-        epochsAndDataHex = {(float(msg.date), msg.data.hex()): msg for msg in self.specimens.messagePool.values()}
+        epochsAndDataHex = {(float(msg.date), msg.data.hex()): msg for msg in self.specimens.message_pool.values()}
 
         for packetjson in tqdm(self.dissectjson, disable=not self.interactive,
                                desc='Parsing dissections from tshark', total=len(self.dissectjson)):

@@ -361,7 +361,7 @@ class DissectionHandler:
         with (warnings.catch_warnings(record=True) as allWarns):
             warnings.simplefilter("always")
 
-            for frame, message in zip(self.frames, self.specimens.messagePool.values()):
+            for frame, message in zip(self.frames, self.specimens.message_pool.values()):
                 dissection = DissectedMessage(frame, message, self.specimens.layer)
 
                 # fix broken dissections, e.g., 'dhcp.option.value'

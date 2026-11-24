@@ -425,7 +425,7 @@ class ClusterMerger(ClusterAligner):
                        matchingClusters, matchingConditions):
         import IPython
         from tabulate import tabulate
-        from nemere.core.evaluationHelpers import printClusterMergeConditions
+        from nemere.core.evaluationHelpers import print_cluster_merge_conditions
         from nemere.inference.templates import Template
 
         remDue2gaps = [
@@ -572,7 +572,7 @@ class ClusterMerger(ClusterAligner):
         if len(remainingClusters) > 0:
             print("Clusters could be merged:")
             for clunuAB in remainingClusters:
-                printClusterMergeConditions(clunuAB, alignedFieldClasses, matchingConditions, self.dc)
+                print_cluster_merge_conditions(clunuAB, alignedFieldClasses, matchingConditions, self.dc)
 
         print("remove finally:", removeFromMatchingClusters)
 
@@ -660,7 +660,7 @@ class ClusterClusterer(ClusterAligner):
             neighbors.append(sorted([(i, d) for i, d in enumerate(dists) if i != idx], key=lambda x: x[1]))
         return neighbors
 
-    def autoconfigureDBSCAN(self):
+    def autoconfigure_dbscan(self):
         """
         Auto configure the clustering parameters epsilon and minPts regarding the input data
 

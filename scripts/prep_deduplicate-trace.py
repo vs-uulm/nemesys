@@ -50,7 +50,7 @@ class Deduplicate(object):
         :param pcap_path: Path to input PCAP.
         :return: Tuple of (unique_raw_messages, linktype).
         """
-        layer_messages, raw_messages, linktype = PCAPImporter.readMessagesAndRaw(
+        layer_messages, raw_messages, linktype = PCAPImporter.read_messages_and_raw(
             filePath=pcap_path,
             importLayer=self.TARGETLAYER,
             ignore_unsupported=self.ignore_unsupported,

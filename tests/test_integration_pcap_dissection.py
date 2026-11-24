@@ -54,7 +54,7 @@ class TestPCAPImporterIntegration:
     """Verifies that PCAPImporter correctly handles L2, L3, and L4 layers."""
 
     def test_l4_import_layer(self, dummy_pcap_path: Path) -> None:
-        vec = PCAPImporter.readFile(dummy_pcap_path, importLayer=4)
+        vec = PCAPImporter.read_file(dummy_pcap_path, importLayer=4)
         assert len(vec) == 2
 
         msg1 = vec[0]
@@ -72,7 +72,7 @@ class TestPCAPImporterIntegration:
         assert msg2.destination_port == 5678
 
     def test_l3_import_layer(self, dummy_pcap_path: Path) -> None:
-        vec = PCAPImporter.readFile(dummy_pcap_path, importLayer=3)
+        vec = PCAPImporter.read_file(dummy_pcap_path, importLayer=3)
         assert len(vec) == 2
 
         msg1 = vec[0]
@@ -85,7 +85,7 @@ class TestPCAPImporterIntegration:
         assert msg1.source == "192.168.1.100"
 
     def test_l2_import_layer(self, dummy_pcap_path: Path) -> None:
-        vec = PCAPImporter.readFile(dummy_pcap_path, importLayer=2)
+        vec = PCAPImporter.read_file(dummy_pcap_path, importLayer=2)
         assert len(vec) == 2
 
         msg1 = vec[0]
@@ -103,9 +103,9 @@ class TestDissectionIntegration:
             self, dummy_pcap_path: Path
     ) -> None:
         # Step 1: Parse Raw and L4 Payload via our new PCAPImporter
-        vec = PCAPImporter.readFile(dummy_pcap_path, importLayer=1)
+        vec = PCAPImporter.read_file(dummy_pcap_path, importLayer=1)
         raw_msg = vec[1]  # The Custom UDP Packet
-        vec = PCAPImporter.readFile(dummy_pcap_path, importLayer=4)
+        vec = PCAPImporter.read_file(dummy_pcap_path, importLayer=4)
         l4_msg = vec[1]
 
         # In Wireshark, the absolute offset for a UDP payload (assuming Ethernet + IPv4) is typically 42 bytes.

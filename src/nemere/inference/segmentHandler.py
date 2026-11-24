@@ -130,7 +130,7 @@ def segmentsFromSymbols(symbols: List[Symbol]):
     :param symbols: List of Netzob symbols.
     :return: List of messages represented by a list of segments each.
     """
-    msgflds = [(msg,flds) for s in symbols for msg,flds in s.getMessageCells().items()]
+    msgflds = [(msg,flds) for s in symbols for msg,flds in s.get_message_cells().items()]
     segmentedMessages = []
     for msg,flds in msgflds:
         analyzer = Value(msg)
@@ -179,7 +179,7 @@ def fixedlengthSegmenter(length: int, specimens: BaseLoader,
     :return: Segments of the analyzer's message according to the true format.
     """
     segments = list()
-    for l4msg, rmsg in specimens.messagePool.items():
+    for l4msg, rmsg in specimens.message_pool.items():
         if len(l4msg.data) % length == 0:  # exclude the overlap
             lastOffset = len(l4msg.data)
         else:
@@ -272,7 +272,7 @@ def bcDeltaGaussMessageSegmentation(specimens, sigma=0.6) -> List[List[MessageSe
         sigma
     ))
     msgSeg = list()
-    for l4msg, rmsg in specimens.messagePool.items():
+    for l4msg, rmsg in specimens.message_pool.items():
         analyzer = BitCongruenceDeltaGauss(l4msg)
         analyzer.setAnalysisParams(sigma)
         analyzer.analyze()
@@ -300,7 +300,7 @@ def bcDeltaGaussMessageSegmentationLE(specimens, sigma=0.6) -> List[List[Message
         sigma
     ))
     msgSeg = list()
-    for l4msg, rmsg in specimens.messagePool.items():
+    for l4msg, rmsg in specimens.message_pool.items():
         analyzer = BitCongruenceDeltaGaussLE(l4msg)
         analyzer.setAnalysisParams(sigma)
         analyzer.analyze()

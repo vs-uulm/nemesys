@@ -30,15 +30,15 @@ class MessagePool(object):
         """
         if l1messages is None:
             l1messages = l5messages
-        if not hasattr(self, 'pcapFileName'):
-            self.pcapFileName = 'from-memory'
+        if not hasattr(self, 'pcap_file_name'):
+            self.pcap_file_name = 'from-memory'
         self._messagePool: Dict[AbstractMessage, RawMessage] = {
             l5m: l1m for l5m, l1m in zip(l5messages, l1messages)
         }
-        self.baseLayerOfPCAP = baselayer
+        self.base_layer_of_pcap = baselayer
 
     @property
-    def messagePool(self) -> Dict[AbstractMessage, RawMessage]:
+    def message_pool(self) -> Dict[AbstractMessage, RawMessage]:
         """
         Dict of Netzob messages as keys and their corresponding RawMessages as values.
         """
@@ -52,27 +52,27 @@ class MessagePool(object):
         return list(self._messagePool.keys())
 
     @property
-    def isDecapsulated(self) -> bool:
+    def is_decapsulated(self) -> bool:
         """Indicates if any messages in the pool were decapsulated or normalized from encapsulation tunnels."""
         return any(getattr(m, 'is_decapsulated', False) for m in self._messagePool.values())
 
     @property
-    def maximumMessageLength(self) -> int:
+    def maximum_message_length(self) -> int:
         """
         :return: The maximum message length in bytes of the relevant network layer without its encapsulation for
             the messages in this specimen's pool.
         """
-        return max(len(line.data) for line in self.messagePool.keys()) if self.messagePool else 0
+        return max(len(line.data) for line in self.message_pool.keys()) if self.message_pool else 0
 
     @property
-    def cumulatedMessageLength(self) -> int:
+    def cumulated_message_length(self) -> int:
         """
         :return: The sum of all message lengths in bytes of the relevant network layer without its encapsulation for
             the messages in this specimen's pool. I. e., the cumulated size of all payload in the trace.
         """
-        return sum(len(line.data) for line in self.messagePool.keys())
+        return sum(len(line.data) for line in self.message_pool.keys())
 
-    def getBaseLayerOfPCAP(self) -> int:
+    def get_base_layer_of_pcap(self) -> int:
         """
         Returns the baselayer of the PCAP from which the messages were loaded.
         Netzob defines the following baselayers:
@@ -82,7 +82,7 @@ class MessagePool(object):
         - 4: IEEE802_11_RADIO
         - 5: PRISM
         """
-        return self.baseLayerOfPCAP
+        return self.base_layer_of_pcap
 
 
 # BaseLoader alias for backwards compatibility
@@ -124,7 +124,7 @@ class SpecimenLoader(MessagePool):
 
         >>> from nemere.core.loader import SpecimenLoader
         >>> sl = SpecimenLoader('data/raw-pcaps/random-100-continuous.pcap', layer=2)
-        >>> firstmessage = list(sl.messagePool.items())[0]
+        >>> firstmessage = list(sl.message_pool.items())[0]
         >>> print(firstmessage[0].data.hex())  # the whole message
         450000780001000040007c837f0000017f000001da362a9b658bcc70d1a8323979e8fc0affda6f9fca9de16a3b051303601280f2c249abdd05f85ce98aebaf67626c07b4698a3c87abb95af87abf108735bac6ffd8823e80ac498622e7347852e0f2e7a8759911782b00a74b5744109b9fe59f5d311252a1
         >>> print(firstmessage[1].data.hex())  # only the payload of the target layer
@@ -135,10 +135,10 @@ class SpecimenLoader(MessagePool):
         """
         if not isfile(pcap):
             raise FileNotFoundError('File not found:', pcap)
-        self.pcapFileName = pcap
+        self.pcap_file_name = pcap
         self.layer = layer
 
         logging.getLogger().setLevel(30)
 
-        l5msgs, l1msgs, baselayer = PCAPImporter.readMessagesAndRaw(pcap, importLayer=layer)
+        l5msgs, l1msgs, baselayer = PCAPImporter.read_messages_and_raw(pcap, importLayer=layer)
         super().__init__(l5msgs, l1msgs, baselayer=baselayer)

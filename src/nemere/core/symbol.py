@@ -48,24 +48,24 @@ class Raw:
     def __init__(self, value: Union[bytes, bytearray, int, None] = None, nbBytes: Optional[int] = None):
         if isinstance(value, (bytes, bytearray)):
             self.value: Optional[bytes] = bytes(value)
-            self.nbBytes: Optional[int] = len(self.value)
+            self.nb_bytes: Optional[int] = len(self.value)
         elif isinstance(value, int) and nbBytes is None:
             self.value = None
-            self.nbBytes = value
+            self.nb_bytes = value
         else:
             self.value = None
-            self.nbBytes = nbBytes
+            self.nb_bytes = nbBytes
 
-        size_bits = (self.nbBytes * 8, self.nbBytes * 8) if self.nbBytes is not None else (0, 0)
-        self.dataType = DataType(size=size_bits)
+        size_bits = (self.nb_bytes * 8, self.nb_bytes * 8) if self.nb_bytes is not None else (0, 0)
+        self.data_type = DataType(size=size_bits)
 
     @property
     def size(self) -> Tuple[int, int]:
-        return (self.nbBytes * 8, self.nbBytes * 8) if self.nbBytes is not None else (0, 0)
+        return (self.nb_bytes * 8, self.nb_bytes * 8) if self.nb_bytes is not None else (0, 0)
 
     def __len__(self) -> int:
-        if self.nbBytes is not None:
-            return self.nbBytes
+        if self.nb_bytes is not None:
+            return self.nb_bytes
         if self.value is not None:
             return len(self.value)
         return 0
@@ -73,7 +73,7 @@ class Raw:
     def __repr__(self) -> str:
         if self.value is not None:
             return f"Raw({self.value!r})"
-        return f"Raw(nbBytes={self.nbBytes})"
+        return f"Raw(nbBytes={self.nb_bytes})"
 
 
 class Field:
@@ -146,16 +146,16 @@ class Symbol:
     def message_cells(self, cells: Optional[Dict[AbstractMessage, List[bytes]]]) -> None:
         self._message_cells = cells
 
-    def addEncodingFunction(self, func: Any) -> None:
+    def add_encoding_function(self, func: Any) -> None:
         self._encoding_functions.append(func)
 
-    def clearEncodingFunctions(self) -> None:
+    def clear_encoding_functions(self) -> None:
         self._encoding_functions.clear()
 
-    def clearMessages(self) -> None:
+    def clear_messages(self) -> None:
         self.messages.clear()
 
-    def getMessageCells(self, encoded: bool = False) -> Dict[AbstractMessage, List[bytes]]:
+    def get_message_cells(self, encoded: bool = False) -> Dict[AbstractMessage, List[bytes]]:
         """
         Extract field byte slices (cells) for each message in self.messages.
         Returns a dict mapping message -> list of bytes per field.
@@ -180,12 +180,12 @@ class Symbol:
             result[msg] = cells
         return result
 
-    def getCells(self, encoded: bool = False) -> List[List[bytes]]:
+    def get_cells(self, encoded: bool = False) -> List[List[bytes]]:
         """
         Extract field byte slices (cells) for each message in self.messages as a list of lists.
         Compatible with legacy Netzob Symbol.getCells().
         """
-        return list(self.getMessageCells(encoded=encoded).values())
+        return list(self.get_message_cells(encoded=encoded).values())
 
     def str_data(self) -> str:
         """
@@ -196,7 +196,7 @@ class Symbol:
             return f"Symbol {self.name} (no fields)"
 
         headers = [f.name if f.name else "Field" for f in self.fields]
-        cells_per_msg = self.getMessageCells(encoded=False)
+        cells_per_msg = self.get_message_cells(encoded=False)
         rows = []
         for msg in self.messages:
             cells = cells_per_msg.get(msg, [])

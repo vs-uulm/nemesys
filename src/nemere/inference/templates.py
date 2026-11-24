@@ -17,7 +17,7 @@ from sklearn.cluster import OPTICS
 from nemere.inference.fieldTypes import FieldTypeMemento
 from nemere.inference.analyzers import MessageAnalyzer, Value
 from nemere.inference.segments import MessageSegment, AbstractSegment, HelperSegment, TypedSegment
-from nemere.core.baseAlgorithms import ecdf, normFactor, minMaxScale
+from nemere.core.baseAlgorithms import ecdf, norm_factor, min_max_scale
 import logging
 
 logger = logging.getLogger(__name__)
@@ -53,7 +53,7 @@ def _outerloop_worker(lenGrps, outerlen, rslens, method, analyzerDomain,
         print("    outersegs, length {}, segments {}".format(outerlen, len(outersegs)))
     # a) for segments of identical length: call calcDistances()
     ilDist = DistanceCalculator.calcDistances(outersegs, method=method)
-    norm_outer = normFactor(method, outerlen, analyzerDomain)
+    norm_outer = norm_factor(method, outerlen, analyzerDomain)
     dissimilarities.extend([
         (i, l, thresholdFunction(d * norm_outer, **thresholdArgs), None)
         for i, l, d in ilDist])
@@ -62,7 +62,7 @@ def _outerloop_worker(lenGrps, outerlen, rslens, method, analyzerDomain,
         innersegs = lenGrps[innerlen]
         if debug:
             print("        innersegs, length {}, segments {}".format(innerlen, len(innersegs)))
-        norm_inner = normFactor(method, innerlen, analyzerDomain)
+        norm_inner = norm_factor(method, innerlen, analyzerDomain)
         ratio = (outerlen - innerlen) / outerlen
         penalty = innerlen / outerlen ** 2
 
@@ -158,8 +158,8 @@ class DistanceCalculator(object):
         The order of the matrix elements in each row and column is the same as in self.segments.
 
         >>> from tabulate import tabulate
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
-        >>> segments = generateTestSegments()
+        >>> from nemere.core.baseAlgorithms import generate_test_segments
+        >>> segments = generate_test_segments()
         >>> DistanceCalculator.debug = False
         >>> dc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
@@ -261,10 +261,10 @@ class DistanceCalculator(object):
         """
         >>> from tabulate import tabulate
         >>> import math
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
+        >>> from nemere.core.baseAlgorithms import generate_test_segments
         >>> from nemere.inference.templates import DistanceCalculator
         >>>
-        >>> segments = generateTestSegments()
+        >>> segments = generate_test_segments()
         >>> DistanceCalculator.debug = False
         >>> dc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
@@ -337,8 +337,8 @@ class DistanceCalculator(object):
         """
         Look up the indices of the given segments.
 
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
-        >>> segments = generateTestSegments()
+        >>> from nemere.core.baseAlgorithms import generate_test_segments
+        >>> segments = generate_test_segments()
         >>> DistanceCalculator.debug = False
         >>> dc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
@@ -396,8 +396,8 @@ class DistanceCalculator(object):
         """
         Retrieve a matrix of pairwise distances for two lists of segments.
 
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
-        >>> segments = generateTestSegments()
+        >>> from nemere.core.baseAlgorithms import generate_test_segments
+        >>> segments = generate_test_segments()
         >>> DistanceCalculator.debug = False
         >>> dc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
@@ -432,8 +432,8 @@ class DistanceCalculator(object):
         Used in constructor.
 
         >>> from pprint import pprint
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
-        >>> segments = generateTestSegments()
+        >>> from nemere.core.baseAlgorithms import generate_test_segments
+        >>> segments = generate_test_segments()
         >>> DistanceCalculator.debug = False
         >>> dc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
@@ -779,8 +779,8 @@ class DistanceCalculator(object):
         complete distance list of all combinations of the into segment list regardless of their length.
 
         >>> from tabulate import tabulate
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
-        >>> segments = generateTestSegments()
+        >>> from nemere.core.baseAlgorithms import generate_test_segments
+        >>> segments = generate_test_segments()
         >>> DistanceCalculator.debug = False
         >>> dc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
@@ -902,20 +902,20 @@ class DistanceCalculator(object):
         :param dimensions: The number of dimensions of the shorter segment
         :return: Factor to multiply to the corresponding distance to normalize it to 1.
         """
-        return normFactor(self._method, dimensions, self._segments[0].analyzer.domain)
+        return norm_factor(self._method, dimensions, self._segments[0].analyzer.domain)
 
 
     @staticmethod
-    def normFactor(method: str, dimensions: int, analyzerDomain: Tuple[float, float]):
+    def norm_factor(method: str, dimensions: int, analyzerDomain: Tuple[float, float]):
         """
         For a distance value with given parameters, calculate the factor to normalize this distance.
         This is static for cosine and correlation, but dynamic for canberra and euclidean measures.
 
-        >>> DistanceCalculator.normFactor("euclidean", 4, (0.0, 2.0))
+        >>> DistanceCalculator.norm_factor("euclidean", 4, (0.0, 2.0))
         0.125
-        >>> DistanceCalculator.normFactor("canberra", 4, (0.0, 2.0))
+        >>> DistanceCalculator.norm_factor("canberra", 4, (0.0, 2.0))
         0.25
-        >>> DistanceCalculator.normFactor("cosine", 4, (0.0, 2.0))
+        >>> DistanceCalculator.norm_factor("cosine", 4, (0.0, 2.0))
         1.0
 
         :param method: distance calculation method. One of cosine, correlation, canberra, euclidean, sqeuclidean
@@ -923,7 +923,7 @@ class DistanceCalculator(object):
         :param analyzerDomain: the value domain of the used analyzer
         :return: Factor to multiply to the corresponding distance to normalize it to 1.
         """
-        return normFactor(method, dimensions, analyzerDomain)
+        return norm_factor(method, dimensions, analyzerDomain)
 
     def neighbors(self, segment: AbstractSegment, subset: List[MessageSegment]=None) -> List[Tuple[int, float]]:
         # noinspection PyUnresolvedReferences
@@ -1033,7 +1033,7 @@ class DistanceCalculator(object):
         """
         import pickle
         dccacheexists, dccachefn = DistanceCalculator._checkCacheFile(
-            analysisTitle, tokenizer, comparator.specimens.pcapFileName)
+            analysisTitle, tokenizer, comparator.specimens.pcap_file_name)
         if not dccacheexists:
             with open(dccachefn, 'wb') as f:
                 pickle.dump((segmentedMessages, comparator, self), f, pickle.HIGHEST_PROTOCOL)
@@ -1152,7 +1152,7 @@ class Template(AbstractSegment):
         assert baseValues.shape[1] == self.values.shape[0], "cannot calc distances to mixed lengths segments"
         cenDist = scipy.spatial.distance.cdist(self.values.reshape((1, self.values.shape[0])),
                                                baseValues, self._method)
-        normf = normFactor(self._method, len(self.values), self.baseSegments[0].analyzer.domain)
+        normf = norm_factor(self._method, len(self.values), self.baseSegments[0].analyzer.domain)
         return normf * cenDist
 
 
@@ -1164,10 +1164,10 @@ class Template(AbstractSegment):
 
         >>> from tabulate import tabulate
         >>> from scipy.spatial.distance import cdist
-        >>> from nemere.core.baseAlgorithms import generateTestSegments
+        >>> from nemere.core.baseAlgorithms import generate_test_segments
         >>> from nemere.inference.templates import DistanceCalculator, Template, parallelDistanceCalc
         >>> DistanceCalculator.debug = False
-        >>> listOfSegments = generateTestSegments()
+        >>> listOfSegments = generate_test_segments()
         >>> # test both implementations: using parallel dissimilarity calculation and one single process.
         >>> for pdc in [False, True]:
         ...     parallelDistanceCalc = pdc
@@ -2141,9 +2141,9 @@ class DBSCANsegmentClusterer(AbstractClusterer):
 
         :return: min_samples, epsilon
         """
-        from nemere.core.baseAlgorithms import autoconfigureDBSCAN
+        from nemere.core.baseAlgorithms import autoconfigure_dbscan
         neighbors = [self.distanceCalculator.neighbors(seg) for seg in self.distanceCalculator.segments]
-        epsilon, min_samples, k = autoconfigureDBSCAN(neighbors)
+        epsilon, min_samples, k = autoconfigure_dbscan(neighbors)
         print("eps {:0.3f} autoconfigured (MPC) from k {}".format(epsilon, k))
         return min_samples, epsilon
 
@@ -2152,8 +2152,8 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         Use implementation of utils.baseAlgorithms to determine the maximum positive curvature
         :return: k, min_samples
         """
-        from nemere.core.baseAlgorithms import autoconfigureDBSCAN
-        e, min_samples, k = autoconfigureDBSCAN(
+        from nemere.core.baseAlgorithms import autoconfigure_dbscan
+        e, min_samples, k = autoconfigure_dbscan(
             [self.distanceCalculator.neighbors(seg) for seg in self.distanceCalculator.segments])
         return k, min_samples
 

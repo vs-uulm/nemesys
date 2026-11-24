@@ -71,7 +71,7 @@ def small_dns_pcap(tmp_path_factory):
 
 def test_refinement_registry_and_cached_distances_sync():
     assert DEFAULT_PRODUCTION_REFINEMENT in REFINEMENT_REGISTRY
-    assert set(REFINEMENT_METHODS) == set(CachedDistances.refinementMethods)
+    assert set(REFINEMENT_METHODS) == set(CachedDistances.refinement_methods)
     assert not is_pca_refinement(None)
     assert not is_pca_refinement("none")
     assert not is_pca_refinement("original")
@@ -100,7 +100,7 @@ def test_resolve_tokenizer_and_titles():
 def test_configure_refinement_all_methods(synthetic_unknown_pcap, tmp_path):
     for method in REFINEMENT_METHODS:
         cd = CachedDistances(str(synthetic_unknown_pcap), "value", layer=RAW_LAYER)
-        cd.dissectGroundtruth = False
+        cd.dissect_groundtruth = False
         collected = []
         configure_refinement(
             cd,
@@ -112,9 +112,9 @@ def test_configure_refinement_all_methods(synthetic_unknown_pcap, tmp_path):
             trace="synthetic_unknown",
         )
         if method == "none":
-            assert cd.refinementCallback is None
+            assert cd.refinement_callback is None
         else:
-            assert cd.refinementCallback is REFINEMENT_REGISTRY[method].func
+            assert cd.refinement_callback is REFINEMENT_REGISTRY[method].func
 
     with pytest.raises(ValueError, match="Unknown refinement method"):
         cd = CachedDistances(str(synthetic_unknown_pcap), "value", layer=RAW_LAYER)

@@ -175,10 +175,10 @@ def load_nemetyl_segments(
     resolved_sig = resolve_sigma(pcap_filename, sigma, default=0.9)
 
     from_cache = CachedDistances(pcap_filename, ANALYSIS_METHOD, layer)
-    from_cache.dissectGroundtruth = dissect_groundtruth
-    from_cache.disableCache = disable_cache
+    from_cache.dissect_groundtruth = dissect_groundtruth
+    from_cache.disable_cache = disable_cache
     from_cache.debug = debug
-    from_cache.configureTokenizer(resolved_tok, resolved_sig)
+    from_cache.configure_tokenizer(resolved_tok, resolved_sig)
 
     effective_refinement = refinement if tokenizer in ("nemesys", "zeros") else None
     if effective_refinement is not None:
@@ -196,18 +196,18 @@ def load_nemetyl_segments(
     assert from_cache.specimens is not None
     assert from_cache.comparator is not None
     assert from_cache.dc is not None
-    assert from_cache.segmentedMessages is not None
+    assert from_cache.segmented_messages is not None
 
     return NemetylSegmentsResult(
         specimens=from_cache.specimens,
         comparator=from_cache.comparator,
         dc=from_cache.dc,
-        segmented_messages=from_cache.segmentedMessages,
+        segmented_messages=from_cache.segmented_messages,
         resolved_tokenizer=resolved_tok,
         sigma=from_cache.sigma,
         refinement=effective_refinement,
-        segmentation_time=from_cache.segmentationTime,
-        dist_calc_segments_time=from_cache.dist_calc_segmentsTime,
+        segmentation_time=from_cache.segmentation_time,
+        dist_calc_segments_time=from_cache.dist_calc_segments_time,
         from_cache=from_cache,
     )
 
@@ -261,14 +261,14 @@ def write_stage_cluster_reports(
     combin_report.write(clusters, inference_params.dict)
 
     if min_csize is not None:
-        orig_post = inference_params.postProcess
-        inference_params.postProcess = f"{orig_post}-minCsize" if orig_post else "minCsize"
+        orig_post = inference_params.post_process
+        inference_params.post_process = f"{orig_post}-minCsize" if orig_post else "minCsize"
         try:
             filtered_clusters = filter_min_cluster_size(clusters, min_csize)
             filtered_report = CombinatorialClustersReport(groundtruth, filechecker, reportPath=report_dir)
             filtered_report.write(filtered_clusters, inference_params.dict)
         finally:
-            inference_params.postProcess = orig_post
+            inference_params.post_process = orig_post
 
     return indiv_report
 
@@ -287,7 +287,7 @@ def plot_message_distances(
     os.makedirs(output_dir, exist_ok=True)
     dp = DistancesPlotter(specimens, "message-distances_" + plot_title, False)
     dp.plotManifoldDistances(
-        [specimens.messagePool[seglist[0].message] for seglist in segmented_messages],
+        [specimens.message_pool[seglist[0].message] for seglist in segmented_messages],
         tyl.sm.distances,
         tyl.labels,
     )

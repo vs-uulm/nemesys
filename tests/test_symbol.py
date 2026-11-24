@@ -39,22 +39,22 @@ class TestDataTypeAndRaw:
     def test_raw_from_bytes(self) -> None:
         r = Raw(b"\x01\x02\x03\x04")
         assert r.value == b"\x01\x02\x03\x04"
-        assert r.nbBytes == 4
+        assert r.nb_bytes == 4
         assert r.size == (32, 32)
-        assert r.dataType.size == (32, 32)
+        assert r.data_type.size == (32, 32)
         assert len(r) == 4
         assert repr(r) == "Raw(b'\\x01\\x02\\x03\\x04')"
 
     def test_raw_from_bytearray(self) -> None:
         r = Raw(bytearray(b"\xaa\xbb"))
         assert r.value == b"\xaa\xbb"
-        assert r.nbBytes == 2
+        assert r.nb_bytes == 2
         assert len(r) == 2
 
     def test_raw_from_int(self) -> None:
         r = Raw(8)
         assert r.value is None
-        assert r.nbBytes == 8
+        assert r.nb_bytes == 8
         assert r.size == (64, 64)
         assert len(r) == 8
         assert repr(r) == "Raw(nbBytes=8)"
@@ -62,14 +62,14 @@ class TestDataTypeAndRaw:
     def test_raw_from_nb_bytes_kwarg(self) -> None:
         r = Raw(nbBytes=16)
         assert r.value is None
-        assert r.nbBytes == 16
+        assert r.nb_bytes == 16
         assert r.size == (128, 128)
         assert len(r) == 16
 
     def test_raw_empty(self) -> None:
         r = Raw()
         assert r.value is None
-        assert r.nbBytes is None
+        assert r.nb_bytes is None
         assert r.size == (0, 0)
         assert len(r) == 0
         assert repr(r) == "Raw(nbBytes=None)"
@@ -98,7 +98,7 @@ class TestSymbolField:
         f = Field(4, name="LengthField")
         assert f.name == "LengthField"
         assert isinstance(f.domain, Raw)
-        assert f.domain.nbBytes == 4
+        assert f.domain.nb_bytes == 4
         assert f.length == 4
 
     def test_field_with_raw_domain(self) -> None:
@@ -138,15 +138,15 @@ class TestSymbol:
     def test_symbol_encoding_functions_and_clearing(self) -> None:
         s = Symbol("EncSymbol")
         func1 = TypeEncodingFunction()
-        s.addEncodingFunction(func1)
+        s.add_encoding_function(func1)
         assert len(s._encoding_functions) == 1
-        s.clearEncodingFunctions()
+        s.clear_encoding_functions()
         assert len(s._encoding_functions) == 0
 
         msg = RawMessage(b"\x01\x02")
         s.messages.append(msg)
         assert len(s.messages) == 1
-        s.clearMessages()
+        s.clear_messages()
         assert len(s.messages) == 0
 
     def test_symbol_get_message_cells_with_fields(self) -> None:
@@ -157,14 +157,14 @@ class TestSymbol:
         f3 = Field(0, name="Empty")
         s = Symbol(fields=[f1, f2, f3], messages=[msg1, msg2], name="AlphaNum")
 
-        cells = s.getMessageCells(encoded=False)
+        cells = s.get_message_cells(encoded=False)
         assert cells[msg1] == [b"ABCD", b"1234", b""]
         assert cells[msg2] == [b"EFGH", b"5678", b""]
 
     def test_symbol_get_message_cells_without_fields(self) -> None:
         msg = RawMessage(b"\xaa\xbb\xcc")
         s = Symbol(fields=[], messages=[msg], name="RawSymbol")
-        cells = s.getMessageCells(encoded=False)
+        cells = s.get_message_cells(encoded=False)
         assert cells[msg] == [b"\xaa\xbb\xcc"]
 
     def test_symbol_get_cells(self) -> None:
@@ -174,7 +174,7 @@ class TestSymbol:
         f2 = Field(4, name="Numbers")
         s = Symbol(fields=[f1, f2], messages=[msg1, msg2], name="AlphaNum")
 
-        cells = s.getCells()
+        cells = s.get_cells()
         assert cells == [[b"ABCD", b"1234"], [b"EFGH", b"5678"]]
 
     def test_symbol_str_data_no_fields(self) -> None:

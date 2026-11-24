@@ -77,20 +77,20 @@ class TestPCAPImporterCompat:
     """
     def test_layer1_raw_frame(self, udp_pcap_fixture) -> None:
         pcap_path, pkt = udp_pcap_fixture
-        messages = PCAPImporter.readFile(pcap_path, importLayer=RAW_LAYER)
+        messages = PCAPImporter.read_file(pcap_path, importLayer=RAW_LAYER)
         assert messages[0].data == bytes(pkt)
 
     def test_layer2_ethernet_payload(self, udp_pcap_fixture) -> None:
         pcap_path, pkt = udp_pcap_fixture
-        messages = PCAPImporter.readFile(pcap_path, importLayer=LINK_LAYER)
+        messages = PCAPImporter.read_file(pcap_path, importLayer=LINK_LAYER)
         assert messages[0].data == bytes(pkt[IP])
 
     def test_layer3_ip_payload(self, udp_pcap_fixture) -> None:
         pcap_path, pkt = udp_pcap_fixture
-        messages = PCAPImporter.readFile(pcap_path, importLayer=NETWORK_LAYER)
+        messages = PCAPImporter.read_file(pcap_path, importLayer=NETWORK_LAYER)
         assert messages[0].data == bytes(pkt[UDP])
 
     def test_layer4_udp_payload(self, udp_pcap_fixture) -> None:
         pcap_path, pkt = udp_pcap_fixture
-        messages = PCAPImporter.readFile(pcap_path, importLayer=TRANSPORT_LAYER)
+        messages = PCAPImporter.read_file(pcap_path, importLayer=TRANSPORT_LAYER)
         assert messages[0].data == b"NEMESYS_TEST_PAYLOAD#12345"

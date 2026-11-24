@@ -2,20 +2,20 @@ import numpy
 from typing import List, Tuple, Union, Sequence, Optional
 
 
-def normFactor(method: str, dimensions: int, analyzerDomain: Tuple[float, float]) -> float:
+def norm_factor(method: str, dimensions: int, analyzerDomain: Tuple[float, float]) -> float:
     """
     For a distance value with given parameters, calculate the factor to normalize this distance.
     This is static for cosine and correlation, but dynamic for canberra and euclidean measures.
 
-    >>> normFactor("euclidean", 4, (0.0, 2.0))
+    >>> norm_factor("euclidean", 4, (0.0, 2.0))
     0.125
-    >>> normFactor("canberra", 4, (0.0, 2.0))
+    >>> norm_factor("canberra", 4, (0.0, 2.0))
     0.25
-    >>> normFactor("cosine", 4, (0.0, 2.0))
+    >>> norm_factor("cosine", 4, (0.0, 2.0))
     1.0
-    >>> normFactor("correlation", 4, (0.0, 2.0))
+    >>> norm_factor("correlation", 4, (0.0, 2.0))
     0.5
-    >>> normFactor("sqeuclidean", 4, (0.0, 2.0))
+    >>> norm_factor("sqeuclidean", 4, (0.0, 2.0))
     0.0625
 
     :param method: distance calculation method. One of cosine, correlation, canberra, euclidean, sqeuclidean
@@ -42,19 +42,19 @@ def normFactor(method: str, dimensions: int, analyzerDomain: Tuple[float, float]
     return 1 / distanceMax[method]
 
 
-def minMaxScale(values: Union[numpy.ndarray, Sequence[float]],
+def min_max_scale(values: Union[numpy.ndarray, Sequence[float]],
                 featureRange: Tuple[float, float] = (0.0, 1.0),
                 axis: Optional[int] = None) -> numpy.ndarray:
     """
     Min-max feature scaling / normalization of an array or sequence to a given range.
 
     >>> a = [10.0, 20.0, 30.0, 40.0, 50.0]
-    >>> minMaxScale(a)
+    >>> min_max_scale(a)
     array([0.  , 0.25, 0.5 , 0.75, 1.  ])
-    >>> minMaxScale(a, featureRange=(-1.0, 1.0))
+    >>> min_max_scale(a, featureRange=(-1.0, 1.0))
     array([-1. , -0.5,  0. ,  0.5,  1. ])
     >>> # Constant input avoids division by zero and returns the lower bound
-    >>> minMaxScale([5.0, 5.0, 5.0])
+    >>> min_max_scale([5.0, 5.0, 5.0])
     array([0., 0., 0.])
 
     :param values: Array or sequence of numbers to scale.
@@ -79,7 +79,7 @@ def minMaxScale(values: Union[numpy.ndarray, Sequence[float]],
     return scaled
 
 
-min_max_scale = minMaxScale
+min_max_scale = min_max_scale
 
 
 def ngrams(sequence, n: int):
@@ -121,7 +121,7 @@ def tril(arrayIn: numpy.ndarray) -> numpy.ndarray:
     mask = numpy.tril(premask, k=-1)  # mask also including the first diagonal
     return arrayIn[mask]
 
-def trilNaN(distances: numpy.ndarray):
+def tril_nan(distances: numpy.ndarray):
     """
     :param distances: a symmetrical matrix
     :return: lower triangle in original shape. Upper triangle and identity (diagonal) set to nan.
@@ -131,7 +131,7 @@ def trilNaN(distances: numpy.ndarray):
     dist[~mask] = numpy.nan
     return dist
 
-def generateTestSegments():
+def generate_test_segments():
     from nemere.core.message import RawMessage
     from nemere.inference.analyzers import Value
     from nemere.inference.segments import MessageSegment
@@ -153,7 +153,7 @@ def generateTestSegments():
     return segments
 
 
-def autoconfigureDBSCAN(neighbors: List[List[Tuple[int, float]]]):
+def autoconfigure_dbscan(neighbors: List[List[Tuple[int, float]]]):
     """
     Auto configure the clustering parameters epsilon and minPts regarding the input data
 

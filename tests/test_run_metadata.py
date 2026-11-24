@@ -33,9 +33,9 @@ def test_startup_filecheck_write_report_metadata():
 
         report_dir = join(tmpdir, "reports_sample")
         filechecker = StartupFilecheck(fake_pcap, reportFullPath=report_dir)
-        ts_folder = filechecker.reportWithTimestamp("sub_inference")
+        ts_folder = filechecker.report_with_timestamp("sub_inference")
 
-        filechecker.writeReportMetadata(dcCacheFile="cached.ddc", scriptRuntime=5.0)
+        filechecker.write_report_metadata(dcCacheFile="cached.ddc", scriptRuntime=5.0)
 
         # Root report folder metadata
         root_metadata = join(report_dir, "run-metadata.md")

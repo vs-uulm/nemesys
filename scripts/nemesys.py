@@ -131,21 +131,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if pca_relocators:
             relevant_subclusters, _eigen_vnv, _scree_knees = RelocatePCA.filterRelevantClusters(pca_relocators)
 
-        report_ts_dir = filechecker.reportWithTimestamp(result.refinement_title)
+        report_ts_dir = filechecker.report_with_timestamp(result.refinement_title)
         if collected_subclusters:
-            reportWriter.writeSubclusterOverview(
+            reportWriter.write_subcluster_overview(
                 collected_subclusters,
                 dc,
                 report_ts_dir,
                 filechecker.pcapstrippedname,
                 relevant_subclusters=relevant_subclusters,
             )
-            reportWriter.writeSegmentClustersCsv(
+            reportWriter.write_segment_clusters_csv(
                 collected_subclusters,
                 report_ts_dir,
                 filechecker.pcapstrippedname,
             )
-        filechecker.writeReportMetadata(result.from_cache.dccachefn if result.from_cache.isLoaded else None)
+        filechecker.write_report_metadata(result.from_cache.dccachefn if result.from_cache.is_loaded else None)
         tikz_folder = args.output_dir or report_ts_dir
     else:
         print("Load messages...")
@@ -170,9 +170,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     # Output visualization of at most 100 messages on terminal and short messages into TikZ file
     segprint = SegmentPrinter(refinedPerMsg)
-    segprint.toConsole(islice(specimens.messagePool.keys(), 100))
+    segprint.toConsole(islice(specimens.message_pool.keys(), 100))
     if not args.no_tikz:
-        short_msgs = islice((msg for msg in specimens.messagePool.keys() if len(msg.data) < 200), 100)
+        short_msgs = islice((msg for msg in specimens.message_pool.keys() if len(msg.data) < 200), 100)
         segprint.toTikzFile(short_msgs, folder=tikz_folder)
 
     if args.interactive:

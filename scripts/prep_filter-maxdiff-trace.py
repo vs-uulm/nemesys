@@ -68,7 +68,7 @@ def canberraDissimFilter(specimens: BaseLoader, packetcount: int):
 
     The result mostly looks alright at first glance, but is heavily computation intense.
     """
-    oneSegPerMsg = [MessageSegment(Value(msg), 0, len(msg.data)) for msg in specimens.messagePool.keys()]
+    oneSegPerMsg = [MessageSegment(Value(msg), 0, len(msg.data)) for msg in specimens.message_pool.keys()]
     dc = DelegatingDC(oneSegPerMsg)
     # get packetcount largest mean dissimilarities from matrix -> msg-indices.
     preFilteredMsgs = [msg for msg, meanDiss in
@@ -214,8 +214,8 @@ if __name__ == '__main__':
     filterduration = time.time() - filterduration
     print(f"Filtered in {filterduration:.2f} s")
     filteredSpecimens = BaseLoader(  # also used for resolving messages from l4 to raw
-        (fm.message for fm in filteredMsgs), (specimens.messagePool[fm.message] for fm in filteredMsgs),
-        baselayer=specimens.getBaseLayerOfPCAP()
+        (fm.message for fm in filteredMsgs), (specimens.message_pool[fm.message] for fm in filteredMsgs),
+        baselayer=specimens.get_base_layer_of_pcap()
     )
 
     #
@@ -231,7 +231,7 @@ if __name__ == '__main__':
                 (pm.protocolname, pm.messagetype) for pm in [pm for pm in comparator.parsedMessages.values()])
             filteredMsgtypes = Counter(
                 (comparator.parsedMessages[fm].protocolname, comparator.parsedMessages[fm].messagetype)
-                for fm in filteredSpecimens.messagePool.values())
+                for fm in filteredSpecimens.message_pool.values())
             stats = [(*pm,c,filteredMsgtypes[pm]) for pm,c in originalMsgtypes.most_common()]
             headers = ["Protocol", "Message Type", "Original Count", "Filtered Count"]
             # write print and write statistic into csv
@@ -257,10 +257,10 @@ if __name__ == '__main__':
     # # # # # # # # # # # # # # # # # # # # # # # # # # # #
     #
     # write back the packets
-    linktype = specimens.getBaseLayerOfPCAP()
+    linktype = specimens.get_base_layer_of_pcap()
     l2cls = sy.conf.l2types.get(linktype, sy.conf.raw_layer)
     sortedPackets = []
-    for rawmsg in filteredSpecimens.messagePool.values():
+    for rawmsg in filteredSpecimens.message_pool.values():
         pkt = l2cls(rawmsg.data)
         pkt.time = rawmsg.date
         sortedPackets.append(pkt)

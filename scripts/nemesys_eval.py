@@ -29,7 +29,7 @@ from nemere.core.evaluationHelpers import (
     TrueDataTypeOverlays,
     TrueFieldNameOverlays,
     analyses,
-    annotateFieldTypes,
+    annotate_field_types,
 )
 from nemere.core.loader import SpecimenLoader
 from nemere.core.pcap_importer import TOP_LAYER
@@ -105,10 +105,10 @@ def _run_full_eval(args: argparse.Namespace) -> int:
     refinementTitle = result.refinement_title
     runtimeRefinement = result.refinement_time
 
-    if result.from_cache.dissectGroundtruth:
+    if result.from_cache.dissect_groundtruth:
         trueSegmentedMessages = {
             msgseg[0].message: msgseg
-            for msgseg in annotateFieldTypes(analyzer_type, analysis_args, comparator)
+            for msgseg in annotate_field_types(analyzer_type, analysis_args, comparator)
         }
     else:
         trueSegmentedMessages = None
@@ -124,9 +124,9 @@ def _run_full_eval(args: argparse.Namespace) -> int:
             [a.similarSegments for a in pca_relocators]
         )
 
-    report_ts_dir = filechecker.reportWithTimestamp(refinementTitle)
+    report_ts_dir = filechecker.report_with_timestamp(refinementTitle)
 
-    if args.with_plots and result.from_cache.dissectGroundtruth and isinstance(comparator, MessageComparator):
+    if args.with_plots and result.from_cache.dissect_groundtruth and isinstance(comparator, MessageComparator):
         if is_zeros_tokenizer and not pcaClusterer:
             print("No PCA clusterer runs recorded; skipping component analysis plots.")
         elif pca_relocators:
@@ -137,10 +137,10 @@ def _run_full_eval(args: argparse.Namespace) -> int:
                     eig = getattr(sc, "eigen", None) if is_zeros_tokenizer else eigenVnV.get(cid)
                     if eig is None:
                         eig = numpy.linalg.eigh(sc.similarSegments.cov)
-                    plotComponentAnalysis(sc, eig, relocate, comparator, filechecker.reportFullPath)
+                    plotComponentAnalysis(sc, eig, relocate, comparator, filechecker.report_full_path)
 
     if collectedSubclusters:
-        reportWriter.writeSubclusterOverview(
+        reportWriter.write_subcluster_overview(
             collectedSubclusters,
             dc,
             report_ts_dir,
@@ -148,25 +148,25 @@ def _run_full_eval(args: argparse.Namespace) -> int:
             relevant_subclusters=None if is_zeros_tokenizer else relevantSubclusters,
             include_non_pca=is_zeros_tokenizer,
         )
-        reportWriter.writeSegmentClustersCsv(
+        reportWriter.write_segment_clusters_csv(
             collectedSubclusters,
             report_ts_dir,
             filechecker.pcapstrippedname,
         )
 
-    if result.from_cache.dissectGroundtruth and isinstance(comparator, MessageComparator):
+    if result.from_cache.dissect_groundtruth and isinstance(comparator, MessageComparator):
         print("Prepare writing of FMS statistics...")
         if inferredSegmentedMessages is not None:
-            reportWriter.writeAndPrintFmsReport(
+            reportWriter.write_and_print_fms_report(
                 comparator,
                 inferredSegmentedMessages,
                 runtimeRefinement,
                 inferenceTitle,
-                filechecker.reportWithTimestamp(inferenceTitle),
+                filechecker.report_with_timestamp(inferenceTitle),
                 label="Format Match Scores",
             )
 
-        reportWriter.writeAndPrintFmsReport(
+        reportWriter.write_and_print_fms_report(
             comparator,
             refinedSM,
             -1.0,
@@ -174,7 +174,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
             report_ts_dir,
             label="Format Match Scores (refined)",
         )
-        filechecker.writeReportMetadata(result.from_cache.dccachefn if result.from_cache.isLoaded else None)
+        filechecker.write_report_metadata(result.from_cache.dccachefn if result.from_cache.is_loaded else None)
 
         if trueSegmentedMessages is not None:
             trueFieldNames = TrueFieldNameOverlays(trueSegmentedMessages, refinedSM, comparator, 2)
@@ -182,23 +182,23 @@ def _run_full_eval(args: argparse.Namespace) -> int:
 
             print("\n" * 2)
             print(trueFieldNames)
-            trueFieldNames.toCSV(report_ts_dir)
+            trueFieldNames.to_csv(report_ts_dir)
             print("\n" * 2)
             print(trueDataTypes)
-            trueDataTypes.toCSV(report_ts_dir)
+            trueDataTypes.to_csv(report_ts_dir)
 
             if args.print_overlay_contexts:
                 print("\n# FieldNames underspecific")
-                trueFieldNames.printSegmentContexts(trueFieldNames.filterUnderspecific())
+                trueFieldNames.print_segment_contexts(trueFieldNames.filter_underspecific())
                 print("\n# FieldNames overspecific")
-                trueFieldNames.printSegmentContexts(trueFieldNames.filterOverspecific(2))
+                trueFieldNames.print_segment_contexts(trueFieldNames.filter_overspecific(2))
                 print("\n\n# DataTypes underspecific")
-                trueDataTypes.printSegmentContexts(trueDataTypes.filterUnderspecific())
+                trueDataTypes.print_segment_contexts(trueDataTypes.filter_underspecific())
                 print("\n# DataTypes overspecific")
-                trueDataTypes.printSegmentContexts(trueDataTypes.filterOverspecific(2))
+                trueDataTypes.print_segment_contexts(trueDataTypes.filter_overspecific(2))
     else:
         print("\nGround truth checks, FMS statistics, and True overlays skipped (--no-groundtruth active).")
-        filechecker.writeReportMetadata(result.from_cache.dccachefn if result.from_cache.isLoaded else None)
+        filechecker.write_report_metadata(result.from_cache.dccachefn if result.from_cache.is_loaded else None)
 
     if args.interactive:
         import IPython
@@ -253,9 +253,9 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
 
     print("Calculate FMS...")
     message2quality = DissectorMatcher.symbolListFMS(comparator, refinedSymbols)
-    quality2messages = reportWriter.mapQualities2Messages(message2quality)
+    quality2messages = reportWriter.map_qualities_to_messages(message2quality)
     msg2analyzer = {segs[0].message: segs[0].analyzer for segs in direct.refined_messages}
-    minmeanmax = reportWriter.getMinMeanMaxFMS([round(q.score, 3) for q in message2quality.values()])
+    minmeanmax = reportWriter.get_min_mean_max_fms([round(q.score, 3) for q in message2quality.values()])
 
     has_refinement = bool(refinement and refinement != "none")
     refined_title = (
@@ -263,7 +263,7 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
         if has_refinement
         else direct.inference_title
     )
-    refined_dir = None if args.interactive else filechecker.reportWithTimestamp(refined_title)
+    refined_dir = None if args.interactive else filechecker.report_with_timestamp(refined_title)
 
     if not args.no_plot and quality2messages:
         available_scores = sorted(quality2messages.keys())
@@ -282,7 +282,7 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
             plot_title,
             interactive=args.interactive,
             mark_inflections=(args.analyzer == "bcdg"),
-            plot_folder=refined_dir or filechecker.reportFullPath,
+            plot_folder=refined_dir or filechecker.report_full_path,
         )
 
     if args.interactive:
@@ -294,7 +294,7 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
         IPython.embed()
     else:
         assert refined_dir is not None
-        reportWriter.writeReport(
+        reportWriter.write_report(
             message2quality,
             direct.refinement_time,
             comparator,
@@ -303,14 +303,14 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
         )
         if has_refinement:
             raw_title = direct.inference_title + "_withoutRefinement"
-            reportWriter.writeReport(
+            reportWriter.write_report(
                 DissectorMatcher.symbolListFMS(comparator, symbols),
                 direct.segmentation_time,
                 comparator,
                 raw_title,
-                folder=filechecker.reportWithTimestamp(raw_title),
+                folder=filechecker.report_with_timestamp(raw_title),
             )
-        filechecker.writeReportMetadata()
+        filechecker.write_report_metadata()
 
     return 0
 
