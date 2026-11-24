@@ -98,12 +98,9 @@ class SegmentedMessages(object):
         print("Calculate message alignment scores for {} messages and {} pairs".format(
             len(self._segmentedMessages), combcount), end=' ')
         timeBegin = time.time()
-        hirsch = HirschbergOnSegmentSimilarity(
-            self._segmentSimilaritiesScoreDomain, similaritiesScoreDomain=True)
-        # TODO this could probably be made simpler by giving default values for score_gap, score_match, score_mismatch in Alignment
-        self._score_gap = hirsch.score_gap
-        self._score_match = hirsch.score_match
-        self._score_mismatch = hirsch.score_mismatch
+        self._score_gap = HirschbergOnSegmentSimilarity.SCORE_GAP
+        self._score_match = HirschbergOnSegmentSimilarity.SCORE_MATCH
+        self._score_mismatch = HirschbergOnSegmentSimilarity.SCORE_MISMATCH
 
         # Precompute indexed representations of all messages (O(M) instead of O(M^2))
         indexed_messages = [self._dc.segments2index(msg) for msg in self._segmentedMessages]
@@ -112,6 +109,8 @@ class SegmentedMessages(object):
         use_parallel = parallelAlignment and len(self._segmentedMessages) > 10 and workers > 1
 
         if not use_parallel:
+            hirsch = HirschbergOnSegmentSimilarity(
+                self._segmentSimilaritiesScoreDomain, similaritiesScoreDomain=True)
             nwscores = list()
             for c, (idx0, idx1) in enumerate(itertools.combinations(range(len(self._segmentedMessages)), 2)):
                 msg0 = self._segmentedMessages[idx0]
