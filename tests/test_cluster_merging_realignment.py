@@ -49,14 +49,14 @@ class TestClusterMergingRealignment(unittest.TestCase):
         tyl.sm = SegmentedMessages(dc, segmented_messages)
         
         # Manually configure clusters as if 2 clusters were formed and aligned
-        tyl.messageTupClusters = {
+        tyl.message_tup_clusters = {
             0: [segmented_messages[0], segmented_messages[1]],
             1: [segmented_messages[2], segmented_messages[3]]
         }
-        tyl.alignClusterMembers()
-        self.assertEqual(set(tyl.alignedClusters.keys()), {0, 1})
-        self.assertEqual(len(tyl.alignedClusters[0]), 2)
-        self.assertEqual(len(tyl.alignedClusters[1]), 2)
+        tyl.align_cluster_members()
+        self.assertEqual(set(tyl.aligned_clusters.keys()), {0, 1})
+        self.assertEqual(len(tyl.aligned_clusters[0]), 2)
+        self.assertEqual(len(tyl.aligned_clusters[1]), 2)
 
         # Mock or run mergeClusters
         # Suppose cluster 0 and cluster 1 merge into a single cluster "{0, 1}"
@@ -67,15 +67,15 @@ class TestClusterMergingRealignment(unittest.TestCase):
         # Patch ClusterMerger.merge to return merged_clusters_map
         from unittest.mock import patch
         with patch("nemere.alignment.clusterMerging.ClusterMerger.merge", return_value=merged_clusters_map):
-            result = tyl.mergeClusters()
+            result = tyl.merge_clusters()
             self.assertEqual(result, "split+merged")
 
         # Verify that alignedClusters was updated to contain "{0, 1}" with all 4 messages aligned
-        self.assertEqual(set(tyl.alignedClusters.keys()), {"{0, 1}"})
-        self.assertEqual(len(tyl.alignedClusters["{0, 1}"]), 4)
+        self.assertEqual(set(tyl.aligned_clusters.keys()), {"{0, 1}"})
+        self.assertEqual(len(tyl.aligned_clusters["{0, 1}"]), 4)
         
         # Verify alignments have length 3 (or gapped length) for all 4 messages
-        aligned_segs = tyl.alignedClusters["{0, 1}"]
+        aligned_segs = tyl.aligned_clusters["{0, 1}"]
         for msg_aln in aligned_segs:
             self.assertIsInstance(msg_aln, tuple)
             self.assertGreaterEqual(len(msg_aln), 3)
@@ -109,14 +109,14 @@ class TestClusterMergingRealignment(unittest.TestCase):
         tyl.sm = SegmentedMessages(dc, segmented_messages)
         
         # 3 initial clusters: 0 (msg 0), 1 (msg 1, 2), 2 (msg 3, 4)
-        tyl.messageTupClusters = {
+        tyl.message_tup_clusters = {
             0: [segmented_messages[0]],
             1: [segmented_messages[1], segmented_messages[2]],
             2: [segmented_messages[3], segmented_messages[4]]
         }
-        tyl.alignClusterMembers()
+        tyl.align_cluster_members()
         
-        orig_cluster2_aln = tyl.alignedClusters[2]
+        orig_cluster2_aln = tyl.aligned_clusters[2]
         
         # Clusters 0 and 1 merge, cluster 2 remains unchanged
         merged_clusters_map = {
@@ -126,11 +126,11 @@ class TestClusterMergingRealignment(unittest.TestCase):
         
         from unittest.mock import patch
         with patch("nemere.alignment.clusterMerging.ClusterMerger.merge", return_value=merged_clusters_map):
-            tyl.mergeClusters()
+            tyl.merge_clusters()
 
-        self.assertEqual(set(tyl.alignedClusters.keys()), {"{0, 1}", 2})
-        self.assertEqual(len(tyl.alignedClusters["{0, 1}"]), 3)
-        self.assertEqual(tyl.alignedClusters[2], orig_cluster2_aln)
+        self.assertEqual(set(tyl.aligned_clusters.keys()), {"{0, 1}", 2})
+        self.assertEqual(len(tyl.aligned_clusters["{0, 1}"]), 3)
+        self.assertEqual(tyl.aligned_clusters[2], orig_cluster2_aln)
 
     def test_align_cluster_members_concurrent_and_sequential_equivalence(self):
         """
@@ -162,23 +162,23 @@ class TestClusterMergingRealignment(unittest.TestCase):
 
         tyl = TypeIdentificationByAlignment(dc, segmented_messages, "nemesys", message_pool)
         tyl.sm = SegmentedMessages(dc, segmented_messages)
-        tyl.messageTupClusters = {
+        tyl.message_tup_clusters = {
             0: [segmented_messages[0], segmented_messages[1]],
             1: [segmented_messages[2], segmented_messages[3]],
             2: [segmented_messages[4], segmented_messages[5]]
         }
 
         # Run sequential (max_workers=1)
-        tyl.alignClusterMembers(max_workers=1)
-        seq_aligned = dict(tyl.alignedClusters)
+        tyl.align_cluster_members(max_workers=1)
+        seq_aligned = dict(tyl.aligned_clusters)
 
         # Run concurrent (max_workers=4)
-        tyl.alignClusterMembers(max_workers=4)
-        par_aligned = dict(tyl.alignedClusters)
+        tyl.align_cluster_members(max_workers=4)
+        par_aligned = dict(tyl.aligned_clusters)
 
         # Run default concurrent (max_workers=None)
-        tyl.alignClusterMembers()
-        default_aligned = dict(tyl.alignedClusters)
+        tyl.align_cluster_members()
+        default_aligned = dict(tyl.aligned_clusters)
 
         self.assertEqual(set(seq_aligned.keys()), set(par_aligned.keys()))
         self.assertEqual(set(seq_aligned.keys()), set(default_aligned.keys()))
@@ -203,15 +203,15 @@ class TestClusterMergingRealignment(unittest.TestCase):
         tyl.sm = SegmentedMessages(dc, segmented_messages)
 
         # Single cluster
-        tyl.messageTupClusters = {0: [segmented_messages[0]]}
-        tyl.alignClusterMembers()
-        self.assertEqual(len(tyl.alignedClusters), 1)
-        self.assertEqual(tyl.alignedClusters[0], [segmented_messages[0]])
+        tyl.message_tup_clusters = {0: [segmented_messages[0]]}
+        tyl.align_cluster_members()
+        self.assertEqual(len(tyl.aligned_clusters), 1)
+        self.assertEqual(tyl.aligned_clusters[0], [segmented_messages[0]])
 
         # Empty clusters
-        tyl.messageTupClusters = {}
-        tyl.alignClusterMembers()
-        self.assertEqual(tyl.alignedClusters, {})
+        tyl.message_tup_clusters = {}
+        tyl.align_cluster_members()
+        self.assertEqual(tyl.aligned_clusters, {})
 
 
 class TestClusterAlignerSymmetry(unittest.TestCase):
@@ -258,8 +258,8 @@ class TestClusterAlignerSymmetry(unittest.TestCase):
         verify that _pairSimilarity(A, B) == _pairSimilarity(B, A).
         """
         for a, b in itertools.product(self.all_entities, self.all_entities):
-            sim_ab = self.aligner._pairSimilarity(a, b)
-            sim_ba = self.aligner._pairSimilarity(b, a)
+            sim_ab = self.aligner._pair_similarity(a, b)
+            sim_ba = self.aligner._pair_similarity(b, a)
             self.assertTrue(
                 math.isclose(sim_ab, sim_ba, abs_tol=1e-12),
                 f"Asymmetry detected for pair ({type(a).__name__}, {type(b).__name__}): "
@@ -277,8 +277,8 @@ class TestClusterAlignerSymmetry(unittest.TestCase):
         t_small = Template(tuple(ClusterMerger.FC_DYN), [self.segments[1]])
         t_large = Template(tuple(ClusterMerger.FC_DYN), [self.segments[1], self.segments[4], self.segments[5]])
 
-        sim_small_large = self.aligner._pairSimilarity(t_small, t_large)
-        sim_large_small = self.aligner._pairSimilarity(t_large, t_small)
+        sim_small_large = self.aligner._pair_similarity(t_small, t_large)
+        sim_large_small = self.aligner._pair_similarity(t_large, t_small)
 
         self.assertEqual(sim_small_large, sim_large_small)
 
@@ -308,10 +308,10 @@ class TestClusterAlignerSymmetry(unittest.TestCase):
             ]
         }
         aligner = ClusterAligner(aligned_clusters, self.dc)
-        fclassHirsch, statDynFields, statDynValues = aligner.generateHirsch()
+        fclassHirsch, statDynFields, statDynValues = aligner.generate_hirsch()
 
         sim_matrix = numpy.array([
-            [aligner._pairSimilarity(fcK, fcL) for fcL in statDynValues]
+            [aligner._pair_similarity(fcK, fcL) for fcL in statDynValues]
             for fcK in statDynValues
         ])
 

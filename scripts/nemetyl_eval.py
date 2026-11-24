@@ -221,7 +221,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
     )
 
     # 1. Calculate alignment scores and cluster messages
-    tyl.clusterMessages()
+    tyl.cluster_messages()
     inferenceParams = TitleBuilder(tokenizer, seg_res.refinement, seg_res.sigma, tyl.clusterer)
 
     if args.with_plots:
@@ -239,18 +239,18 @@ def _run_full_eval(args: argparse.Namespace) -> int:
         fullClusterReport = write_stage_cluster_reports(
             groundtruth,
             filechecker,
-            tyl.messageObjClusters,
+            tyl.message_obj_clusters,
             inferenceParams,
             run_dir,
             min_csize=min_csize,
         )
 
     # 2. Align cluster members
-    tyl.alignClusterMembers()
+    tyl.align_cluster_members()
 
     # 3. Split clusters based on fields without rare values
     if groundtruth is not None and fullClusterReport is not None:
-        inferenceParams.post_process = tyl.splitClusters(
+        inferenceParams.post_process = tyl.split_clusters(
             runtitle=inferenceParams.dict,
             trace=filechecker.pcapstrippedname,
             clusterPrecisions={
@@ -259,7 +259,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
             output_dir=run_dir,
         )
     else:
-        inferenceParams.post_process = tyl.splitClusters()
+        inferenceParams.post_process = tyl.split_clusters()
 
     if args.with_plots:
         plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plot_title, run_dir)
@@ -268,14 +268,14 @@ def _run_full_eval(args: argparse.Namespace) -> int:
         write_stage_cluster_reports(
             groundtruth,
             filechecker,
-            tyl.messageObjClusters,
+            tyl.message_obj_clusters,
             inferenceParams,
             run_dir,
             min_csize=min_csize,
         )
 
     # 4. Merge clusters based on alignment heuristics
-    inferenceParams.post_process = tyl.mergeClusters()
+    inferenceParams.post_process = tyl.merge_clusters()
 
     if args.with_plots:
         plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plot_title, run_dir)
@@ -284,7 +284,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
         write_stage_cluster_reports(
             groundtruth,
             filechecker,
-            tyl.messageObjClusters,
+            tyl.message_obj_clusters,
             inferenceParams,
             run_dir,
             min_csize=min_csize,
@@ -296,10 +296,10 @@ def _run_full_eval(args: argparse.Namespace) -> int:
         inferenceParams.plot_title,
         seg_res.segmentation_time,
         seg_res.dist_calc_segments_time,
-        tyl.dist_calc_messagesTime,
-        tyl.cluster_params_autoconfTime,
-        tyl.cluster_messagesTime,
-        tyl.align_messagesTime,
+        tyl.dist_calc_messages_time,
+        tyl.cluster_params_autoconf_time,
+        tyl.cluster_messages_time,
+        tyl.align_messages_time,
         report_folder=run_dir,
         script_name="nemetyl_eval.py",
     )
@@ -379,16 +379,16 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
         specimens.message_pool,
         **extract_merging_params(args),
     )
-    tyl.clusterMessages()
+    tyl.cluster_messages()
     inferenceParams = TitleBuilder(tokenizer, seg_res.refinement, seg_res.sigma, tyl.clusterer)
-    tyl.alignClusterMembers()
+    tyl.align_cluster_members()
 
     groundtruth = extract_groundtruth(comparator, enabled=not args.no_groundtruth)
     splitClusterReport: Optional[IndividualClusterReport] = None
     if groundtruth is not None:
         fullClusterReport = IndividualClusterReport(groundtruth, filechecker, reportPath=run_dir)
-        fullClusterReport.write(tyl.messageObjClusters, inferenceParams.dict)
-        inferenceParams.post_process = tyl.splitClusters(
+        fullClusterReport.write(tyl.message_obj_clusters, inferenceParams.dict)
+        inferenceParams.post_process = tyl.split_clusters(
             runtitle=inferenceParams.dict,
             trace=filechecker.pcapstrippedname,
             clusterPrecisions={
@@ -397,24 +397,24 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
             output_dir=run_dir,
         )
         splitClusterReport = IndividualClusterReport(groundtruth, filechecker, reportPath=run_dir)
-        splitClusterReport.write(tyl.messageObjClusters, inferenceParams.dict)
+        splitClusterReport.write(tyl.message_obj_clusters, inferenceParams.dict)
     else:
-        inferenceParams.post_process = tyl.splitClusters()
+        inferenceParams.post_process = tyl.split_clusters()
 
     print("\n" + "=" * 80)
     print("EXPLORATORY STUDY: Cluster-of-Clusters Meta-Clustering via DBSCAN")
     print("=" * 80)
 
-    clusterclusterer = ClusterClusterer(tyl.alignedClusters, dc)
+    clusterclusterer = ClusterClusterer(tyl.aligned_clusters, dc)
     mergeEps, mergeMpts = clusterclusterer.autoconfigure_dbscan()
     print(f"ClusterClusterer autoconfigured parameters: eps = {mergeEps:.3f}, min_samples = {mergeMpts}")
 
-    cluclu, labels, mergeclusterer = clusterclusterer.clusterMessageTypesDBSCAN(mergeEps, min_samples=2)
+    cluclu, labels, mergeclusterer = clusterclusterer.cluster_message_types_dbscan(mergeEps, min_samples=2)
     clusterClustersNoiseless = {k: v for k, v in cluclu.items() if k > -1}
-    mergedClusters = ClusterClusterer.mergeClusteredClusters(clusterClustersNoiseless, tyl.messageObjClusters)
+    mergedClusters = ClusterClusterer.merge_clustered_clusters(clusterClustersNoiseless, tyl.message_obj_clusters)
 
     if splitClusterReport is not None:
-        ClusterClusterer.printShouldMerge(
+        ClusterClusterer.print_should_merge(
             list(clusterClustersNoiseless.values()), splitClusterReport.precision_recall_list
         )
 
@@ -433,7 +433,7 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
         from nemere.visualization.distancesPlotter import DistancesPlotter
 
         typedClusterDummys = []
-        for clun in clusterclusterer.clusterOrder:
+        for clun in clusterclusterer.cluster_order:
             clusta = None
             if clusteredClusterReport is not None:
                 for stats in clusteredClusterReport.precision_recall_list:

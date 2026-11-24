@@ -25,7 +25,7 @@ class ClusterSplitter(object):
     Class to split clusters based on fields without rare values.
     It uses static constraints about what is determined to be a rare value (#__getPivotFieldIds()).
     """
-    exoticValueStats = join(reportFolder, "exotic-values-statistics.csv")
+    exotic_value_stats = join(reportFolder, "exotic-values-statistics.csv")
 
     def __init__(self, fieldLenThresh: int,
                  alignedClusters: Dict[Hashable, List[Tuple[MessageSegment]]],
@@ -55,7 +55,7 @@ class ClusterSplitter(object):
         self.__exoticValueStatsPath = None
 
 
-    def activateCVSout(
+    def activate_csv_out(
         self,
         runtitle: Union[str, Dict],
         trace: str,
@@ -67,7 +67,7 @@ class ClusterSplitter(object):
 
         Example:
             >>> cs = ClusterSplitter(3, {}, {}, None)
-            >>> cs.activateCVSout("test_run", "test_trace.pcap", {0: 1.0})
+            >>> cs.activate_csv_out("test_run", "test_trace.pcap", {0: 1.0})
 
         :param clusterPrecisions:
         :param runtitle:
@@ -83,7 +83,7 @@ class ClusterSplitter(object):
         )
 
 
-    def _writeCSVline(self, aNum: Hashable, clusterSize, exotic, valCounts4fields: Dict[int, Counter]):
+    def _write_csv_line(self, aNum: Hashable, clusterSize, exotic, valCounts4fields: Dict[int, Counter]):
         """
         Writing of the set of lines for one cluster of exotic field statistics to CSV for evaluation.
 
@@ -107,7 +107,7 @@ class ClusterSplitter(object):
             headers = list(infCols.keys()) + headers
             infParams = list(infCols.values())
 
-            stats_path = self.__exoticValueStatsPath or ClusterSplitter.exoticValueStats
+            stats_path = self.__exoticValueStatsPath or ClusterSplitter.exotic_value_stats
             stats_dir = os.path.dirname(os.path.abspath(stats_path))
             os.makedirs(stats_dir, exist_ok=True)
 
@@ -133,7 +133,7 @@ class ClusterSplitter(object):
                         exoticcsv.writerow(fieldParameters + [""] * 10)
 
 
-    def _getPivotFieldIds(self, fields: List[List[MessageSegment]], freqThresh: int, aNum = None):
+    def _get_pivot_field_ids(self, fields: List[List[MessageSegment]], freqThresh: int, aNum = None):
         """
         Determine fields that should be used as pivots to split the cluster. Fields that contain only frequent
         values are returned.
@@ -162,13 +162,13 @@ class ClusterSplitter(object):
                     and not any(cnt <= freqThresh for cnt in valCounts4fields[fidx].values())
             ]
 
-        self._writeCSVline(aNum, len(fields[0]), pivotFieldIds, valCounts4fields)
+        self._write_csv_line(aNum, len(fields[0]), pivotFieldIds, valCounts4fields)
 
         return pivotFieldIds
 
 
     @staticmethod
-    def _addSplit4Cluster(alignedCluster: List[Tuple[MessageSegment]], exotic: List[int]):
+    def _add_split_for_cluster(alignedCluster: List[Tuple[MessageSegment]], exotic: List[int]):
         """
         Create a dict of spilts for the given cluster.
 
@@ -200,7 +200,7 @@ class ClusterSplitter(object):
             assert len(fields[0]) == len(aClu)
 
             print("\nCluster {} of size {} - threshold {:.2f}".format(aNum, len(aClu), numpy.log(len(aClu))))
-            pivotFieldIds = self._getPivotFieldIds(fields, freqThresh, aNum)
+            pivotFieldIds = self._get_pivot_field_ids(fields, freqThresh, aNum)
 
             if len(pivotFieldIds) == 0:
                 if debug:  # print debug info only if we do not split
@@ -211,7 +211,7 @@ class ClusterSplitter(object):
                     print("too many pivot fields:", len(pivotFieldIds))
                 continue  # conditions not met for splitting: next cluster
 
-            self._clusterReplaceMap[aNum] = ClusterSplitter._addSplit4Cluster(
+            self._clusterReplaceMap[aNum] = ClusterSplitter._add_split_for_cluster(
                 self._alignedClusters[aNum], pivotFieldIds)
 
             print("replace cluster", aNum, "by")
@@ -227,7 +227,7 @@ class ClusterSplitter(object):
                 self._messageClusters[newCluLabel] = [msgsegs for msgsegs in self._messageClusters[aNum]
                                                 if msgsegs[0].message in msgs]
 
-                clusteralignment, alignedsegments = self._segmentedMessages.alignMessageType(
+                clusteralignment, alignedsegments = self._segmentedMessages.align_message_type(
                     self._messageClusters[newCluLabel])
                 self._alignedClusters[newCluLabel] = alignedsegments
 
@@ -240,7 +240,7 @@ class ClusterSplitter(object):
 
 
     @property
-    def alignedClusters(self):
+    def aligned_clusters(self):
         """
         :return: Resulting aligned clusters as lists of message segments with gaps in a dict with the label as key.
         """
@@ -250,7 +250,7 @@ class ClusterSplitter(object):
 
 
     @property
-    def messageClusters(self):
+    def message_clusters(self):
         """
         :return: Resulting clusters as lists of messages in a dict with the label as key.
         """
@@ -278,7 +278,7 @@ class RelaxedExoticClusterSplitter(ClusterSplitter):
     """
 
 
-    def _getPivotFieldIds(self, fields: List[List[MessageSegment]], freqThresh: int, aNum = None):
+    def _get_pivot_field_ids(self, fields: List[List[MessageSegment]], freqThresh: int, aNum = None):
         """
         Determine fields that should be used as pivots to split the cluster. Fields that contain mostly frequent
         values and only a minority of exotic values that account for noise are returned.
@@ -309,7 +309,7 @@ class RelaxedExoticClusterSplitter(ClusterSplitter):
                     and not any([set(val.values) == {0} for val in fields[fidx] if val is not None])
             ]
 
-        self._writeCSVline(aNum, clusterSize, preExotic, valCounts4fields)
+        self._write_csv_line(aNum, clusterSize, preExotic, valCounts4fields)
 
         newExotic = list()
         for fidx in preExotic:

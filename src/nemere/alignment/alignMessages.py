@@ -53,7 +53,7 @@ def _calc_nwscores_chunk(pairs_chunk):
     global _worker_hirsch
     results = []
     for c, idx0, idx1, segseq0, segseq1 in pairs_chunk:
-        score = _worker_hirsch.nwScore(segseq0, segseq1)[-1]
+        score = _worker_hirsch.nw_score(segseq0, segseq1)[-1]
         results.append((c, idx0, idx1, score))
     return results
 
@@ -67,12 +67,12 @@ class SegmentedMessages(object):
         self._dc = dc
         # For performance reasons, adjust the value domain of the segment similarity matrix to the score domain here
         # for use in the methods (i. e., _nwScores)
-        self._segmentSimilaritiesScoreDomain = HirschbergOnSegmentSimilarity.scoreDomainSimilarityMatrix(
+        self._segmentSimilaritiesScoreDomain = HirschbergOnSegmentSimilarity.score_domain_similarity_matrix(
             # convert dc.distanceMatrix from being a distance to a similarity measure
             self._dc.similarity_matrix())
         self._segmentedMessages = segmentedMessages  # type: Sequence[Tuple[MessageSegment]]
-        self._similarities = self._calcSimilarityMatrix()
-        self._distances = self._calcDistanceMatrix(self._similarities)
+        self._similarities = self._calc_similarity_matrix()
+        self._distances = self._calc_distance_matrix(self._similarities)
 
     @property
     def messages(self):
@@ -86,7 +86,7 @@ class SegmentedMessages(object):
     def dc(self):
         return self._dc
 
-    def _nwScores(self) -> List[Tuple[Tuple[MessageSegment], Tuple[MessageSegment], float]]:
+    def _nw_scores(self) -> List[Tuple[Tuple[MessageSegment], Tuple[MessageSegment], float]]:
         """
         Calculate the pairwise Needleman-Wunsch alignment score of the segmented messages.
 
@@ -117,7 +117,7 @@ class SegmentedMessages(object):
                 msg1 = self._segmentedMessages[idx1]
                 segseq0 = indexed_messages[idx0]
                 segseq1 = indexed_messages[idx1]
-                nwscores.append((msg0, msg1, hirsch.nwScore(segseq0, segseq1)[-1]))
+                nwscores.append((msg0, msg1, hirsch.nw_score(segseq0, segseq1)[-1]))
                 if c % 1000 == 0:
                     print(" .", end="", flush=True)
         else:
@@ -194,7 +194,7 @@ class SegmentedMessages(object):
         print("finished in {:.2f} seconds.".format(time.time() - timeBegin))
         return nwscores
 
-    def _calcSimilarityMatrix(self) -> numpy.ndarray:
+    def _calc_similarity_matrix(self) -> numpy.ndarray:
         """
         Calculates the similarity matrix for the segmented messages.
 
@@ -225,7 +225,7 @@ class SegmentedMessages(object):
 
         :return:
         """
-        nwscores = self._nwScores()
+        nwscores = self._nw_scores()
         print("Calculate message similarity from alignment scores...")
         similarityMatrix = matrix_from_tpairs(
             nwscores, self._segmentedMessages, incomparable=min(self._score_gap, self._score_match, self._score_mismatch))
@@ -237,7 +237,7 @@ class SegmentedMessages(object):
             similarityMatrix[i, i] = sum(self._segmentSimilaritiesScoreDomain[indices, indices])
         return similarityMatrix
 
-    def _calcDistanceMatrix(self, similarityMatrix: numpy.ndarray, messages: Sequence[Tuple[MessageSegment]] = None) -> numpy.ndarray:
+    def _calc_distance_matrix(self, similarityMatrix: numpy.ndarray, messages: Sequence[Tuple[MessageSegment]] = None) -> numpy.ndarray:
         """
         Calculates the message distance matrix from the message similarity matrix.
         Distances are in the interval [0, 100].
@@ -293,7 +293,7 @@ class SegmentedMessages(object):
         assert distanceMatrix.min() >= 0, "prevent negative values for highly mismatching messages"
         return distanceMatrix
 
-    def clusterMessageTypesHDBSCAN(self, min_cluster_size=2) -> Tuple[Dict[int, List[Tuple[MessageSegment]]], numpy.ndarray, HDBSCAN]:
+    def cluster_message_types_hdbscan(self, min_cluster_size=2) -> Tuple[Dict[int, List[Tuple[MessageSegment]]], numpy.ndarray, HDBSCAN]:
         """
         HDBSCAN clustering of messages using the pairwise distances calculated before.
 
@@ -309,7 +309,7 @@ class SegmentedMessages(object):
             messageClusters.setdefault(label, list()).append(msg)
         return messageClusters, clusterer.labels_, clusterer
 
-    def clusterMessageTypesDBSCAN(self, eps=0.5, min_samples=2) -> Tuple[Dict[int, List[Tuple[MessageSegment]]], numpy.ndarray, DBSCAN]:
+    def cluster_message_types_dbscan(self, eps=0.5, min_samples=2) -> Tuple[Dict[int, List[Tuple[MessageSegment]]], numpy.ndarray, DBSCAN]:
         """
         DBSCAN clustering of messages using the pairwise distances calculated before.
 
@@ -326,7 +326,7 @@ class SegmentedMessages(object):
             messageClusters.setdefault(label, list()).append(msg)
         return messageClusters, clusterer.labels_, clusterer
 
-    def similaritiesSubset(self, clusterI: Sequence[Tuple[MessageSegment]], clusterJ: Sequence[Tuple[MessageSegment]] = None):
+    def similarities_subset(self, clusterI: Sequence[Tuple[MessageSegment]], clusterJ: Sequence[Tuple[MessageSegment]] = None):
         """
         Returns the subset of the message similarity matrix representing the similarities between the elements in clusterI
         and the elements in clusterJ.
@@ -356,7 +356,7 @@ class SegmentedMessages(object):
 
         return numpy.ascontiguousarray(self._similarities[numpy.ix_(idx_i, idx_j)])
 
-    def alignMessageType(self, msgcluster: List[Tuple[MessageSegment]]) \
+    def align_message_type(self, msgcluster: List[Tuple[MessageSegment]]) \
             -> Tuple[numpy.ndarray, List[Tuple[Union[None, MessageSegment]]]]:
         """
         Align all messages in a cluster.
@@ -381,7 +381,7 @@ class SegmentedMessages(object):
         Calculate message alignment scores for 3 messages and 3 pairs ...
         finished in ... seconds.
         Calculate message similarity from alignment scores...
-        >>> clualn, segaln = sm.alignMessageType([m0, m1, m2])
+        >>> clualn, segaln = sm.align_message_type([m0, m1, m2])
         >>> clualn  # doctest: +NORMALIZE_WHITESPACE
         array([[ 5,  6,  7,  8],
                [ 0,  1, -1,  2],
@@ -397,7 +397,7 @@ class SegmentedMessages(object):
 
         # calculate the sum of distances from each message to each other message in the cluster
         # subdist = self.distancesSubset(msgcluster)
-        subdist = self._calcDistanceMatrix(self.similaritiesSubset(msgcluster), messages=msgcluster)
+        subdist = self._calc_distance_matrix(self.similarities_subset(msgcluster), messages=msgcluster)
         sumOfDistances = [sum(row) for row in subdist]
         # find the most central element in the cluster (the "most common message")
         commonidx = sumOfDistances.index(min(sumOfDistances))
@@ -498,174 +498,174 @@ class TypeIdentificationByAlignment(object):
         """
         self._dc, self._segmentedMessages = dc, segmentedMessages
         self._tokenizer, self._messagePool = tokenizer, messagePool
-        self.mismatchGrace = mismatchGrace
-        self.chainMergeRatio = chainMergeRatio
-        self.maxGapRatio = maxGapRatio
-        self.dynStaDistThreshold = dynStaDistThreshold
-        self.staMismatchDistThreshold = staMismatchDistThreshold
+        self.mismatch_grace = mismatchGrace
+        self.chain_merge_ratio = chainMergeRatio
+        self.max_gap_ratio = maxGapRatio
+        self.dyn_sta_dist_threshold = dynStaDistThreshold
+        self.sta_mismatch_dist_threshold = staMismatchDistThreshold
         self.mmg = mmg
         self.sm = None  # type: Union[None, SegmentedMessages]
         self.eps = None  # type: Union[None, float]
-        self.messageTupClusters = None  # type: Union[None, Dict[int, List[Tuple[MessageSegment]]]]
-        self.messageObjClusters = None  # type: Union[None, Dict[int, List[RawMessage]]]
+        self.message_tup_clusters = None  # type: Union[None, Dict[int, List[Tuple[MessageSegment]]]]
+        self.message_obj_clusters = None  # type: Union[None, Dict[int, List[RawMessage]]]
         self.labels = None  # type: Union[None, numpy.ndarray]
         self.clusterer = None  # type: Union[None, DBSCAN]
-        self.alignedClusters = None  # type: Union[None, Dict[int, List[Tuple[MessageSegment]]]]
+        self.aligned_clusters = None  # type: Union[None, Dict[int, List[Tuple[MessageSegment]]]]
 
-        self.dist_calc_messagesTime = None  # type: Union[None, float]
-        self.cluster_params_autoconfTime = None  # type: Union[None, float]
-        self.cluster_messagesTime = None  # type: Union[None, float]
-        self.align_messagesTime = None  # type: Union[None, float]
+        self.dist_calc_messages_time = None  # type: Union[None, float]
+        self.cluster_params_autoconf_time = None  # type: Union[None, float]
+        self.cluster_messages_time = None  # type: Union[None, float]
+        self.align_messages_time = None  # type: Union[None, float]
 
     @property
-    def _isNemesys(self):
+    def _is_nemesys(self):
         return self._tokenizer[:7] == "nemesys"
 
     @property
-    def _isTshark(self):
+    def _is_tshark(self):
         return self._tokenizer == "tshark"
 
-    def clusterMessages(self):
+    def cluster_messages(self):
         """
         Calculate Alignment-Score and CLUSTER messages
         """
         print("Calculate distance for {} messages...".format(len(self._segmentedMessages)))
 
-        self.dist_calc_messagesTime = time.time()
+        self.dist_calc_messages_time = time.time()
         self.sm = SegmentedMessages(self._dc, self._segmentedMessages)
-        self.dist_calc_messagesTime = time.time() - self.dist_calc_messagesTime
+        self.dist_calc_messages_time = time.time() - self.dist_calc_messages_time
 
         print('Clustering messages...')
-        self.cluster_params_autoconfTime = time.time()
+        self.cluster_params_autoconf_time = time.time()
         self.eps, min_samples = self.sm.autoconfigure_dbscan()
-        self.cluster_params_autoconfTime = time.time() - self.cluster_params_autoconfTime
-        if self._isNemesys:
+        self.cluster_params_autoconf_time = time.time() - self.cluster_params_autoconf_time
+        if self._is_nemesys:
             self.eps *= .8
-        self.cluster_messagesTime = time.time()
-        self.messageTupClusters, self.labels, self.clusterer = \
-            self.sm.clusterMessageTypesDBSCAN(eps=self.eps, min_samples=3)
+        self.cluster_messages_time = time.time()
+        self.message_tup_clusters, self.labels, self.clusterer = \
+            self.sm.cluster_message_types_dbscan(eps=self.eps, min_samples=3)
         # messageClusters, labels, clusterer = sm.clusterMessageTypesHDBSCAN()
-        self.cluster_messagesTime = time.time() - self.cluster_messagesTime
+        self.cluster_messages_time = time.time() - self.cluster_messages_time
 
         # clusters as label to message object mapping
-        self.messageObjClusters = {lab : [self._messagePool[element[0].message] for element in segseq]
-                            for lab, segseq in self.messageTupClusters.items()}
+        self.message_obj_clusters = {lab : [self._messagePool[element[0].message] for element in segseq]
+                            for lab, segseq in self.message_tup_clusters.items()}
         # # # # # # # # # # # # # # # # # # # # # # # #
 
-    def alignClusterMembers(self, max_workers: Optional[int] = None):
+    def align_cluster_members(self, max_workers: Optional[int] = None):
         """
         ALIGN cluster members concurrently across disjoint clusters.
 
         :param max_workers: Optional maximum number of concurrent workers for parallel alignment of clusters.
         """
-        assert isinstance(self.sm, SegmentedMessages) and isinstance(self.messageTupClusters, dict), \
+        assert isinstance(self.sm, SegmentedMessages) and isinstance(self.message_tup_clusters, dict), \
             "clusterMessages() must have run before alignClusterMembers()" 
 
-        self.align_messagesTime = time.time()
-        self.alignedClusters = dict()
+        self.align_messages_time = time.time()
+        self.aligned_clusters = dict()
         # alignedClustersHex = dict()
         print("Align each cluster...")
-        clusters_to_align = list(self.messageTupClusters.items())
+        clusters_to_align = list(self.message_tup_clusters.items())
         if len(clusters_to_align) <= 1 or (max_workers is not None and max_workers <= 1):
             for clunu, msgcluster in clusters_to_align:  # type: int, List[Tuple[MessageSegment]]
-                clusteralignment, alignedsegments = self.sm.alignMessageType(msgcluster)
-                self.alignedClusters[clunu] = alignedsegments
+                clusteralignment, alignedsegments = self.sm.align_message_type(msgcluster)
+                self.aligned_clusters[clunu] = alignedsegments
         else:
             import concurrent.futures
             workers = max_workers if max_workers is not None else min(32, (os.cpu_count() or 1) + 4)
             with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
                 future_to_clunu = {
-                    executor.submit(self.sm.alignMessageType, msgcluster): clunu
+                    executor.submit(self.sm.align_message_type, msgcluster): clunu
                     for clunu, msgcluster in clusters_to_align
                 }
                 for future in concurrent.futures.as_completed(future_to_clunu):
                     clunu = future_to_clunu[future]
                     clusteralignment, alignedsegments = future.result()
-                    self.alignedClusters[clunu] = alignedsegments
+                    self.aligned_clusters[clunu] = alignedsegments
         print()
-        self.align_messagesTime = time.time() - self.align_messagesTime
+        self.align_messages_time = time.time() - self.align_messages_time
         # # # # # # # # # # # # # # # # # # # # # # # #
 
-    def splitClusters(self, **kwargs):
+    def split_clusters(self, **kwargs):
         """
         SPLIT clusters based on fields without rare values
 
         :param kwargs: if kwargs are set, they are used to activate CVS output at RelaxedExoticClusterSplitter.
             see nemere.alignment.clusterSplitting.ClusterSplitter.activateCVSout()
         """
-        assert isinstance(self.alignedClusters, dict) and isinstance(self.messageTupClusters, dict) \
+        assert isinstance(self.aligned_clusters, dict) and isinstance(self.message_tup_clusters, dict) \
                and isinstance(self.sm, SegmentedMessages), "alignClusterMembers() must have run before splitClusters()"
 
         from nemere.alignment.clusterSplitting import RelaxedExoticClusterSplitter
-        cSplitter = RelaxedExoticClusterSplitter(6 if not self._isTshark else 3,
-                                    self.alignedClusters, self.messageTupClusters, self.sm)
+        cSplitter = RelaxedExoticClusterSplitter(6 if not self._is_tshark else 3,
+                                    self.aligned_clusters, self.message_tup_clusters, self.sm)
         if kwargs:
-            cSplitter.activateCVSout(**kwargs)
+            cSplitter.activate_csv_out(**kwargs)
         # IN-PLACE split of clusters in alignedClusters and messageClusters
         cSplitter.split()
         # update dependent vars
         self.labels = cSplitter.labels
-        self.messageObjClusters = {lab: [self._messagePool[element[0].message] for element in segseq]
-                              for lab, segseq in self.messageTupClusters.items()}
+        self.message_obj_clusters = {lab: [self._messagePool[element[0].message] for element in segseq]
+                              for lab, segseq in self.message_tup_clusters.items()}
         # # # # # # # # # # # # # # # # # # # # # # # #
         return "split"
 
-    def mergeClusters(self):
+    def merge_clusters(self):
         """
         Check for cluster MERGE candidates
         """
-        assert isinstance(self.alignedClusters, dict) and isinstance(self.messageTupClusters, dict) \
+        assert isinstance(self.aligned_clusters, dict) and isinstance(self.message_tup_clusters, dict) \
                and isinstance(self._dc, DistanceCalculator), "splitClusters() must have run before mergeClusters()"
 
         from nemere.alignment.clusterMerging import ClusterMerger
         print("Check for cluster merge candidates...")
         # ClusterMerger
         clustermerger = ClusterMerger(
-            self.alignedClusters, self._dc, self.messageTupClusters,
-            mismatchGrace=self.mismatchGrace,
-            chainMergeRatio=self.chainMergeRatio,
-            maxGapRatio=self.maxGapRatio,
-            dynStaDistThreshold=self.dynStaDistThreshold,
-            staMismatchDistThreshold=self.staMismatchDistThreshold,
+            self.aligned_clusters, self._dc, self.message_tup_clusters,
+            mismatchGrace=self.mismatch_grace,
+            chainMergeRatio=self.chain_merge_ratio,
+            maxGapRatio=self.max_gap_ratio,
+            dynStaDistThreshold=self.dyn_sta_dist_threshold,
+            staMismatchDistThreshold=self.sta_mismatch_dist_threshold,
             mmg=self.mmg,
         )
-        self.messageTupClusters = clustermerger.merge(self._isNemesys)
-        self.messageObjClusters = {lab: [self._messagePool[element[0].message] for element in segseq]
-                              for lab, segseq in self.messageTupClusters.items()}
-        map2label = {msg: lab for lab, msglist in self.messageObjClusters.items() for msglist in [msglist] for msg in msglist}
+        self.message_tup_clusters = clustermerger.merge(self._is_nemesys)
+        self.message_obj_clusters = {lab: [self._messagePool[element[0].message] for element in segseq]
+                              for lab, segseq in self.message_tup_clusters.items()}
+        map2label = {msg: lab for lab, msglist in self.message_obj_clusters.items() for msglist in [msglist] for msg in msglist}
         self.labels = numpy.array([map2label[self._messagePool[msg[0].message]] for msg in self._segmentedMessages])
 
         # Realign merged cluster chains against the consensus matrix
         print("Realign merged clusters...")
         newAlignedClusters = dict()
         realign_needed = []
-        for clunu, msgcluster in self.messageTupClusters.items():
-            if clunu in self.alignedClusters and len(msgcluster) == len(self.alignedClusters[clunu]):
-                newAlignedClusters[clunu] = self.alignedClusters[clunu]
+        for clunu, msgcluster in self.message_tup_clusters.items():
+            if clunu in self.aligned_clusters and len(msgcluster) == len(self.aligned_clusters[clunu]):
+                newAlignedClusters[clunu] = self.aligned_clusters[clunu]
             else:
                 realign_needed.append((clunu, msgcluster))
 
         if len(realign_needed) <= 1:
             for clunu, msgcluster in realign_needed:
-                clusteralignment, alignedsegments = self.sm.alignMessageType(msgcluster)
+                clusteralignment, alignedsegments = self.sm.align_message_type(msgcluster)
                 newAlignedClusters[clunu] = alignedsegments
         else:
             import concurrent.futures
             with concurrent.futures.ThreadPoolExecutor() as executor:
                 future_to_clunu = {
-                    executor.submit(self.sm.alignMessageType, msgcluster): clunu
+                    executor.submit(self.sm.align_message_type, msgcluster): clunu
                     for clunu, msgcluster in realign_needed
                 }
                 for future in concurrent.futures.as_completed(future_to_clunu):
                     clunu = future_to_clunu[future]
                     clusteralignment, alignedsegments = future.result()
                     newAlignedClusters[clunu] = alignedsegments
-        self.alignedClusters = newAlignedClusters
+        self.aligned_clusters = newAlignedClusters
 
         # # # # # # # # # # # # # # # # # # # # # # # #
         return "split+merged"
 
-    def clusterAlignSplitMerge(self, max_workers: Optional[int] = None):
+    def cluster_align_split_merge(self, max_workers: Optional[int] = None):
         """
         This is the main function that implements all steps of the NEMETYL method.
         Find all results in this obejct instances attributes.
@@ -676,10 +676,10 @@ class TypeIdentificationByAlignment(object):
         :param max_workers: Optional maximum number of concurrent workers for parallel alignment of clusters.
         """
         # Calculate Alignment-Score and CLUSTER messages
-        self.clusterMessages()
+        self.cluster_messages()
         # ALIGN cluster members
-        self.alignClusterMembers(max_workers=max_workers)
+        self.align_cluster_members(max_workers=max_workers)
         # SPLIT clusters based on fields without rare values (internally realigns split subclusters)
-        self.splitClusters()
+        self.split_clusters()
         # Check for cluster MERGE candidates (realigns merged cluster chains against consensus matrix)
-        self.mergeClusters()
+        self.merge_clusters()

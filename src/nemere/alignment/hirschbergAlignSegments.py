@@ -26,7 +26,7 @@ class Alignment(ABC):
         if similaritiesScoreDomain:
             self._similarities = similarityMatrix
         else:
-            self._similarities = type(self).scoreDomainSimilarityMatrix(similarityMatrix,
+            self._similarities = type(self).score_domain_similarity_matrix(similarityMatrix,
                                                                         self.score_mismatch, self.score_match)
         """
         matrix of similarities: higher values denote closer match
@@ -36,7 +36,7 @@ class Alignment(ABC):
         """
 
     @staticmethod
-    def scoreDomainSimilarityMatrix(similarityMatrix, score_mismatch=SCORE_MISMATCH, score_match=SCORE_MATCH, out=None):
+    def score_domain_similarity_matrix(similarityMatrix, score_mismatch=SCORE_MISMATCH, score_match=SCORE_MATCH, out=None):
         if score_mismatch == Alignment.SCORE_MISMATCH and score_match == Alignment.SCORE_MATCH:
             return similarityMatrix
         factor = score_match - score_mismatch
@@ -116,8 +116,8 @@ class HirschbergOnSegmentSimilarity(Alignment):
             return haligned
         else:
             xmid = len(message0) // 2
-            scoreL = self.nwScore(message0[:xmid], message1)
-            scoreR = self.nwScore(message0[:xmid - 1:-1], message1[::-1])
+            scoreL = self.nw_score(message0[:xmid], message1)
+            scoreR = self.nw_score(message0[:xmid - 1:-1], message1[::-1])
             scoreSum = scoreL[::-1] + scoreR  # vector sum of both alignments
             ymid = scoreSum.shape[0] - numpy.argmax(scoreSum) - 1  # last maximum to resemble NW more literally
             # # original:
@@ -142,7 +142,7 @@ class HirschbergOnSegmentSimilarity(Alignment):
         return messageA, messageB
 
 
-    def nwScore(self, tokensX: List[int], tokensY: List[int]) -> numpy.ndarray:
+    def nw_score(self, tokensX: List[int], tokensY: List[int]) -> numpy.ndarray:
         """
         Calculate a Needleman-Wunsch score for two lists of tokens.
 
@@ -157,7 +157,7 @@ class HirschbergOnSegmentSimilarity(Alignment):
         >>> m0 = [2,4,3,0]
         >>> m1 = [1,4,0]
         >>> hirsch = HirschbergOnSegmentSimilarity(simtx)
-        >>> print(hirsch.nwScore(m0, m1))
+        >>> print(hirsch.nw_score(m0, m1))
         [-4.  -2.   3.9  9.9]
 
         :param tokensX: List of indices in the similarity matrix, representing message X
@@ -224,7 +224,7 @@ class NWonSegmentSimilarity(Alignment):
         #
         # from pseudo code on https://en.wikipedia.org/wiki/Needleman%E2%80%93Wunsch_algorithm
 
-        scores = self._scoreMatrix(message0, message1)
+        scores = self._score_matrix(message0, message1)
 
         alignmentA = []
         alignmentB = []
@@ -258,7 +258,7 @@ class NWonSegmentSimilarity(Alignment):
         return alignmentA[::-1], alignmentB[::-1]
 
 
-    def _scoreMatrix(self, message0, message1):
+    def _score_matrix(self, message0, message1):
         scores = numpy.empty([len(message0)+1, len(message1)+1])
         scores[0,] = [j * self.score_gap for j in range(scores.shape[1])]  # alternatively: constant 0
         scores[:,0] = [i * self.score_gap for i in range(scores.shape[0])]  # alternatively: constant 0

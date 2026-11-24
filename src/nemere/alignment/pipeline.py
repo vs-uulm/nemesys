@@ -391,7 +391,7 @@ def write_alignments_csv(
     with open(csvpath, "w", newline="", encoding="utf-8") as csvfile:
         symbolcsv = csv.writer(csvfile)
         symbolcsv.writerow(["Cluster", "Type", "frame.time_epoch", "Field", "Alignment"])
-        for clunu, clusg in tyl.alignedClusters.items():
+        for clunu, clusg in tyl.aligned_clusters.items():
             rows = []
             for msg in clusg:
                 first_seg = next(seg for seg in msg if seg is not None)

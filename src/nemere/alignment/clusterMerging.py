@@ -21,10 +21,10 @@ class ClusterAligner(object):
     FC_GAP = "GAP"
 
     def __init__(self, alignedClusters: Dict[int, List], dc: DistanceCalculator):
-        self.alignedClusters = alignedClusters
+        self.aligned_clusters = alignedClusters
         self.dc = dc
 
-    def _pairSimilarity(self, fcK: Union[Template, MessageSegment], fcL: Union[Template, MessageSegment],
+    def _pair_similarity(self, fcK: Union[Template, MessageSegment], fcL: Union[Template, MessageSegment],
                         dc: DistanceCalculator = None) -> float:
         """
         Calculate symmetric similarity between two field classes (Templates or MessageSegments).
@@ -54,9 +54,9 @@ class ClusterAligner(object):
             return float(1.0 - calc.pair_distance(fcK, fcL) * mod)
         return 0.0
 
-    def generateHirsch(self, mmg=(0, -1, 5)):
+    def generate_hirsch(self, mmg=(0, -1, 5)):
         """Generate Hirschberg aligner on symmetric field class similarity matrix."""
-        alignedFields = {clunu: [field for field in zip(*cluelms)] for clunu, cluelms in self.alignedClusters.items() if
+        alignedFields = {clunu: [field for field in zip(*cluelms)] for clunu, cluelms in self.aligned_clusters.items() if
                          clunu != -1}
         statDynFields = dict()
         for clunu, alfi in alignedFields.items():
@@ -76,7 +76,7 @@ class ClusterAligner(object):
         statDynValues = list(set(chain.from_iterable(statDynFields.values())))
 
         fcSimMatrix = numpy.array([[
-            self._pairSimilarity(fcK, fcL)
+            self._pair_similarity(fcK, fcL)
             for fcL in statDynValues] for fcK in statDynValues])
 
         # fcdc = DistanceCalculator(statDynValues)
@@ -87,7 +87,7 @@ class ClusterAligner(object):
 
 
     @staticmethod
-    def printShouldMerge(connectedClusters: Iterable[Iterable[int]], clusterStats):   # clusters: Iterable[Tuple[int, int]]
+    def print_should_merge(connectedClusters: Iterable[Iterable[int]], clusterStats):   # clusters: Iterable[Tuple[int, int]]
         print("connected:", connectedClusters)
 
         print("should merge:")
@@ -146,21 +146,21 @@ class ClusterMerger(ClusterAligner):
                  staMismatchDistThreshold: float = 0.1,
                  mmg: Tuple[int, int, int] = (0, -1, 5)):
         super().__init__(alignedClusters, dc)
-        self.messageTuplesClusters = messageTuplesClusters
-        self.mismatchGrace = mismatchGrace
-        self.chainMergeRatio = chainMergeRatio
-        self.maxGapRatio = maxGapRatio
-        self.dynStaDistThreshold = dynStaDistThreshold
-        self.staMismatchDistThreshold = staMismatchDistThreshold
+        self.message_tuples_clusters = messageTuplesClusters
+        self.mismatch_grace = mismatchGrace
+        self.chain_merge_ratio = chainMergeRatio
+        self.max_gap_ratio = maxGapRatio
+        self.dyn_sta_dist_threshold = dynStaDistThreshold
+        self.sta_mismatch_dist_threshold = staMismatchDistThreshold
         self.mmg = mmg
 
     # # # # # # # # # # # # # # # # # # #
     # An experimentation protocol for design decisions exists!
     # # # # # # # # # # # # # # # # # # #
-    def _alignFieldClasses(self, mmg=None):
+    def _align_field_classes(self, mmg=None):
         if mmg is None:
             mmg = self.mmg
-        fclassHirsch, statDynFields, statDynValues = self.generateHirsch(mmg)
+        fclassHirsch, statDynFields, statDynValues = self.generate_hirsch(mmg)
 
         statDynValuesMap = {sdv: idx for idx, sdv in enumerate(statDynValues)}
         statDynIndices = {clunu: [statDynValuesMap[fc] for fc in sdf] for clunu, sdf in statDynFields.items()}
@@ -176,7 +176,7 @@ class ClusterMerger(ClusterAligner):
         # IPython.embed()
         return alignedFieldClasses
 
-    def _gapMerging4nemesys(self, alignedFieldClasses):
+    def _gap_merging_for_nemesys(self, alignedFieldClasses):
         from tabulate import tabulate
         import IPython
 
@@ -273,10 +273,10 @@ class ClusterMerger(ClusterAligner):
                 alignedFieldClassesRefined[cluPair] = alignedFieldClasses[cluPair]
         return alignedFieldClassesRefined
 
-    def _generateMatchingConditions(self, alignedFieldClasses):
-        return self._generateMatchingConditionsAlt1(alignedFieldClasses)
+    def _generate_matching_conditions(self, alignedFieldClasses):
+        return self._generate_matching_conditions_alt1(alignedFieldClasses)
 
-    def _generateMatchingConditionsAlt1(self, alignedFieldClasses):
+    def _generate_matching_conditions_alt1(self, alignedFieldClasses):
         """
         fixed threshold for DYN-STA mix: 0.7 > afcA.distToNearest(afcB)
 
@@ -295,20 +295,20 @@ class ClusterMerger(ClusterAligner):
                                                                                                 afcA.base_segments],
              isinstance(afcB, Template) and isinstance(afcA, MessageSegment) and afcA.bytes in [bs.bytes for bs in
                                                                                                 afcB.base_segments],
-             self.dynStaDistThreshold > afcA.dist_to_nearest(afcB, self.dc)
+             self.dyn_sta_dist_threshold > afcA.dist_to_nearest(afcB, self.dc)
                  if isinstance(afcA, Template) and isinstance(afcB, MessageSegment)
-                 else self.dynStaDistThreshold > afcB.dist_to_nearest(afcA, self.dc)
+                 else self.dyn_sta_dist_threshold > afcB.dist_to_nearest(afcA, self.dc)
                  if isinstance(afcB, Template) and isinstance(afcA, MessageSegment)
                  else False,
 
-             self.mismatchGrace > self.dc.pair_distance(afcA, afcB)
+             self.mismatch_grace > self.dc.pair_distance(afcA, afcB)
                  if isinstance(afcA, MessageSegment) and isinstance(afcB, MessageSegment)
                  else False
              )
             for afcA, afcB in zip(*alignedFieldClasses[(clunuA, clunuB)])
         ] for clunuA, clunuB in alignedFieldClasses.keys()}
 
-    def _generateMatchingConditionsAlt2(self, alignedFieldClasses):
+    def _generate_matching_conditions_alt2(self, alignedFieldClasses):
         """
         alternative dynamic threshold for DYN-STA mix: dist(STA, DYN.medoid) <= DYN.maxDistToMedoid()
 
@@ -330,15 +330,15 @@ class ClusterMerger(ClusterAligner):
                                                                                                 afcA.base_segments],
              isinstance(afcB, Template) and isinstance(afcA, MessageSegment) and afcA.bytes in [bs.bytes for bs in
                                                                                                 afcB.base_segments],
-             (afcA.max_dist_to_medoid(self.dc) + (1 - afcA.max_dist_to_medoid(self.dc)) * self.mismatchGrace >
+             (afcA.max_dist_to_medoid(self.dc) + (1 - afcA.max_dist_to_medoid(self.dc)) * self.mismatch_grace >
                    self.dc.pair_distance(afcA.medoid, afcB))
                  if isinstance(afcA, Template) and isinstance(afcB, MessageSegment)
-                 else (afcB.max_dist_to_medoid(self.dc) + (1 - afcB.max_dist_to_medoid(self.dc)) * self.mismatchGrace >
+                 else (afcB.max_dist_to_medoid(self.dc) + (1 - afcB.max_dist_to_medoid(self.dc)) * self.mismatch_grace >
                        self.dc.pair_distance(afcB.medoid, afcA))
                  if isinstance(afcB, Template) and isinstance(afcA, MessageSegment)
                  else False,
 
-             self.mismatchGrace > self.dc.pair_distance(afcA, afcB)
+             self.mismatch_grace > self.dc.pair_distance(afcA, afcB)
                  if isinstance(afcA, MessageSegment) and isinstance(afcB, MessageSegment)
                  else False
              )
@@ -346,7 +346,7 @@ class ClusterMerger(ClusterAligner):
         ] for clunuA, clunuB in alignedFieldClasses.keys()}
 
     @staticmethod
-    def _selectMatchingClusters(alignedFieldClasses, matchingConditions):
+    def _select_matching_clusters(alignedFieldClasses, matchingConditions):
 
         def lenAndTrue(boolist, length=2, truths=0):
             return len(boolist) <= length and len([a for a in boolist if a]) > truths
@@ -421,7 +421,7 @@ class ClusterMerger(ClusterAligner):
               # or onlyMSdistMatch(clunuA, clunuB)
         ]
 
-    def _mergeClusters(self, messageClusters, clusterStats, alignedFieldClasses,
+    def _merge_clusters(self, messageClusters, clusterStats, alignedFieldClasses,
                        matchingClusters, matchingConditions):
         import IPython
         from tabulate import tabulate
@@ -431,7 +431,7 @@ class ClusterMerger(ClusterAligner):
         remDue2gaps = [
             clunuAB for clunuAB in matchingClusters
             if not len([True for a in matchingConditions[clunuAB][1:] if a[0] == True or a[1] == True])
-                   <= numpy.ceil(self.maxGapRatio * len(matchingConditions[clunuAB][1:]))
+                   <= numpy.ceil(self.max_gap_ratio * len(matchingConditions[clunuAB][1:]))
         ]
         print("\nremove due to more than 40% gaps:")
         print(tabulate(
@@ -519,7 +519,7 @@ class ClusterMerger(ClusterAligner):
                             # set the current static value to the STA-field values for the DYN template
                             staValues[dynT] = custva
                             clunuPairs[dynT] = clunuPair
-                        elif staValues[dynT].values != custva.values and self.dc.pair_distance(staValues[dynT], custva) > self.staMismatchDistThreshold:
+                        elif staValues[dynT].values != custva.values and self.dc.pair_distance(staValues[dynT], custva) > self.sta_mismatch_dist_threshold:
                             #
                             # staMismatch = True
                             #
@@ -562,7 +562,7 @@ class ClusterMerger(ClusterAligner):
         dracula.add_edges_from(set(matchingClusters) - set(removeFromMatchingClusters))
         connectedDracula = list(connected_components(dracula))
         for clusterChain in connectedDracula:
-            if len(clusterChain) > self.chainMergeRatio * len(self.alignedClusters):
+            if len(clusterChain) > self.chain_merge_ratio * len(self.aligned_clusters):
                 for clunu in clusterChain:
                     for remainingPair in set(matchingClusters) - set(removeFromMatchingClusters):
                         if clunu in remainingPair:
@@ -583,7 +583,7 @@ class ClusterMerger(ClusterAligner):
 
         # for statistics
         if clusterStats is not None:
-            missedmerges = ClusterClusterer.printShouldMerge(connectedClusters, clusterStats)
+            missedmerges = ClusterClusterer.print_should_merge(connectedClusters, clusterStats)
             missedmergepairs = [k for k in remainingClusters if any(
                 [k[0] in mc and k[1] in mc or
                  k[0] in mc and k[1] in chain.from_iterable([cc for cc in connectedClusters if k[0] in cc]) or
@@ -601,12 +601,12 @@ class ClusterMerger(ClusterAligner):
 
     def merge(self, forNemesys=False, clusterStats=None, mmg=None):
         mmg_val = self.mmg if mmg is None else mmg
-        alignedFieldClasses = self._alignFieldClasses(mmg_val)
+        alignedFieldClasses = self._align_field_classes(mmg_val)
         if forNemesys:
-            alignedFieldClasses = self._gapMerging4nemesys(alignedFieldClasses)
-        matchingConditions = self._generateMatchingConditions(alignedFieldClasses)
-        matchingClusters = ClusterMerger._selectMatchingClusters(alignedFieldClasses, matchingConditions)
-        return self._mergeClusters(self.messageTuplesClusters, clusterStats, alignedFieldClasses,
+            alignedFieldClasses = self._gap_merging_for_nemesys(alignedFieldClasses)
+        matchingConditions = self._generate_matching_conditions(alignedFieldClasses)
+        matchingClusters = ClusterMerger._select_matching_clusters(alignedFieldClasses, matchingConditions)
+        return self._merge_clusters(self.message_tuples_clusters, clusterStats, alignedFieldClasses,
                                    matchingClusters, matchingConditions)
 
 
@@ -614,25 +614,25 @@ class ClusterClusterer(ClusterAligner):
 
     def __init__(self, alignedClusters: Dict[int, List], dc: DistanceCalculator):
         super().__init__(alignedClusters, dc)
-        self.clusterOrder = [clunu for clunu in sorted(alignedClusters.keys(), key=lambda x: str(x)) if str(clunu) != "-1"]
-        self.distances = self.calcClusterDistances()
+        self.cluster_order = [clunu for clunu in sorted(alignedClusters.keys(), key=lambda x: str(x)) if str(clunu) != "-1"]
+        self.distances = self.calc_cluster_distances()
 
-    def calcClusterDistances(self, mmg=(0, -1, 5)):
+    def calc_cluster_distances(self, mmg=(0, -1, 5)):
         from nemere.inference.segmentHandler import matrix_from_tpairs
 
-        fclassHirsch, statDynFields, statDynValues = self.generateHirsch(mmg)
+        fclassHirsch, statDynFields, statDynValues = self.generate_hirsch(mmg)
 
         statDynValuesMap = {sdv: idx for idx, sdv in enumerate(statDynValues)}
         statDynIndices = {clunu: [statDynValuesMap[fc] for fc in sdf] for clunu, sdf in statDynFields.items()}
 
-        clusterpairs = combinations(self.clusterOrder, 2)   # self.clusterOrder = sorted(statDynFields.keys())
-        nwscores = [(clunuA, clunuB, fclassHirsch.nwScore(statDynIndices[clunuA], statDynIndices[clunuB])[-1])
+        clusterpairs = combinations(self.cluster_order, 2)   # self.clusterOrder = sorted(statDynFields.keys())
+        nwscores = [(clunuA, clunuB, fclassHirsch.nw_score(statDynIndices[clunuA], statDynIndices[clunuB])[-1])
                             for clunuA, clunuB in clusterpairs]
 
         # arrange similarity matrix from nwscores
-        similarityMatrix = matrix_from_tpairs(nwscores, self.clusterOrder)
+        similarityMatrix = matrix_from_tpairs(nwscores, self.cluster_order)
         # fill diagonal with max similarity per pair
-        for ij, clu in enumerate(self.clusterOrder):
+        for ij, clu in enumerate(self.cluster_order):
             # The max similarity for a pair is len(shorter) * self._score_match
             # see Netzob for reference
             similarityMatrix[ij,ij] = len(statDynIndices[clu]) * fclassHirsch.score_match
@@ -647,7 +647,7 @@ class ClusterClusterer(ClusterAligner):
                     # the diagonals contain the max score match for the pair, calculated in _calcSimilarityMatrix
                     similarityMatrix[i, i], similarityMatrix[j, j]
                 )
-                minDim = min(len(statDynIndices[self.clusterOrder[i]]), len(statDynIndices[self.clusterOrder[j]]))
+                minDim = min(len(statDynIndices[self.cluster_order[i]]), len(statDynIndices[self.cluster_order[j]]))
                 base[i, j] = minScore * minDim
 
         distanceMatrix = 100 - 100 * ((similarityMatrix - base) / (maxScore - base))
@@ -696,16 +696,16 @@ class ClusterClusterer(ClusterAligner):
         print("eps {:0.3f} autoconfigured from k {}".format(epsilon, k))
         return epsilon, min_samples
 
-    def clusterMessageTypesDBSCAN(self, eps = 1.5, min_samples = 3) \
+    def cluster_message_types_dbscan(self, eps = 1.5, min_samples = 3) \
             -> Tuple[Dict[int, List[int]], numpy.ndarray, DBSCAN]:
         clusterer = DBSCAN(metric='precomputed', eps=eps,
                          min_samples=min_samples)
 
         print("Messages: DBSCAN epsilon:", eps, "min samples:", min_samples)
-        clusterClusters, labels = self._postprocessClustering(clusterer)
+        clusterClusters, labels = self._postprocess_clustering(clusterer)
         return clusterClusters, labels, clusterer
 
-    def _postprocessClustering(self, clusterer: Union[DBSCAN]) \
+    def _postprocess_clustering(self, clusterer: Union[DBSCAN]) \
             -> Tuple[Dict[int, List[int]], numpy.ndarray]:
         clusterer.fit(self.distances)
 
@@ -715,7 +715,7 @@ class ClusterClusterer(ClusterAligner):
         clusterClusters = dict()
         for l in ulab:  # type: int
             class_member_mask = (labels == l)
-            clusterClusters[l] = [seg for seg in compress(self.clusterOrder, class_member_mask)]
+            clusterClusters[l] = [seg for seg in compress(self.cluster_order, class_member_mask)]
 
         print(len([ul for ul in ulab if ul >= 0]), "Clusters found",
               "(with noise {})".format(len(clusterClusters[-1]) if -1 in clusterClusters else 0))
@@ -723,7 +723,7 @@ class ClusterClusterer(ClusterAligner):
         return clusterClusters, labels
 
     @staticmethod
-    def mergeClusteredClusters(clusterClusters: Dict[int, List[int]],
+    def merge_clustered_clusters(clusterClusters: Dict[int, List[int]],
                                messageClusters: Dict[int, List[AbstractMessage]]):
         mergedClusters = {str(mergelist):
                               list(chain.from_iterable([messageClusters[clunu] for clunu in mergelist]))

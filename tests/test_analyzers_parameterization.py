@@ -91,11 +91,11 @@ class TestAnalyzersParameterization(unittest.TestCase):
             staMismatchDistThreshold=0.05,
             mmg=(1, -2, 4)
         )
-        self.assertEqual(tyl.mismatchGrace, 0.3)
-        self.assertEqual(tyl.chainMergeRatio, 0.5)
-        self.assertEqual(tyl.maxGapRatio, 0.3)
-        self.assertEqual(tyl.dynStaDistThreshold, 0.6)
-        self.assertEqual(tyl.staMismatchDistThreshold, 0.05)
+        self.assertEqual(tyl.mismatch_grace, 0.3)
+        self.assertEqual(tyl.chain_merge_ratio, 0.5)
+        self.assertEqual(tyl.max_gap_ratio, 0.3)
+        self.assertEqual(tyl.dyn_sta_dist_threshold, 0.6)
+        self.assertEqual(tyl.sta_mismatch_dist_threshold, 0.05)
         self.assertEqual(tyl.mmg, (1, -2, 4))
 
         # Direct ClusterMerger instantiation with custom parameters
@@ -110,11 +110,11 @@ class TestAnalyzersParameterization(unittest.TestCase):
             staMismatchDistThreshold=0.12,
             mmg=(0, -2, 3)
         )
-        self.assertEqual(merger.mismatchGrace, 0.35)
-        self.assertEqual(merger.chainMergeRatio, 0.75)
-        self.assertEqual(merger.maxGapRatio, 0.5)
-        self.assertEqual(merger.dynStaDistThreshold, 0.65)
-        self.assertEqual(merger.staMismatchDistThreshold, 0.12)
+        self.assertEqual(merger.mismatch_grace, 0.35)
+        self.assertEqual(merger.chain_merge_ratio, 0.75)
+        self.assertEqual(merger.max_gap_ratio, 0.5)
+        self.assertEqual(merger.dyn_sta_dist_threshold, 0.65)
+        self.assertEqual(merger.sta_mismatch_dist_threshold, 0.12)
         self.assertEqual(merger.mmg, (0, -2, 3))
 
     def test_filter_cut_positions_preserves_non_empty_partition(self):

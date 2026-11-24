@@ -116,21 +116,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
 
     # Calculate Alignment-Score and CLUSTER messages
-    tyl.clusterMessages()
+    tyl.cluster_messages()
     inferenceParams = TitleBuilder(tokenizer, seg_res.refinement, seg_res.sigma, tyl.clusterer)
     if args.with_plots:
         plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plot_title, run_dir)
 
     # ALIGN cluster members
-    tyl.alignClusterMembers()
+    tyl.align_cluster_members()
 
     # SPLIT clusters based on fields without rare values
-    inferenceParams.post_process = tyl.splitClusters()
+    inferenceParams.post_process = tyl.split_clusters()
     if args.with_plots:
         plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plot_title, run_dir)
 
     # Check for cluster MERGE candidates
-    inferenceParams.post_process = tyl.mergeClusters()
+    inferenceParams.post_process = tyl.merge_clusters()
     if args.with_plots:
         plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plot_title, run_dir)
 
@@ -141,10 +141,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         inferenceParams.plot_title,
         seg_res.segmentation_time,
         seg_res.dist_calc_segments_time,
-        tyl.dist_calc_messagesTime,
-        tyl.cluster_params_autoconfTime,
-        tyl.cluster_messagesTime,
-        tyl.align_messagesTime,
+        tyl.dist_calc_messages_time,
+        tyl.cluster_params_autoconf_time,
+        tyl.cluster_messages_time,
+        tyl.align_messages_time,
         report_folder=run_dir,
         script_name="nemetyl.py",
     )

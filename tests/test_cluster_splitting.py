@@ -15,12 +15,12 @@ from nemere.alignment.clusterSplitting import ClusterSplitter, RelaxedExoticClus
 class TestClusterSplittingCSVOut(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.orig_exoticValueStats = ClusterSplitter.exoticValueStats
+        self.orig_exoticValueStats = ClusterSplitter.exotic_value_stats
         self.csv_path = os.path.join(self.temp_dir.name, "exotic-values-statistics.csv")
-        ClusterSplitter.exoticValueStats = self.csv_path
+        ClusterSplitter.exotic_value_stats = self.csv_path
 
     def tearDown(self):
-        ClusterSplitter.exoticValueStats = self.orig_exoticValueStats
+        ClusterSplitter.exotic_value_stats = self.orig_exoticValueStats
         self.temp_dir.cleanup()
 
     def test_activate_csv_out_string_runtitle(self):
@@ -32,13 +32,13 @@ class TestClusterSplittingCSVOut(unittest.TestCase):
         trace = "dns_test.pcap"
         cluster_precisions = {0: 0.85, 1: 1.0}
 
-        splitter.activateCVSout(runtitle, trace, cluster_precisions)
+        splitter.activate_csv_out(runtitle, trace, cluster_precisions)
 
         val_counts_field0 = Counter({(1,): 10, (2,): 5, (3,): 2})
         val_counts_field1 = Counter({(4,): 8})
         val_counts = {0: val_counts_field0, 1: val_counts_field1}
 
-        splitter._writeCSVline(0, clusterSize=17, exotic=[0, 1], valCounts4fields=val_counts)
+        splitter._write_csv_line(0, clusterSize=17, exotic=[0, 1], valCounts4fields=val_counts)
 
         self.assertTrue(os.path.exists(self.csv_path))
 
@@ -85,10 +85,10 @@ class TestClusterSplittingCSVOut(unittest.TestCase):
         splitter = ClusterSplitter(3, {}, {}, None)
         runtitle = "opaque_custom_label"
         trace = "dns_test.pcap"
-        splitter.activateCVSout(runtitle, trace, {0: 0.85})
+        splitter.activate_csv_out(runtitle, trace, {0: 0.85})
 
         val_counts = {0: Counter({(1,): 10, (2,): 5})}
-        splitter._writeCSVline(0, clusterSize=15, exotic=[0], valCounts4fields=val_counts)
+        splitter._write_csv_line(0, clusterSize=15, exotic=[0], valCounts4fields=val_counts)
 
         with open(self.csv_path, "r", newline="") as f:
             rows = list(csv.reader(f))
@@ -120,10 +120,10 @@ class TestClusterSplittingCSVOut(unittest.TestCase):
         trace = "ntp_test.pcap"
         cluster_precisions = {2: 0.92}
 
-        splitter.activateCVSout(runtitle_dict, trace, cluster_precisions)
+        splitter.activate_csv_out(runtitle_dict, trace, cluster_precisions)
 
         val_counts = {0: Counter({(1, 0): 4, (2, 0): 6})}
-        splitter._writeCSVline(2, clusterSize=10, exotic=[0], valCounts4fields=val_counts)
+        splitter._write_csv_line(2, clusterSize=10, exotic=[0], valCounts4fields=val_counts)
 
         self.assertTrue(os.path.exists(self.csv_path))
 
@@ -153,11 +153,11 @@ class TestClusterSplittingCSVOut(unittest.TestCase):
         Verify multiple _writeCSVline calls append rows to the same CSV file without re-writing headers.
         """
         splitter = ClusterSplitter(3, {}, {}, None)
-        splitter.activateCVSout("run1", "trace1.pcap", {0: 0.8, 1: 0.9})
+        splitter.activate_csv_out("run1", "trace1.pcap", {0: 0.8, 1: 0.9})
 
         val_counts = {0: Counter({(1,): 3, (2,): 3})}
-        splitter._writeCSVline(0, clusterSize=6, exotic=[0], valCounts4fields=val_counts)
-        splitter._writeCSVline(1, clusterSize=6, exotic=[0], valCounts4fields=val_counts)
+        splitter._write_csv_line(0, clusterSize=6, exotic=[0], valCounts4fields=val_counts)
+        splitter._write_csv_line(1, clusterSize=6, exotic=[0], valCounts4fields=val_counts)
 
         with open(self.csv_path, "r", newline="") as f:
             rows = list(csv.reader(f))
@@ -173,7 +173,7 @@ class TestClusterSplittingCSVOut(unittest.TestCase):
         """
         splitter = ClusterSplitter(3, {}, {}, None)
         val_counts = {0: Counter({(1,): 5, (2,): 5})}
-        splitter._writeCSVline(0, clusterSize=10, exotic=[0], valCounts4fields=val_counts)
+        splitter._write_csv_line(0, clusterSize=10, exotic=[0], valCounts4fields=val_counts)
 
         self.assertFalse(os.path.exists(self.csv_path))
 
@@ -182,18 +182,18 @@ class TestClusterSplittingCSVOut(unittest.TestCase):
         Verify that _writeCSVline raises AssertionError if cluster label is not in clusterPrecisions.
         """
         splitter = ClusterSplitter(3, {}, {}, None)
-        splitter.activateCVSout("run_title", "trace.pcap", {0: 1.0})
+        splitter.activate_csv_out("run_title", "trace.pcap", {0: 1.0})
         val_counts = {0: Counter({(1,): 2})}
 
         with self.assertRaises(AssertionError):
-            splitter._writeCSVline(999, clusterSize=2, exotic=[0], valCounts4fields=val_counts)
+            splitter._write_csv_line(999, clusterSize=2, exotic=[0], valCounts4fields=val_counts)
 
     def test_get_pivot_field_ids_with_activated_csv_out(self):
         """
         Verify _getPivotFieldIds triggers CSV export when activateCVSout is enabled.
         """
         splitter = ClusterSplitter(fieldLenThresh=4, alignedClusters={}, messageClusters={}, segmentedMessages=None)
-        splitter.activateCVSout("run_pivots", "trace_pivots.pcap", {0: 1.0})
+        splitter.activate_csv_out("run_pivots", "trace_pivots.pcap", {0: 1.0})
 
         # Field 0: 6 messages with 2 distinct values, count 3 each (cnt > freqThresh 2)
         seg1 = MagicMock(values=(1, 2), length=2)
@@ -205,7 +205,7 @@ class TestClusterSplittingCSVOut(unittest.TestCase):
         field1 = [seg_const] * 6
 
         fields = [field0, field1]
-        pivots = splitter._getPivotFieldIds(fields, freqThresh=2, aNum=0)
+        pivots = splitter._get_pivot_field_ids(fields, freqThresh=2, aNum=0)
 
         self.assertEqual(pivots, [0])
         self.assertTrue(os.path.exists(self.csv_path))
@@ -222,14 +222,14 @@ class TestClusterSplittingCSVOut(unittest.TestCase):
         Verify RelaxedExoticClusterSplitter._getPivotFieldIds triggers CSV export with preExotic fields.
         """
         splitter = RelaxedExoticClusterSplitter(fieldLenThresh=4, alignedClusters={}, messageClusters={}, segmentedMessages=None)
-        splitter.activateCVSout("relaxed_run", "relaxed_trace.pcap", {0: 0.75})
+        splitter.activate_csv_out("relaxed_run", "relaxed_trace.pcap", {0: 0.75})
 
         seg1 = MagicMock(values=(10,), length=1)
         seg2 = MagicMock(values=(20,), length=1)
         field0 = [seg1, seg2, seg1, seg1]
         fields = [field0]
 
-        _ = splitter._getPivotFieldIds(fields, freqThresh=2, aNum=0)
+        _ = splitter._get_pivot_field_ids(fields, freqThresh=2, aNum=0)
 
         self.assertTrue(os.path.exists(self.csv_path))
         with open(self.csv_path, "r", newline="") as f:

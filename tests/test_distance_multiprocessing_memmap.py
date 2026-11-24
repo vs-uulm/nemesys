@@ -78,12 +78,12 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
         ], dtype=numpy.float32)
 
         # Default parameters (score_mismatch=0, score_match=1) should return zero-copy view/same array
-        res = Alignment.scoreDomainSimilarityMatrix(simtx, score_mismatch=0, score_match=1)
+        res = Alignment.score_domain_similarity_matrix(simtx, score_mismatch=0, score_match=1)
         self.assertIs(res, simtx)
 
         # Custom parameters with in-place 'out' buffer
         out_buf = numpy.zeros_like(simtx)
-        res_custom = Alignment.scoreDomainSimilarityMatrix(simtx, score_mismatch=-1, score_match=2, out=out_buf)
+        res_custom = Alignment.score_domain_similarity_matrix(simtx, score_mismatch=-1, score_match=2, out=out_buf)
         self.assertIs(res_custom, out_buf)
         expected = -1 + 3 * simtx
         self.assertTrue(numpy.allclose(out_buf, expected))
