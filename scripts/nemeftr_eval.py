@@ -61,7 +61,7 @@ from nemere.inference.nemeftr_pipeline import (
     split_char_segments,
 )
 from nemere.inference.pipeline import resolve_sigma, resolve_tokenizer
-from nemere.inference.segmentHandler import segments2clusteredTypes, segments2types
+from nemere.inference.segmentHandler import segments2types
 from nemere.inference.segments import MessageSegment
 from nemere.inference.templates import (
     ClusterAutoconfException,
@@ -510,13 +510,14 @@ def _run_true_fields_eps(args: argparse.Namespace) -> int:
         if args.with_plots:
             plot_1nn_histogram(specimens, dc, clusterer, titleFormat, filechecker, run_dir)
 
-        segmentGroups = segments2clusteredTypes(clusterer, ANALYSIS_METHOD, False, None)
+        cauldron = TypedSegmentClusterCauldron(clusterer, ANALYSIS_METHOD)
+        segmentGroups = cauldron.segments2clusteredTypes()
         titleFormat = f"{segmentGroups[0][0]} ({DISTANCE_METHOD}, eps {eps:.3f}, ms {clusterer.min_samples})"
 
         uniqueClusters = []
         for cLabel, elements in segmentGroups[0][1]:
             uniqueSegments = {(sLabel, dc.segments[dc.segments2index([tSegment])[0]]) for sLabel, tSegment in elements}
-            uniqueClusters.append((cLabel, sorted(uniqueSegments, key=lambda x: x[1].values)))
+            uniqueClusters.append((str(cLabel), sorted(uniqueSegments, key=lambda x: x[1].values)))
         mixedSegments = [
             seg
             for seg, cnt in Counter(

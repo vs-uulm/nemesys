@@ -344,8 +344,6 @@ class TypedSegmentClusterCauldron(SegmentClusterCauldron):
 
     def segments2clusteredTypes(self):
         """
-        TODO replace nemere.inference.segmentHandler.segments2clusteredTypes in callers
-
         :return: List/Tuple structure of annotated analyses, clusters, and segments.
         List [ of
             Tuples (
