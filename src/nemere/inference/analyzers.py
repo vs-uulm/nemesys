@@ -33,6 +33,22 @@ class ParametersNotSet(ValueError):
     pass
 
 
+def _filterCutPositions(cutCandidates: List[int]) -> List[int]:
+    """
+    Filter candidate cut positions so only segments longer than 1 byte are created,
+    while always preserving start (0) and message end for non-empty messages.
+    """
+    cutPositions = [0] + [
+        right for left, right in zip(cutCandidates[:-1], cutCandidates[1:])
+        if right - left > 1
+    ]
+    if len(cutPositions) == 1 and cutCandidates[-1] > 0:
+        cutPositions.append(cutCandidates[-1])
+    elif cutPositions[-1] != cutCandidates[-1]:
+        cutPositions[-1] = cutCandidates[-1]
+    return cutPositions
+
+
 class NoneAnalysis(MessageAnalyzer):
     """
     Class denoting a non-transforming analysis.
@@ -166,11 +182,7 @@ class BitCongruenceGauss(BitCongruence):
         bclmins = self.pinpointMinima()
 
         cutCandidates = [0] + [int(b) for b in bclmins] + [len(self._message.data)]  # add the message end
-        cutPositions = [0] + [right for left, right in zip(
-            cutCandidates[:-1], cutCandidates[1:]
-        ) if right - left > 1]
-        if cutPositions[-1] != cutCandidates[-1]:
-            cutPositions[-1] = cutCandidates[-1]
+        cutPositions = _filterCutPositions(cutCandidates)
 
         segments = list()
         for lmaxCurr, lmaxNext in zip(cutPositions[:-1], cutPositions[1:]):
@@ -294,13 +306,7 @@ class BitCongruenceDeltaGauss(BitCongruenceDelta):
         cutCandidates = [0] + inflectionCuts \
                         + [len(self._message.data)]  # add the message end
         # cut only where a segment is of a length larger than 1
-        cutPositions = [0] + [right for left, right in zip(
-                cutCandidates[:-1], cutCandidates[1:]
-            ) if right - left > 1]
-        # cutPositions = list(sorted(cutPositions + nansep[0]))
-        # add the end of the message if its not already there
-        if cutPositions[-1] != cutCandidates[-1]:
-            cutPositions[-1] = cutCandidates[-1]
+        cutPositions = _filterCutPositions(cutCandidates)
 
         segments = list()
         for cutCurr, cutNext in zip(cutPositions[:-1], cutPositions[1:]):
@@ -432,13 +438,7 @@ class BitCongruenceDeltaGaussLE(BitCongruenceDeltaLE, BitCongruenceDeltaGauss):
         cutCandidates = [0] + inflectionCuts \
                         + [len(self._message.data)]  # add the message end
         # cut only where a segment is of a length larger than 1
-        cutPositions = [0] + [right for left, right in zip(
-                cutCandidates[:-1], cutCandidates[1:]
-            ) if right - left > 1]
-        # cutPositions = list(sorted(cutPositions + nansep[0]))
-        # add the end of the message if its not already there
-        if cutPositions[-1] != cutCandidates[-1]:
-            cutPositions[-1] = cutCandidates[-1]
+        cutPositions = _filterCutPositions(cutCandidates)
 
         segments = list()
         # zip(cutPositions[::-1][:-1], cutPositions[::-1][1:]) is in simpler terms:
@@ -640,11 +640,7 @@ class BitCongruenceNgramStd(BitCongruence):
 
         # prevent 1 byte segments, since they do not contain usable congruence!
         cutCandidates = [0] + [int(b) for b in bclmins] + [len(self._message.data)]  # add the message end
-        cutPositions = [0] + [right for left, right in zip(
-            cutCandidates[:-1], cutCandidates[1:]
-        ) if right - left > 1]
-        if cutPositions[-1] != cutCandidates[-1]:
-            cutPositions[-1] = cutCandidates[-1]
+        cutPositions = _filterCutPositions(cutCandidates)
 
         segments = list()
         for lmaxCurr, lmaxNext in zip(cutPositions[:-1], cutPositions[1:]):
@@ -1025,13 +1021,7 @@ class SlidingNbcDeltaGauss(SlidingNbcDelta):
         cutCandidates = [0] + [int(b) for b in relevantPositions if not numpy.isnan(b)] \
                         + [len(self._message.data)]  # add the message end
         # cut only where a segment is of a length larger than 1
-        cutPositions = [0] + [right for left, right in zip(
-                cutCandidates[:-1], cutCandidates[1:]
-            ) if right - left > 1]
-        # cutPositions = list(sorted(cutPositions + nansep[0]))
-        # add the end of the message if its not already there
-        if cutPositions[-1] != cutCandidates[-1]:
-            cutPositions[-1] = cutCandidates[-1]
+        cutPositions = _filterCutPositions(cutCandidates)
 
         segments = list()
         for lmaxCurr, lmaxNext in zip(cutPositions[:-1], cutPositions[1:]):
@@ -1203,11 +1193,7 @@ class HorizonBitcongruenceGauss(HorizonBitcongruence):
 
         # prevent 1 byte segments, since they do not contain usable congruence!
         cutCandidates = [0] + [int(b) for b in bclmins] + [len(self._message.data)]  # add the message end
-        cutPositions = [0] + [right for left, right in zip(
-            cutCandidates[:-1], cutCandidates[1:]
-        ) if right - left > 1]
-        if cutPositions[-1] != cutCandidates[-1]:
-            cutPositions[-1] = cutCandidates[-1]
+        cutPositions = _filterCutPositions(cutCandidates)
 
 
         segments = list()

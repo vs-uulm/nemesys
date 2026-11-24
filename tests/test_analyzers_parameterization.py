@@ -4,10 +4,11 @@ Unit tests for parameterized and dynamic heuristics in analyzers and cluster mer
 
 import unittest
 from collections import OrderedDict
+from unittest.mock import patch
 import numpy
 
 from nemere.core.message import RawMessage
-from nemere.inference.analyzers import Value
+from nemere.inference.analyzers import Value, BitCongruenceGauss, _filterCutPositions
 from nemere.inference.segments import MessageSegment
 from nemere.inference.templates import DistanceCalculator
 from nemere.alignment.clusterMerging import ClusterMerger
@@ -115,6 +116,32 @@ class TestAnalyzersParameterization(unittest.TestCase):
         self.assertEqual(merger.dynStaDistThreshold, 0.65)
         self.assertEqual(merger.staMismatchDistThreshold, 0.12)
         self.assertEqual(merger.mmg, (0, -2, 3))
+
+    def test_filter_cut_positions_preserves_non_empty_partition(self):
+        # Normal multi-segment and trailing 1-byte merge cases
+        self.assertEqual(_filterCutPositions([0, 5, 10, 17]), [0, 5, 10, 17])
+        self.assertEqual(_filterCutPositions([0, 5, 16, 17]), [0, 5, 17])
+        self.assertEqual(_filterCutPositions([0, 17]), [0, 17])
+
+        # Degenerate all-unit-gap candidates must not overwrite offset 0 and yield empty segmentation
+        self.assertEqual(_filterCutPositions([0, 1, 2]), [0, 2])
+        self.assertEqual(_filterCutPositions([0, 1, 2, 3]), [0, 3])
+        self.assertEqual(_filterCutPositions([0, 1]), [0, 1])
+
+        # Empty message produces no zero-length segment
+        self.assertEqual(_filterCutPositions([0, 0]), [0])
+
+    def test_bit_congruence_gauss_all_unit_gap_cuts_never_empty(self):
+        msg = RawMessage(bytes([0x01, 0xFF, 0x02, 0xFE]))
+        ana = BitCongruenceGauss(msg)
+        ana.setAnalysisParams(1.5)
+        ana.analyze()
+        with patch.object(ana, "pinpointMinima", return_value=[1, 2, 3]):
+            segs = ana.messageSegmentation()
+        self.assertEqual(len(segs), 1)
+        self.assertEqual(segs[0].offset, 0)
+        self.assertEqual(segs[0].length, len(msg.data))
+        self.assertEqual(segs[0].bytes, msg.data)
 
 
 if __name__ == '__main__':

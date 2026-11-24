@@ -4,18 +4,20 @@ import pytest
 from unittest.mock import MagicMock
 
 from nemere.core.message import RawMessage
-from nemere.inference.analyzers import Value
+from nemere.inference.analyzers import Value, BitCongruenceDeltaGauss
+from nemere.inference.segmentHandler import charRefinements
 from nemere.inference.formatRefinement import (
     RelocatePCA,
     RefinementHeuristics,
+    ResplitConsecutiveChars,
     RefinementError,
     DegeneratePartitionError,
     BoundaryConflictError,
     InvalidSegmentSequenceError,
     PCAAnalysisError
 )
-from nemere.inference.templates import FieldTypeContext
-from nemere.inference.segments import MessageSegment
+from nemere.inference.templates import FieldTypeContext, DelegatingDC
+from nemere.inference.segments import MessageAnalyzer, MessageSegment
 
 
 class TestRefinementExceptionsAndFallbacks:
@@ -88,6 +90,47 @@ class TestRefinementExceptionsAndFallbacks:
         assert len(result) == 1
         assert len(result[0]) == 1
         assert result[0][0].bytes == b"0123456789"
+
+    def test_single_segment_dns_sigma_2_4_survives_char_and_pca_refinement(self):
+        """Regression test: 17-byte root-zone DNS packets yield 1 segment at sigma=2.4;
+        charRefinements (ResplitConsecutiveChars) and RelocatePCA must not produce an empty partition."""
+        single_seg_payloads = [
+            bytes.fromhex("0be3010000010000000000000000010001"),
+            bytes.fromhex("f780818200010000000000000000020001"),
+        ]
+        # Include additional DNS queries so clustering in RelocatePCA has enough segments to execute
+        other_dns_payloads = [
+            bytes([0x10 + i, 0x20 + i])
+            + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01"
+            for i in range(12)
+        ]
+        dns_payloads = single_seg_payloads + other_dns_payloads
+
+        bcdg_segmented = []
+        for idx, payload in enumerate(dns_payloads):
+            ana = BitCongruenceDeltaGauss(RawMessage(payload))
+            ana.setAnalysisParams(2.4)
+            ana.analyze()
+            segs = ana.messageSegmentation()
+            assert len(segs) >= 1
+            if idx < len(single_seg_payloads):
+                assert len(segs) == 1
+            assert b"".join(s.bytes for s in segs) == payload
+            bcdg_segmented.append(segs)
+
+        value_segs = MessageAnalyzer.convertAnalyzers(bcdg_segmented, Value)
+        for segs in value_segs:
+            assert ResplitConsecutiveChars(segs).split() == segs
+
+        char_pass1 = charRefinements(value_segs)
+        assert all(len(m) >= 1 for m in char_pass1)
+
+        dc = DelegatingDC([seg for msg_segs in char_pass1 for seg in msg_segs])
+        refined = RelocatePCA.refineSegments(char_pass1, dc)
+        assert len(refined) == len(dns_payloads)
+        for segs, payload in zip(refined, dns_payloads):
+            assert len(segs) >= 1
+            assert b"".join(s.bytes for s in segs) == payload
 
 
 class TestRefinementHeuristics:
