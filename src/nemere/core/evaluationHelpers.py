@@ -271,30 +271,9 @@ def printClusterMergeConditions(clunuAB, alignedFieldClasses, matchingConditions
              else None
              for segA, segB in zip(*alignedFieldClasses[clunuAB])]
 
-    # TODO clean up test code
-    medstamixdistsblu = [
-        segA.maxDistToMedoid(dc)
-                 if isinstance(segA, Template) and isinstance(segB, MessageSegment)
-             else segB.maxDistToMedoid(dc)
-                 if isinstance(segB, Template) and isinstance(segA, MessageSegment)
-             else None
-             for segA, segB in zip(*alignedFieldClasses[clunuAB])]
-    medstamixdistsbbb = [
-        dc.pairDistance(segA.medoid, segB)
-                 if isinstance(segA, Template) and isinstance(segB, MessageSegment)
-             else dc.pairDistance(segB.medoid, segA)
-                 if isinstance(segB, Template) and isinstance(segA, MessageSegment)
-             else None
-             for segA, segB in zip(*alignedFieldClasses[clunuAB])]
-
     cluTable += [tuple(["DSdist"] + ["{:.3f}".format(val) if isinstance(val, float) else val for val in dynstamixdists])]
     cluTable += [tuple(["SSdist"] + ["{:.3f}".format(val) if isinstance(val, float) else val for val in stastamixdists])]
     cluTable += [tuple(["MSdist"] + ["{:.3f}".format(val) if isinstance(val, float) else val for val in medstamixdists])]
-    # TODO clean up test code
-    # cluTable += [
-    #     tuple(["MSdist"] + ["{:.3f}".format(val) if isinstance(val, float) else val for val in medstamixdistsblu])]
-    # cluTable += [
-    #     tuple(["MSdist"] + ["{:.3f}".format(val) if isinstance(val, float) else val for val in medstamixdistsbbb])]
 
     fNums = []
     for fNum, (cluA, cluB) in enumerate(zip(cluTable[0], cluTable[1])):
