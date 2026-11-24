@@ -25,7 +25,7 @@ class TestClusterSplittingCSVOut(unittest.TestCase):
 
     def test_activate_csv_out_string_runtitle(self):
         """
-        Test activateCVSout with a string runtitle and verify CSV header and row content.
+        Test activateCVSout with a structured legacy string runtitle and verify parsed inference columns in CSV.
         """
         splitter = ClusterSplitter(3, {}, {}, None)
         runtitle = "test-run-eps=0.50-min_samples=5"
@@ -46,7 +46,8 @@ class TestClusterSplittingCSVOut(unittest.TestCase):
             rows = list(csv.reader(f))
 
         expected_header = [
-            'run_title', 'trace', 'cluster_label', 'precision', 'cluster_size', 'field',
+            'tokenrefine', 'clustering', 'postProcess',
+            'trace', 'cluster_label', 'precision', 'cluster_size', 'field',
             'num_vals', 'maxdiff_n', 'maxdiff_v', 'sum<n', 'sum>=n', 'mean<n', 'mean>=n',
             'stdev<n', 'stdev>=n', 'median<n', 'median>=n'
         ]
@@ -54,24 +55,54 @@ class TestClusterSplittingCSVOut(unittest.TestCase):
 
         # Field 0 row (len(scnt) > 1 -> scnt = [2, 5, 10], diffs = [3, 5], argmax+1 = 2)
         row1 = rows[1]
-        self.assertEqual(row1[0], runtitle)
-        self.assertEqual(row1[1], trace)
-        self.assertEqual(row1[2], "0")
-        self.assertEqual(float(row1[3]), 0.85)
-        self.assertEqual(row1[4], "17")
-        self.assertEqual(row1[5], "0")
-        self.assertEqual(row1[6], "3")  # num_vals
+        self.assertEqual(row1[0], "test")
+        self.assertEqual(row1[1], "run-eps=0.50 min_samples=5")
+        self.assertEqual(row1[2], "")
+        self.assertEqual(row1[3], trace)
+        self.assertEqual(row1[4], "0")
+        self.assertEqual(float(row1[5]), 0.85)
+        self.assertEqual(row1[6], "17")
+        self.assertEqual(row1[7], "0")
+        self.assertEqual(row1[8], "3")  # num_vals
 
         # Field 1 row (len(scnt) == 1 -> single value, empty stats)
         row2 = rows[2]
-        self.assertEqual(row2[0], runtitle)
-        self.assertEqual(row2[1], trace)
-        self.assertEqual(row2[2], "0")
-        self.assertEqual(float(row2[3]), 0.85)
-        self.assertEqual(row2[4], "17")
-        self.assertEqual(row2[5], "1")
-        self.assertEqual(row2[6], "1")  # num_vals
-        self.assertEqual(row2[7:], [""] * 10)
+        self.assertEqual(row2[0], "test")
+        self.assertEqual(row2[1], "run-eps=0.50 min_samples=5")
+        self.assertEqual(row2[2], "")
+        self.assertEqual(row2[3], trace)
+        self.assertEqual(row2[4], "0")
+        self.assertEqual(float(row2[5]), 0.85)
+        self.assertEqual(row2[6], "17")
+        self.assertEqual(row2[7], "1")
+        self.assertEqual(row2[8], "1")  # num_vals
+        self.assertEqual(row2[9:], [""] * 10)
+
+    def test_activate_csv_out_unstructured_string_fallback(self):
+        """
+        Verify opaque/unstructured string runtitles still fall back to a single run_title column.
+        """
+        splitter = ClusterSplitter(3, {}, {}, None)
+        runtitle = "opaque_custom_label"
+        trace = "dns_test.pcap"
+        splitter.activateCVSout(runtitle, trace, {0: 0.85})
+
+        val_counts = {0: Counter({(1,): 10, (2,): 5})}
+        splitter._writeCSVline(0, clusterSize=15, exotic=[0], valCounts4fields=val_counts)
+
+        with open(self.csv_path, "r", newline="") as f:
+            rows = list(csv.reader(f))
+
+        expected_header = [
+            'run_title', 'trace', 'cluster_label', 'precision', 'cluster_size', 'field',
+            'num_vals', 'maxdiff_n', 'maxdiff_v', 'sum<n', 'sum>=n', 'mean<n', 'mean>=n',
+            'stdev<n', 'stdev>=n', 'median<n', 'median>=n'
+        ]
+        self.assertEqual(rows[0], expected_header)
+        self.assertEqual(rows[1][0], runtitle)
+        self.assertEqual(rows[1][1], trace)
+        self.assertEqual(rows[1][2], "0")
+        self.assertEqual(float(rows[1][3]), 0.85)
 
     def test_activate_csv_out_dict_runtitle(self):
         """

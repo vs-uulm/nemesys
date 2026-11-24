@@ -2,10 +2,13 @@
 Unit tests for nemere.core.reportWriter classes and calculations.
 """
 
+from collections import OrderedDict
+import csv
 import os
 import tempfile
 import unittest
-from nemere.core.reportWriter import CombinatorialClustersReport, IndividualClusterReport, SegmentClusterReport
+from nemere.core.evaluationHelpers import TitleBuilder, TitleBuilderSens
+from nemere.core.reportWriter import ClusteringReport, CombinatorialClustersReport, IndividualClusterReport, SegmentClusterReport
 
 
 class TestReportWriter(unittest.TestCase):
@@ -148,6 +151,194 @@ class TestReportWriter(unittest.TestCase):
         saved_path = report.save(path=custom_csv, runtitle={"tokenizer": "test", "tokenParams": None, "refinement": None, "clusterer": "dbscan", "clusterParams": "eps=0.5", "postProcess": None})
         self.assertEqual(saved_path, custom_csv)
         self.assertTrue(os.path.exists(custom_csv))
+        with open(custom_csv, "r", newline="") as f:
+            rows = list(csv.reader(f))
+        self.assertEqual(rows[0][:3], ["tokenrefine", "clustering", "postProcess"])
+        self.assertEqual(rows[1][:3], ["test", "dbscan-eps=0.5", ""])
+
+    def test_parse_runtitle_and_inference_columns_legacy_strings(self):
+        """Verify structured legacy hyphen-delimited runtitle strings decompose into canonical metadata."""
+        parsed = ClusteringReport.parseRuntitle("nemesys-dbscan-eps=0.12-min_samples=5-split")
+        self.assertEqual(parsed, {
+            "tokenizer": "nemesys",
+            "tokenParams": None,
+            "refinement": None,
+            "clusterer": "dbscan",
+            "clusterParams": "eps=0.12 min_samples=5",
+            "postProcess": "split",
+        })
+        self.assertEqual(
+            ClusteringReport.inferenceColumns("nemesys-dbscan-eps=0.12-min_samples=5-split"),
+            OrderedDict([
+                ("tokenrefine", "nemesys"),
+                ("clustering", "dbscan-eps=0.12 min_samples=5"),
+                ("postProcess", "split"),
+            ]),
+        )
+
+        parsed_leading_post = ClusteringReport.parseRuntitle("merged-nemesys-optics-eps=0.3-min_samples=3-minCsize")
+        self.assertEqual(parsed_leading_post, {
+            "tokenizer": "nemesys",
+            "tokenParams": None,
+            "refinement": None,
+            "clusterer": "optics",
+            "clusterParams": "eps=0.3 min_samples=3",
+            "postProcess": "merged-minCsize",
+        })
+
+        parsed_ref = ClusteringReport.parseRuntitle("nemesys-original-dbscan-eps=0.12-min_samples=5")
+        self.assertEqual(parsed_ref, {
+            "tokenizer": "nemesys",
+            "tokenParams": None,
+            "refinement": "original",
+            "clusterer": "dbscan",
+            "clusterParams": "eps=0.12 min_samples=5",
+            "postProcess": None,
+        })
+
+        parsed_sigma = ClusteringReport.parseRuntitle("nemesys-s0.9-pca-dbscan-eps=0.50-min_samples=5-split")
+        self.assertEqual(parsed_sigma, {
+            "tokenizer": "nemesys",
+            "tokenParams": "s0.9",
+            "refinement": "pca",
+            "clusterer": "dbscan",
+            "clusterParams": "eps=0.50 min_samples=5",
+            "postProcess": "split",
+        })
+        self.assertEqual(
+            ClusteringReport.inferenceColumns("nemesys-s0.9-pca-dbscan-eps=0.50-min_samples=5-split"),
+            OrderedDict([
+                ("tokenrefine", "nemesys-s0.9-pca"),
+                ("clustering", "dbscan-eps=0.50 min_samples=5"),
+                ("postProcess", "split"),
+            ]),
+        )
+
+        parsed_generic = ClusteringReport.parseRuntitle("test-run-eps=0.50-min_samples=5")
+        self.assertEqual(parsed_generic, {
+            "tokenizer": "test",
+            "tokenParams": None,
+            "refinement": None,
+            "clusterer": "run",
+            "clusterParams": "eps=0.50 min_samples=5",
+            "postProcess": None,
+        })
+
+    def test_parse_runtitle_matches_titlebuilder_plot_title_and_dict(self):
+        """Verify TitleBuilder / TitleBuilderSens plotTitle strings parse equivalently to .dict."""
+        from sklearn.cluster import DBSCAN, OPTICS
+
+        dbscan = DBSCAN(eps=0.125, min_samples=4)
+        tb = TitleBuilder("nemesys", "emzcPCAmocoSF", 1.2, dbscan)
+        tb.postProcess = "split+merged"
+        self.assertEqual(
+            ClusteringReport.inferenceColumns(tb.plotTitle),
+            ClusteringReport.inferenceColumns(tb.dict),
+        )
+
+        optics = OPTICS(min_samples=6, max_eps=0.5)
+        tb_optics = TitleBuilder("zeros", "PCAmocoSF", None, optics)
+        self.assertEqual(
+            ClusteringReport.inferenceColumns(tb_optics.plotTitle),
+            ClusteringReport.inferenceColumns(tb_optics.dict),
+        )
+
+        # TitleBuilderSens format with sensitivity S
+        sens_title = "nemesys-sigma 1.2-emzcPCAmocoSF DBSCANadjepsClusterer S 5.0 eps 0.120 ms 4"
+        self.assertEqual(
+            ClusteringReport.inferenceColumns(sens_title),
+            OrderedDict([
+                ("tokenrefine", "nemesys-sigma 1.2-emzcPCAmocoSF"),
+                ("clustering", "DBSCANadjepsClusterer-S 5.0 eps 0.120 ms 4"),
+                ("postProcess", ""),
+            ]),
+        )
+
+        # TitleBuilderSens instance with mock DBSCANsegmentClusterer-like class
+        from nemere.inference.templates import DBSCANsegmentClusterer
+
+        fake_clusterer = object.__new__(DBSCANsegmentClusterer)
+        fake_clusterer.S = 5.0
+        fake_clusterer.eps = 0.25
+        fake_clusterer.min_samples = 7
+        tb_sens = TitleBuilderSens("tshark", None, None, fake_clusterer)
+        self.assertEqual(
+            ClusteringReport.inferenceColumns(tb_sens.plotTitle),
+            ClusteringReport.inferenceColumns(tb_sens.dict),
+        )
+
+    def test_parse_runtitle_opaque_strings_fallback_to_run_title(self):
+        """Verify unstructured/opaque runtitles fall back to a single run_title column."""
+        for opaque in ("test_run", "custom_run", "run1", "", "   ", "single-label"):
+            self.assertIsNone(ClusteringReport.parseRuntitle(opaque))
+            self.assertEqual(
+                ClusteringReport.inferenceColumns(opaque),
+                OrderedDict([("run_title", opaque)]),
+            )
+
+    def test_inference_columns_handles_partial_dict(self):
+        """Verify partial metadata dicts with omitted keys do not raise KeyError."""
+        cols = ClusteringReport.inferenceColumns({"tokenizer": "tshark", "clusterer": "DBSCAN"})
+        self.assertEqual(
+            cols,
+            OrderedDict([
+                ("tokenrefine", "tshark"),
+                ("clustering", "DBSCAN"),
+                ("postProcess", ""),
+            ]),
+        )
+
+    def test_csv_headers_for_structured_string_vs_opaque_string(self):
+        """Verify IndividualClusterReport and CombinatorialClustersReport emit structured columns for parsed strings."""
+        groundtruth = {"x0": "x", "x1": "x", "o0": "o", "o1": "o"}
+        clusters = {"A": ["x0", "x1"], "B": ["o0", "o1"]}
+        structured_title = "nemesys-s0.9-PCAmocoSF-DBSCAN-eps=0.20-min_samples=4-split"
+
+        comb = CombinatorialClustersReport(groundtruth, pcap="dns_trace", reportPath=self.report_path)
+        comb_csv = os.path.join(self.report_path, "structured_comb.csv")
+        comb.calculate(clusters, ignoreUnknown=False)
+        comb.export_csv(path=comb_csv, runtitle=structured_title)
+        with open(comb_csv, "r", newline="") as f:
+            rows = list(csv.reader(f))
+        self.assertEqual(rows[0][:4], ["tokenrefine", "clustering", "postProcess", "trace"])
+        self.assertEqual(rows[1][:4], ["nemesys-s0.9-PCAmocoSF", "DBSCAN-eps=0.20 min_samples=4", "split", "dns_trace"])
+
+        indiv = IndividualClusterReport(groundtruth, pcap="dns_trace", reportPath=self.report_path)
+        indiv_csv = os.path.join(self.report_path, "structured_indiv.csv")
+        indiv.calculate(clusters)
+        indiv.export_csv(path=indiv_csv, runtitle=structured_title)
+        with open(indiv_csv, "r", newline="") as f:
+            rows = list(csv.reader(f))
+        self.assertEqual(rows[0][:4], ["tokenrefine", "clustering", "postProcess", "trace"])
+        self.assertEqual(rows[1][:4], ["nemesys-s0.9-PCAmocoSF", "DBSCAN-eps=0.20 min_samples=4", "split", "dns_trace"])
+
+        opaque_csv = os.path.join(self.report_path, "opaque_comb.csv")
+        comb.export_csv(path=opaque_csv, runtitle="opaque_custom_run")
+        with open(opaque_csv, "r", newline="") as f:
+            rows = list(csv.reader(f))
+        self.assertEqual(rows[0][:2], ["run_title", "trace"])
+        self.assertEqual(rows[1][:2], ["opaque_custom_run", "dns_trace"])
+
+    def test_segment_cluster_report_build_out_filename_with_dict_runtitle(self):
+        """Verify SegmentClusterReport._buildOutFilename serializes dict runtitles cleanly."""
+        report = SegmentClusterReport(pcap="dns_trace", reportPath=self.report_path)
+        fn_dict = report._buildOutFilename({
+            "tokenizer": "tshark",
+            "tokenParams": None,
+            "refinement": None,
+            "clusterer": "DBSCAN",
+            "clusterParams": "eps 0.200 ms 4",
+            "postProcess": None,
+        })
+        self.assertEqual(
+            fn_dict,
+            os.path.join(self.report_path, "segmentclusters-tshark-DBSCAN-eps 0.200 ms 4-dns_trace.csv"),
+        )
+        fn_str = report._buildOutFilename("myrun")
+        self.assertEqual(
+            fn_str,
+            os.path.join(self.report_path, "segmentclusters-myrun-dns_trace.csv"),
+        )
 
 
 if __name__ == '__main__':

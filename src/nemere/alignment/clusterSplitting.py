@@ -103,13 +103,9 @@ class ClusterSplitter(object):
                           'num_vals', 'maxdiff_n', 'maxdiff_v', 'sum<n', 'sum>=n', 'mean<n', 'mean>=n',
                           'stdev<n', 'stdev>=n', 'median<n', 'median>=n'
                       ]
-            if not isinstance(self.__runtitle, str):
-                infCols = IndividualClusterReport.inferenceColumns(self.__runtitle)
-                headers = list(infCols.keys()) + headers
-                infParams = list(infCols.values())
-            else:
-                headers = ['run_title'] + headers
-                infParams = [self.__runtitle]
+            infCols = IndividualClusterReport.inferenceColumns(self.__runtitle)
+            headers = list(infCols.keys()) + headers
+            infParams = list(infCols.values())
 
             stats_path = self.__exoticValueStatsPath or ClusterSplitter.exoticValueStats
             stats_dir = os.path.dirname(os.path.abspath(stats_path))

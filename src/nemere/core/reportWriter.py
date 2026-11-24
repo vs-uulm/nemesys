@@ -4,6 +4,7 @@ Write Format Match Score report for a list of analysed messages.
 
 import os
 import csv
+import re
 from abc import ABC, abstractmethod
 
 import IPython
@@ -483,6 +484,33 @@ class ClusteringReport(Report, ABC):
     messagetypeStatsFile = None
     segmenttypeStatsFile = None
 
+    _CLUSTERER_NAMES = (
+        r"DBSCAN(?:segment|adjeps)?Clusterer|"
+        r"OPTICS(?:segment)?Clusterer|"
+        r"HDBSCAN(?:segment)?Clusterer|"
+        r"DBSCAN|OPTICS|HDBSCAN"
+    )
+    _CLUSTERER_TOKEN_RE = re.compile(rf"^(?:{_CLUSTERER_NAMES})$", re.IGNORECASE)
+    _SPACE_CLUSTERER_RE = re.compile(
+        rf"^(?P<prefix>.+?)\s+(?P<clusterer>{_CLUSTERER_NAMES})(?:\s+(?P<tail>.*))?$",
+        re.IGNORECASE,
+    )
+    _TOKEN_PARAM_RE = re.compile(r"(?:^|-)((?:sigma\s+|sig|s)[0-9]+(?:\.[0-9]+)?)(?=-|$)", re.IGNORECASE)
+    _CLUSTER_PARAM_PAIR_RE = re.compile(
+        r"\b(?:S|eps|maxeps|ms|mcs|min_samples|min_cluster_size)"
+        r"(?:=|\s+)(?:[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?|inf|None)\b",
+        re.IGNORECASE,
+    )
+    _CLUSTER_PARAM_TOKEN_RE = re.compile(
+        r"^(?:S|eps|maxeps|ms|mcs|min_samples|min_cluster_size)"
+        r"(?:=|\s*)(?:[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?|inf|None)$",
+        re.IGNORECASE,
+    )
+    _POSTPROCESS_TOKEN_RE = re.compile(
+        r"^(?:merged|split|minCsize|clustered|largest\d+clusters)$",
+        re.IGNORECASE,
+    )
+
     @abstractmethod
     def calculate(self, clusters: Dict[Hashable, List[Element]], **kwargs):
         """Perform statistical calculations without disk I/O."""
@@ -505,17 +533,164 @@ class ClusteringReport(Report, ABC):
             outfile))
 
     @staticmethod
-    def inferenceColumns(inferenceParams: Dict[str, str]):
+    def _parseTokenRefinePrefix(prefix: str) -> Tuple[str, Optional[str], Optional[str]]:
+        """Split a tokenrefine prefix into ``(tokenizer, tokenParams, refinement)``."""
+        prefix = prefix.strip("-")
+        m = ClusteringReport._TOKEN_PARAM_RE.search(prefix)
+        if m:
+            tokenizer = prefix[:m.start()].strip("-")
+            token_params = m.group(1).strip()
+            rest = prefix[m.end():].strip("-")
+            refinement = rest if rest else None
+            return tokenizer, token_params, refinement
+        if "-" in prefix:
+            tokenizer, refinement = prefix.split("-", 1)
+            return tokenizer, None, refinement or None
+        return prefix, None, None
+
+    @staticmethod
+    def _splitClusterTail(tokens: Sequence[str]) -> Tuple[str, List[str]]:
+        """Separate cluster parameter tokens from post-processing tokens."""
+        param_parts: List[str] = []
+        post_parts: List[str] = []
+        for tok in tokens:
+            tok = tok.strip()
+            if not tok:
+                continue
+            if ClusteringReport._CLUSTER_PARAM_TOKEN_RE.match(tok):
+                param_parts.append(tok)
+                continue
+            matches = list(ClusteringReport._CLUSTER_PARAM_PAIR_RE.finditer(tok))
+            if matches:
+                param_parts.extend(m.group(0).strip() for m in matches)
+                remainder = ClusteringReport._CLUSTER_PARAM_PAIR_RE.sub("", tok).strip()
+                if remainder:
+                    post_parts.extend(p for p in remainder.split() if p)
+            else:
+                post_parts.append(tok)
+        return " ".join(param_parts), post_parts
+
+    @classmethod
+    def parseRuntitle(cls, runtitle: str) -> Optional[Dict[str, Optional[str]]]:
         """
-        :param inferenceParams: Parameters of the inference to be included in each line of the report.
-        :return: List of additional columns in the report about the subject inference.
+        Parse a standardized string runtitle into the canonical inference metadata dictionary:
+        ``{"tokenizer", "tokenParams", "refinement", "clusterer", "clusterParams", "postProcess"}``.
+
+        Supports both ``TitleBuilder.plotTitle`` space-delimited strings
+        (e.g. ``"nemesys-sigma 1.2-emzcPCAmocoSF DBSCANadjepsClusterer S 5.0 eps 0.120 ms 4"``)
+        and legacy hyphen-delimited strings
+        (e.g. ``"nemesys-original-dbscan-eps=0.12-min_samples=5-split"``,
+        ``"merged-nemesys-optics-eps=0.3-min_samples=3-minCsize"``).
+
+        Returns ``None`` if ``runtitle`` is an unstructured/opaque string so callers can preserve
+        a single fallback ``run_title`` column.
         """
+        if not isinstance(runtitle, str):
+            return None
+        cleaned = runtitle.strip()
+        if not cleaned:
+            return None
+
+        # 1. Space-delimited TitleBuilder.plotTitle format
+        space_match = cls._SPACE_CLUSTERER_RE.match(cleaned)
+        if space_match:
+            prefix = space_match.group("prefix").strip()
+            clusterer = space_match.group("clusterer").strip()
+            tail = (space_match.group("tail") or "").strip()
+            tokenizer, token_params, refinement = cls._parseTokenRefinePrefix(prefix)
+            if not tokenizer:
+                return None
+            cluster_params, post_parts = cls._splitClusterTail([tail] if tail else [])
+            return {
+                "tokenizer": tokenizer,
+                "tokenParams": token_params,
+                "refinement": refinement,
+                "clusterer": clusterer,
+                "clusterParams": cluster_params,
+                "postProcess": "-".join(post_parts) if post_parts else None,
+            }
+
+        # 2. Legacy hyphen-delimited format: [postpro-]tokenizer[-tokenParams][-refinement]-clusterer-params[-postpro]
+        if "-" not in cleaned:
+            return None
+        parts = [p.strip() for p in cleaned.split("-") if p.strip()]
+        if len(parts) < 2:
+            return None
+
+        clusterer_idx = next(
+            (idx for idx, part in enumerate(parts) if cls._CLUSTERER_TOKEN_RE.match(part)),
+            None,
+        )
+        if clusterer_idx is not None:
+            left_parts = parts[:clusterer_idx]
+            clusterer = parts[clusterer_idx]
+            right_parts = parts[clusterer_idx + 1:]
+        else:
+            # Fallback for hyphen-delimited strings with recognized cluster parameter tokens
+            first_param_idx = next(
+                (
+                    idx for idx, part in enumerate(parts)
+                    if cls._CLUSTER_PARAM_TOKEN_RE.match(part) or cls._CLUSTER_PARAM_PAIR_RE.search(part)
+                ),
+                None,
+            )
+            if first_param_idx is None or first_param_idx < 2:
+                return None
+            left_parts = parts[:first_param_idx - 1]
+            clusterer = parts[first_param_idx - 1]
+            right_parts = parts[first_param_idx:]
+
+        leading_post: List[str] = []
+        while left_parts and cls._POSTPROCESS_TOKEN_RE.match(left_parts[0]):
+            leading_post.append(left_parts.pop(0))
+        if not left_parts:
+            return None
+
+        tokenizer, token_params, refinement = cls._parseTokenRefinePrefix("-".join(left_parts))
+        if not tokenizer:
+            return None
+        cluster_params, trailing_post = cls._splitClusterTail(right_parts)
+        post_parts = leading_post + trailing_post
+        return {
+            "tokenizer": tokenizer,
+            "tokenParams": token_params,
+            "refinement": refinement,
+            "clusterer": clusterer,
+            "clusterParams": cluster_params,
+            "postProcess": "-".join(post_parts) if post_parts else None,
+        }
+
+    @staticmethod
+    def inferenceColumns(inferenceParams: Union[Dict[str, Optional[str]], str]) -> OrderedDict:
+        """
+        Extract structured CSV metadata columns from either a canonical metadata dictionary
+        or a standardized runtitle string. Unstructured strings fall back to ``{"run_title": ...}``.
+
+        :param inferenceParams: Metadata dictionary or serialized runtitle string.
+        :return: Ordered mapping of column header -> value to prepend to report CSV rows.
+        """
+        if isinstance(inferenceParams, str):
+            parsed = ClusteringReport.parseRuntitle(inferenceParams)
+            if parsed is None:
+                return OrderedDict([("run_title", inferenceParams)])
+            inferenceParams = parsed
+
         infCols = OrderedDict()
-        infCols["tokenrefine"] = inferenceParams["tokenizer"]
-        if inferenceParams["tokenParams"] is not None: infCols["tokenrefine"] += "-" + inferenceParams["tokenParams"]
-        if inferenceParams["refinement"] is not None: infCols["tokenrefine"] += "-" + inferenceParams["refinement"]
-        infCols["clustering"] = inferenceParams["clusterer"] + "-" +  inferenceParams["clusterParams"]
-        infCols["postProcess"] = inferenceParams["postProcess"] if inferenceParams["postProcess"] is not None else ""
+        tokenrefine = inferenceParams.get("tokenizer") or ""
+        token_params = inferenceParams.get("tokenParams")
+        refinement = inferenceParams.get("refinement")
+        if token_params:
+            tokenrefine += "-" + str(token_params)
+        if refinement:
+            tokenrefine += "-" + str(refinement)
+        infCols["tokenrefine"] = tokenrefine
+
+        clusterer = inferenceParams.get("clusterer") or ""
+        cluster_params = inferenceParams.get("clusterParams")
+        infCols["clustering"] = f"{clusterer}-{cluster_params}" if cluster_params else clusterer
+
+        post_process = inferenceParams.get("postProcess")
+        infCols["postProcess"] = str(post_process) if post_process is not None else ""
         return infCols
 
 
@@ -612,13 +787,10 @@ class IndividualClusterReport(ClusteringReport):
         self._printMessage(outfile)
 
         headers = [ 'trace', 'conciseness', 'cluster_label', 'most_freq_type', 'precision', 'recall', 'cluster_size' ]
-        if runtitle is not None and not isinstance(runtitle, str):
+        if runtitle is not None:
             infCols = IndividualClusterReport.inferenceColumns(runtitle)
             headers = list(infCols.keys()) + headers
             infParams = list(infCols.values())
-        elif runtitle is not None:
-            headers = ['run_title'] + headers
-            infParams = [runtitle]
         else:
             headers = ['run_title'] + headers
             infParams = ['']
@@ -770,13 +942,10 @@ class CombinatorialClustersReport(ClusteringReport):
 
         headers = [ 'trace', 'true positives', 'false positives', 'false negatives', 'true negatives',
                 'precision', 'recall', 'noise', 'unknown', 'total segs', 'unique segs' ]
-        if runtitle is not None and not isinstance(runtitle, str):
+        if runtitle is not None:
             infCols = IndividualClusterReport.inferenceColumns(runtitle)
             headers = list(infCols.keys()) + headers
             infParams = list(infCols.values())
-        elif runtitle is not None:
-            headers = ['run_title'] + headers
-            infParams = [runtitle]
         else:
             headers = ['run_title'] + headers
             infParams = ['']
@@ -806,7 +975,8 @@ class CombinatorialClustersReport(ClusteringReport):
 def plotMultiSegmentLines(segmentGroups: List[Tuple[str, List[Tuple[str, TypedSegment]]]],
                           specimens: SpecimenLoader, pagetitle=None, colorPerLabel=False,
                           typeDict: Dict[str, List[MessageSegment]] = None,
-                          isInteractive=False, report_folder: Optional[str] = None):
+                          isInteractive=False, report_folder: Optional[str] = None,
+                          runtitle: Optional[Union[str, Dict]] = None):
     """
     This is a not awfully important helper function saving the writing of a few lines of code.
 
@@ -817,6 +987,7 @@ def plotMultiSegmentLines(segmentGroups: List[Tuple[str, List[Tuple[str, TypedSe
     :param typeDict: dict of types (str-keys: list of segments) present in the segmentGroups
     :param isInteractive: Use a interactive windows or write to file.
     :param report_folder: Optional output directory for plots and cluster statistics CSVs.
+    :param runtitle: Optional structured metadata dict (or string) for IndividualClusterReport; defaults to pagetitle.
     """
     from nemere.visualization.multiPlotter import MultiMessagePlotter
 
@@ -841,7 +1012,7 @@ def plotMultiSegmentLines(segmentGroups: List[Tuple[str, List[Tuple[str, TypedSe
         report = IndividualClusterReport(
             groundtruth, splitext(basename(specimens.pcapFileName))[0], reportPath=report_folder
         )
-        report.write(clusters, pagetitle)
+        report.write(clusters, runtitle if runtitle is not None else pagetitle)
 
         mmp.textInEachAx(["precision = {:.2f}\n"  # correctness
                           "recall = {:.2f}".format(pr[2], pr[3]) if pr else None for pr in report.precisionRecallList])
@@ -903,8 +1074,13 @@ class SegmentClusterReport(ClusteringReport):
         print(f'{wora} field type cluster elements to {outfile}...')
 
     def _buildOutFilename(self, runtitle: Union[str, Dict] = None):
+        if isinstance(runtitle, dict):
+            title_slug = "-".join(v for v in ClusteringReport.inferenceColumns(runtitle).values() if v)
+        else:
+            title_slug = runtitle
+
         return join(self.reportPath, self.statsFile + (
-            "-" + runtitle if runtitle is not None else ""
+            "-" + title_slug if title_slug else ""
         ) + "-" + (
             self.pcap.pcapstrippedname if isinstance(self.pcap, StartupFilecheck) else self.pcap
         ) + ".csv")

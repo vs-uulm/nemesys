@@ -433,8 +433,12 @@ def test_nemeftr_production_and_eval_isolated_outputs(tmp_path):
     rc_eval = eval_mod.main(["cluster", "-t", "4bytesfixed", "-o", str(eval_out), str(ntp_pcap)])
     assert rc_eval == 0
     assert (eval_out / "run-metadata.md").is_file()
-    assert list(eval_out.rglob("segment-cluster-statistics.csv"))
-    assert list(eval_out.rglob("segment-combined-cluster-statistics.csv"))
+    seg_stats = list(eval_out.rglob("segment-cluster-statistics.csv"))
+    seg_comb = list(eval_out.rglob("segment-combined-cluster-statistics.csv"))
+    assert seg_stats
+    assert seg_comb
+    assert seg_stats[0].read_text(encoding="utf-8").splitlines()[0].startswith("tokenrefine,clustering,postProcess,trace")
+    assert seg_comb[0].read_text(encoding="utf-8").splitlines()[0].startswith("tokenrefine,clustering,postProcess,trace")
     assert list(eval_out.rglob("semanticTypeHypotheses-*.csv"))
 
     eval_nogt_out = tmp_path / "nemeftr_eval_nogt"

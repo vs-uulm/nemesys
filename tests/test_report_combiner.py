@@ -20,10 +20,12 @@ from nemere.core.reportCombiner import (
     transform_nemeftr_cluster_statistics,
     runtitle_split,
     extract_sigma_refinement,
+    _parse_tokenrefine_clustering,
     DEFAULT_FMS_XLS_OUTPUT,
     DEFAULT_NEMETYL_XLS_OUTPUT,
     DEFAULT_NEMEFTR_SCORETABLE_OUTPUT,
 )
+from nemere.core.reportWriter import CombinatorialClustersReport, IndividualClusterReport
 
 
 class TestReportCombiner(unittest.TestCase):
@@ -173,6 +175,47 @@ class TestReportCombiner(unittest.TestCase):
             by_trace["dhcp_trace"][:8],
             ["tshark", "DBSCAN", "0.100", "2", "", "", "", "dhcp_trace"],
         )
+
+    def test_parse_tokenrefine_clustering_short_sigma_and_report_writer_roundtrip(self):
+        """Verify -s / -sig sigma forms parse cleanly and parsed legacy CSVs combine end-to-end."""
+        parsed_s = _parse_tokenrefine_clustering("nemesys-s0.9-PCAmocoSF", "DBSCAN-eps=0.15 min_samples=3")
+        self.assertEqual(parsed_s, ("nemesys", "DBSCAN", "0.15", "3", "0.9", "PCAmocoSF"))
+
+        parsed_sig = _parse_tokenrefine_clustering("nemesys-sig1.2-original", "OPTICS-eps=0.30 ms 5")
+        self.assertEqual(parsed_sig, ("nemesys", "OPTICS", "0.30", "5", "1.2", "original"))
+
+        # Round-trip: write CSV via CombinatorialClustersReport using a legacy string runtitle,
+        # then combine via combine_nemetyl_results.
+        from nemere.core.message import RawMessage
+
+        run_dir = join(self.base_dir, "dns_trace", "run_parsed_legacy")
+        os.makedirs(run_dir, exist_ok=True)
+        m1, m2, m3, m4 = RawMessage(b"aaaa"), RawMessage(b"aaab"), RawMessage(b"bbbb"), RawMessage(b"bbbc")
+        gt = {m1: "req", m2: "req", m3: "resp", m4: "resp"}
+        clusters = {0: [m1, m2], 1: [m3, m4]}
+        comb = CombinatorialClustersReport(gt, pcap="dns_trace", reportPath=run_dir)
+        comb.write(clusters, runtitle="nemesys-s0.9-PCAmocoSF-DBSCAN-eps=0.20-min_samples=4-split", ignoreUnknown=False)
+
+        headers, rows, out_file = combine_nemetyl_results(self.base_dir)
+        self.assertIsNotNone(out_file)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(
+            rows[0][:8],
+            ["nemesys", "DBSCAN", "0.20", "4", "split", "0.9", "PCAmocoSF", "dns_trace"],
+        )
+
+        # Round-trip: IndividualClusterReport (segment-level) with legacy string -> transform_nemeftr_cluster_statistics
+        seg_gt = {"s1": "timestamp:8", "s2": "timestamp:8", "s3": "chars:str", "s4": "chars:str"}
+        seg_clusters = {"tf00": ["s1", "s2"], "tf01": ["s3", "s4"]}
+        indiv = IndividualClusterReport(seg_gt, pcap="dns_trace", reportPath=run_dir)
+        indiv.write(seg_clusters, runtitle="nemesys-s0.9-emzcPCAmocoSF-DBSCANadjepsClusterer-eps=0.12-min_samples=4")
+
+        t_headers, t_rows, _mppr, t_out = transform_nemeftr_cluster_statistics(self.base_dir)
+        self.assertIsNotNone(t_out)
+        self.assertEqual(len(t_rows), 1)
+        self.assertEqual(t_rows[0][1], "dns_trace")
+        self.assertAlmostEqual(t_rows[0][2], 1.0)
+        self.assertIn("nemesys-s0.9-emzcPCAmocoSF", t_rows[0][0])
 
     def test_combine_nemetyl_statistics(self):
         run1 = join(self.base_dir, "ntp_trace", "run1")

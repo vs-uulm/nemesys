@@ -27,6 +27,7 @@ import numpy
 
 from nemere.core.evaluationHelpers import (
     StartupFilecheck,
+    TitleBuilder,
     TitleBuilderSens,
     annotateFieldTypes,
     consolidateLabels,
@@ -183,13 +184,13 @@ def _run_cluster(args: argparse.Namespace) -> int:
         elementsReport.write(ftclusters)
 
         combin_report = CombinatorialClustersReport(elementsReport.groundtruth, filechecker, reportPath=run_dir)
-        combin_report.write(ftclusters, inferenceParams.plotTitle)
+        combin_report.write(ftclusters, inferenceParams.dict)
 
         indiv_report = IndividualClusterReport(elementsReport.groundtruth, filechecker, reportPath=run_dir)
         cluDists = {lab: clusterer.distanceCalculator.distancesSubset(clu) for lab, clu in ftclusters.items()}
         cluDistsMax = {lab: clu.max() if clu.size > 0 else 0.0 for lab, clu in cluDists.items()}
         indiv_report.addColumn(cluDistsMax, "$d_max$")
-        indiv_report.write(ftclusters, inferenceParams.plotTitle)
+        indiv_report.write(ftclusters, inferenceParams.dict)
         clusterStats = indiv_report.precisionRecallList
 
         if args.with_plots:
@@ -295,13 +296,13 @@ def _run_cluster_eps(args: argparse.Namespace) -> int:
             elementsReport.write(ftclusters)
 
             combin_report = CombinatorialClustersReport(elementsReport.groundtruth, filechecker, reportPath=run_dir)
-            combin_report.write(ftclusters, inferenceParams.plotTitle)
+            combin_report.write(ftclusters, inferenceParams.dict)
 
             indiv_report = IndividualClusterReport(elementsReport.groundtruth, filechecker, reportPath=run_dir)
             cluDists = {lab: clusterer.distanceCalculator.distancesSubset(clu) for lab, clu in ftclusters.items()}
             cluDistsMax = {lab: clu.max() if clu.size > 0 else 0.0 for lab, clu in cluDists.items()}
             indiv_report.addColumn(cluDistsMax, "$d_max$")
-            indiv_report.write(ftclusters, inferenceParams.plotTitle)
+            indiv_report.write(ftclusters, inferenceParams.dict)
             clusterStats = indiv_report.precisionRecallList
 
             if args.with_plots:
@@ -367,6 +368,7 @@ def _run_true_fields(args: argparse.Namespace) -> int:
     clusterer = DBSCANsegmentClusterer(dc, dc.rawSegments, S=args.sensitivity)
     clusterer.preventLargeCluster()
     clusterer.min_samples = round(math.sqrt(len(clusterer.distanceCalculator.segments)))
+    inferenceParams = TitleBuilderSens("tshark", None, None, clusterer)
 
     titleFormat = f"tshark {clusterer} S {args.sensitivity:.1f}"
 
@@ -406,7 +408,14 @@ def _run_true_fields(args: argparse.Namespace) -> int:
         typeDict = segments2types(dc.rawSegments)
         for pagetitle, segmentClusters in paginatedGroups:
             plotMultiSegmentLines(
-                segmentClusters, specimens, pagetitle, True, typeDict, False, report_folder=run_dir
+                segmentClusters,
+                specimens,
+                pagetitle,
+                True,
+                typeDict,
+                False,
+                report_folder=run_dir,
+                runtitle=inferenceParams.dict,
             )
 
     ftclusters = {
@@ -420,10 +429,10 @@ def _run_true_fields(args: argparse.Namespace) -> int:
 
     groundtruth = {seg: seg.fieldtype for segs in ftclusters.values() for seg in segs}
     combin_report = CombinatorialClustersReport(groundtruth, filechecker, reportPath=run_dir)
-    combin_report.write(ftclusters, titleFormat)
+    combin_report.write(ftclusters, inferenceParams.dict)
 
     indiv_report = IndividualClusterReport(groundtruth, filechecker, reportPath=run_dir)
-    indiv_report.write(ftclusters, titleFormat)
+    indiv_report.write(ftclusters, inferenceParams.dict)
 
     elementsReport = SegmentClusterGroundtruthReport(comparator, dc.segments, filechecker, reportPath=run_dir)
     elementsReport.write(ftclusters)
@@ -495,6 +504,7 @@ def _run_true_fields_eps(args: argparse.Namespace) -> int:
             continue
 
         clusterer.min_samples = round(math.sqrt(len(clusterer.distanceCalculator.segments)))
+        inferenceParams = TitleBuilder("tshark", None, None, clusterer)
         titleFormat = f"{DISTANCE_METHOD} (eps {eps:.3f}, ms {clusterer.min_samples})"
 
         if args.with_plots:
@@ -546,10 +556,10 @@ def _run_true_fields_eps(args: argparse.Namespace) -> int:
         groundtruth = {seg: seg.fieldtype for segs in ftclusters.values() for seg in segs}
 
         combin_report = CombinatorialClustersReport(groundtruth, filechecker, reportPath=run_dir)
-        combin_report.write(ftclusters, titleFormat)
+        combin_report.write(ftclusters, inferenceParams.dict)
 
         indiv_report = IndividualClusterReport(groundtruth, filechecker, reportPath=run_dir)
-        indiv_report.write(ftclusters, titleFormat)
+        indiv_report.write(ftclusters, inferenceParams.dict)
 
         elementsReport = SegmentClusterGroundtruthReport(comparator, dc.segments, filechecker, reportPath=run_dir)
         elementsReport.write(ftclusters)

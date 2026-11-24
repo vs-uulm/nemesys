@@ -163,7 +163,7 @@ def _parse_tokenrefine_clustering(tokenrefine: str, clustering: str) -> Tuple[st
       - ``HDBSCAN-mcs 2 ms 2``                  -> (``HDBSCAN``, ``""``, ``2``)
       - ``OPTICS-ms 3 maxeps 0.5``              -> (``OPTICS``, ``0.5``, ``3``)
     """
-    sigma_match = re.search(r"-sigma\s+([0-9.]+)", tokenrefine)
+    sigma_match = re.search(r"-(?:sigma\s+|sig|s)([0-9.]+)(?=-|$)", tokenrefine)
     if sigma_match:
         segmenter = tokenrefine[:sigma_match.start()]
         sigma = sigma_match.group(1)
