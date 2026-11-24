@@ -16,7 +16,7 @@ from sklearn.cluster import OPTICS
 
 from nemere.inference.fieldTypes import FieldTypeMemento
 from nemere.inference.analyzers import MessageAnalyzer, Value
-from nemere.inference.segments import MessageSegment, AbstractSegment, CorrelatedSegment, HelperSegment, TypedSegment
+from nemere.inference.segments import MessageSegment, AbstractSegment, HelperSegment, TypedSegment
 from nemere.core.baseAlgorithms import ecdf, normFactor, minMaxScale
 import logging
 
@@ -1138,27 +1138,6 @@ class Template(AbstractSegment):
                                                              bs.analyzer.analysisParams)
                 raise ValueError('All segments a template is based on need to have the same analyzer type.'
                                  + errordetail)
-
-
-    def correlate(self,
-                  haystack: Iterable[Union[MessageSegment, AbstractMessage]],
-                  method=AbstractSegment.CORR_COSINE
-                  ) -> List[CorrelatedSegment]:
-        """
-        TODO This is an old experimental method. Remove it?
-
-        :param haystack:
-        :param method:
-        :return:
-        """
-        if all(isinstance(hay, AbstractMessage) for hay in haystack):
-            haystack = [ MessageSegment(
-                MessageAnalyzer.findExistingAnalysis(
-                    type(self.baseSegments[0].analyzer), MessageAnalyzer.U_BYTE,
-                        hayhay, self.baseSegments[0].analyzer.analysisParams),
-                    0, len(hayhay.data)
-            ) for hayhay in haystack ]
-        return super().correlate(haystack, method)
 
 
     def distancesTo(self):
