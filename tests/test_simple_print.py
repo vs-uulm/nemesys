@@ -319,13 +319,6 @@ class TestComparingPrinter(unittest.TestCase):
         self.assertEqual(cp_base._offset2colorlabel(self.msg), [])
         self.assertEqual(cp_base._offset2textlabel(self.msg), {})
 
-    def test_message_comparator_pprint2interleaved(self):
-        buf = io.StringIO()
-        with patch("sys.stdout", buf):
-            self.comparator.pprint2Interleaved(self.msg, [[self.s0, self.s1, self.s2]])
-        output = buf.getvalue()
-        self.assertTrue(len(output) > 0)
-
     def test_write_report_with_comparing_printer(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             msgs = list(self.specimens.messagePool.keys())[:3]

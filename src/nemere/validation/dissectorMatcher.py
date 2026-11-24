@@ -228,25 +228,6 @@ class MessageComparator(BaseComparator):
         return distinctFormats
 
 
-    def pprint2Interleaved(self, message: AbstractMessage, segmentsPerMsg: Sequence[Sequence[MessageSegment]]=tuple(),
-                           mark: Union[Tuple[int,int], MessageSegment]=None,
-                           messageSlice: Tuple[Union[int,None],Union[int,None]]=None):
-        """
-        TODO deprecated: use ComparingPrinter directly!
-
-        :param message: The message from which to print the byte hex values. Also used to look up the
-            true field boundaries to mark by spaces between in the printed byte hex values.
-        :param segmentsPerMsg: The segments that should be visualized by color changes.
-        :param mark: Start and end indices of a range to mark by underlining.
-        :param messageSlice: Tuple used as parameters of the slice builtin to select a subset of all messages to print.
-            Use None to create an open slice (up to the beginning or end of the message).
-        """
-        from ..visualization.simplePrint import ComparingPrinter
-        rawmsg = self.messages[message] if isinstance(message, L2NetworkMessage) else message
-        cprinter = ComparingPrinter(self, segmentsPerMsg)
-        cprinter.toConsole([rawmsg], mark, messageSlice)
-
-
     def __prepareMessagesForPPrint(self, symbols: Iterable[Symbol]) \
             -> List[List[Tuple[AbstractMessage, List[int], Union[List[int], WatchdogTimeout]]]]:
         """
