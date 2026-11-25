@@ -34,17 +34,18 @@ def calc_score_stats(scores: Iterable[float]) -> Tuple[float, float, float, floa
         and median is the value in scores closest to the mean of its values.
     """
     scores = sorted(scores)
-    fmsmin, fmsmean, fmsmax, fmsmedian, fmsstd = \
+    fms_min, fms_mean, fms_max, fms_median, fms_std = (
         numpy.min(scores), numpy.mean(scores), numpy.max(scores), numpy.median(scores), numpy.std(scores)
+    )
     # get quality key closest to mean
-    fmsmeankey = 1
+    fms_mean_key = 1
     if len(scores) > 2:
-        for b,a in zip(scores[:-1], scores[1:]):
-            if a < fmsmean:
+        for prev_score, next_score in zip(scores[:-1], scores[1:]):
+            if next_score < fms_mean:
                 continue
-            fmsmeankey = b if fmsmean - b < a - fmsmean else a
+            fms_mean_key = prev_score if fms_mean - prev_score < next_score - fms_mean else next_score
             break
-    return float(fmsmin), float(fmsmeankey), float(fmsmax), float(fmsmedian), float(fmsstd)
+    return float(fms_min), float(fms_mean_key), float(fms_max), float(fms_median), float(fms_std)
 
 
 def get_min_mean_max_fms(scores: Iterable[float]) -> Tuple[float, float, float]:
@@ -61,33 +62,37 @@ def count_matches(quality: Iterable[FormatMatchScore]):
     :param quality: List of FormatMatchScores
     :return: Count of exact matches, off-by-one near matches, off-by-more-than-one matches, and true field bounds count
     """
-    exactcount = 0
-    offbyonecount = 0
-    offbymorecount = 0
-    trueboundcount = 0
+    exact_count = 0
+    off_by_one_count = 0
+    off_by_more_count = 0
+    true_bound_count = 0
     for fms in quality:  # type: FormatMatchScore
-        exactcount += fms.exact_count
-        offbyonecount += sum(1 for truf, inff in fms.near_matches.items() if abs(truf - inff) == 1)
-        offbymorecount += sum(1 for truf, inff in fms.near_matches.items() if abs(truf - inff) > 1)
+        exact_count += fms.exact_count
+        off_by_one_count += sum(
+            1 for true_pos, inferred_pos in fms.near_matches.items() if abs(true_pos - inferred_pos) == 1
+        )
+        off_by_more_count += sum(
+            1 for true_pos, inferred_pos in fms.near_matches.items() if abs(true_pos - inferred_pos) > 1
+        )
         if fms.true_count is not None:
-            trueboundcount += fms.true_count
-    return exactcount, offbyonecount, offbymorecount, trueboundcount
+            true_bound_count += fms.true_count
+    return exact_count, off_by_one_count, off_by_more_count, true_bound_count
 
 
 def map_qualities_to_messages(
-    m2q: Dict[AbstractMessage, FormatMatchScore],
+    message_to_quality: Dict[AbstractMessage, FormatMatchScore],
 ) -> Dict[float, List[AbstractMessage]]:
     """
     Create a mapping from FMS values (rounded to 3 decimals) to messages with that score.
 
-    :param m2q: A mapping of Messages to their FormatMatchScore objects.
+    :param message_to_quality: A mapping of Messages to their FormatMatchScore objects.
     :return: A mapping of rounded FMS scores to lists of messages.
     """
-    q2m: Dict[float, List[AbstractMessage]] = {}
-    for q in m2q.values():
-        qkey = round(q.score, 3)
-        q2m.setdefault(qkey, []).append(q.message)
-    return q2m
+    quality_to_messages: Dict[float, List[AbstractMessage]] = {}
+    for match_score in message_to_quality.values():
+        rounded_score = round(match_score.score, 3)
+        quality_to_messages.setdefault(rounded_score, []).append(match_score.message)
+    return quality_to_messages
 
 
 def write_and_print_fms_report(
@@ -104,23 +109,23 @@ def write_and_print_fms_report(
     """
     from nemere.inference.segmentHandler import symbols_from_segments
 
-    message2quality = DissectorMatcher.symbol_list_fms(comparator, symbols_from_segments(segmented_messages))
-    write_report(message2quality, runtime, comparator, inference_title, folder)
-    exactcount, offbyonecount, offbymorecount, trueboundcount = count_matches(message2quality.values())
-    minmeanmax = get_min_mean_max_fms([round(q.score, 3) for q in message2quality.values()])
+    message_to_quality = DissectorMatcher.symbol_list_fms(comparator, symbols_from_segments(segmented_messages))
+    write_report(message_to_quality, runtime, comparator, inference_title, folder)
+    exact_count, off_by_one_count, off_by_more_count, true_bound_count = count_matches(message_to_quality.values())
+    min_mean_max = get_min_mean_max_fms([round(match_score.score, 3) for match_score in message_to_quality.values()])
     print(label)
-    print("  (min, mean, max): ", *minmeanmax)
+    print("  (min, mean, max): ", *min_mean_max)
     print("near matches")
-    print("  off-by-one:", offbyonecount)
-    print("  off-by-more:", offbymorecount)
-    print("exact matches:", exactcount)
-    print("true field bounds:", trueboundcount)
-    return message2quality
+    print("  off-by-one:", off_by_one_count)
+    print("  off-by-more:", off_by_more_count)
+    print("exact matches:", exact_count)
+    print("true field bounds:", true_bound_count)
+    return message_to_quality
 
 
 def write_subcluster_overview(
     collected_subclusters: Sequence[Any],
-    dc: Any,
+    distance_calc: Any,
     report_folder: str,
     trace_name: str,
     relevant_subclusters: Optional[Sequence[int]] = None,
@@ -131,62 +136,66 @@ def write_subcluster_overview(
     non-PCA FieldTypeContext subclusters).
 
     :param collected_subclusters: Collected RelocatePCA / FieldTypeContext objects from refinement.
-    :param dc: DistanceCalculator used to compute internal cluster dissimilarities.
+    :param distance_calc: DistanceCalculator used to compute internal cluster dissimilarities.
     :param report_folder: Target directory for the CSV file.
     :param trace_name: Stripped trace name recorded in the first column.
     :param relevant_subclusters: Indices of relevant RelocatePCA subclusters. When omitted,
-        ``isinstance(sc, RelocatePCA)`` is used as the ``interesting`` flag.
+        ``isinstance(subcluster, RelocatePCA)`` is used as the ``interesting`` flag.
     :param include_non_pca: If True, also include non-RelocatePCA FieldTypeContext entries.
     :return: Path to the written CSV file.
     """
     from nemere.inference.formatRefinement import RelocatePCA
     from nemere.inference.segmentHandler import is_extended_char_seq
 
-    sco_header = [
+    overview_header = [
         "trace", "cluster label", "cluster size", "max segment length",
         "interesting", "length diff", "# unique", "is char",
         "min dissimilarity", "max dissimilarity", "mean dissimilarity",
     ]
-    fn = join(report_folder, "subcluster-overview.csv")
+    csv_path = join(report_folder, "subcluster-overview.csv")
 
     entries = (
         list(collected_subclusters)
         if include_non_pca
-        else [sc for sc in collected_subclusters if isinstance(sc, RelocatePCA)]
+        else [subcluster for subcluster in collected_subclusters if isinstance(subcluster, RelocatePCA)]
     )
 
     relevant_set = set(relevant_subclusters) if relevant_subclusters is not None else None
-    for cid, sc in enumerate(entries):
-        segment_context = sc.similar_segments if isinstance(sc, RelocatePCA) else sc
-        bslen = {bs.length for bs in segment_context.base_segments}
-        lendiff = max(bslen) - min(bslen)
-        uniqvals = {bs.bytes for bs in segment_context.base_segments}
-        intern_dis = [dis for dis, _idx in segment_context.distances_to_mixed_length(dc)]
-        ischar = (
-            sum(is_extended_char_seq(seg.bytes) for seg in segment_context.base_segments)
+    for cluster_idx, subcluster in enumerate(entries):
+        segment_context = subcluster.similar_segments if isinstance(subcluster, RelocatePCA) else subcluster
+        base_segment_lengths = {base_segment.length for base_segment in segment_context.base_segments}
+        length_diff = max(base_segment_lengths) - min(base_segment_lengths)
+        unique_values = {base_segment.bytes for base_segment in segment_context.base_segments}
+        internal_dissimilarities = [
+            dissimilarity for dissimilarity, _idx in segment_context.distances_to_mixed_length(distance_calc)
+        ]
+        is_char_cluster = (
+            sum(is_extended_char_seq(base_segment.bytes) for base_segment in segment_context.base_segments)
             > 0.5 * len(segment_context.base_segments)
         )
-        interesting = (cid in relevant_set) if relevant_set is not None else isinstance(sc, RelocatePCA)
+        interesting = (
+            (cluster_idx in relevant_set) if relevant_set is not None else isinstance(subcluster, RelocatePCA)
+        )
 
-        writeheader = not exists(fn)
-        with open(fn, "a", newline="") as segfile:
-            segcsv = csv.writer(segfile)
-            if writeheader:
-                segcsv.writerow(sco_header)
-            segcsv.writerow([
+        write_header = not exists(csv_path)
+        with open(csv_path, "a", newline="") as csv_file:
+            csv_writer = csv.writer(csv_file)
+            if write_header:
+                csv_writer.writerow(overview_header)
+            csv_writer.writerow([
                 trace_name,
                 segment_context.fieldtype,
                 len(segment_context.base_segments),
                 segment_context.length,
                 repr(interesting),
-                lendiff,
-                len(uniqvals),
-                ischar,
-                min(intern_dis) if intern_dis else 0,
-                max(intern_dis) if intern_dis else 0,
-                numpy.mean(intern_dis) if intern_dis else 0,
+                length_diff,
+                len(unique_values),
+                is_char_cluster,
+                min(internal_dissimilarities) if internal_dissimilarities else 0,
+                max(internal_dissimilarities) if internal_dissimilarities else 0,
+                numpy.mean(internal_dissimilarities) if internal_dissimilarities else 0,
             ])
-    return fn
+    return csv_path
 
 
 def write_segment_clusters_csv(
@@ -199,20 +208,20 @@ def write_segment_clusters_csv(
     """
     from nemere.inference.formatRefinement import RelocatePCA
 
-    fn = join(report_folder, f"segmentclusters-{trace_name}.csv")
-    with open(fn, "a", newline="") as segfile:
-        segcsv = csv.writer(segfile)
-        for sc in collected_subclusters:
-            segment_context = sc.similar_segments if isinstance(sc, RelocatePCA) else sc
-            segcsv.writerows([
+    csv_path = join(report_folder, f"segmentclusters-{trace_name}.csv")
+    with open(csv_path, "a", newline="") as csv_file:
+        csv_writer = csv.writer(csv_file)
+        for subcluster in collected_subclusters:
+            segment_context = subcluster.similar_segments if isinstance(subcluster, RelocatePCA) else subcluster
+            csv_writer.writerows([
                 [],
                 ["# Cluster", segment_context.fieldtype, "Segments", len(segment_context.base_segments)],
                 ["-" * 10] * 4,
             ])
-            segcsv.writerows(
-                {(seg.bytes.hex(), seg.bytes) for seg in segment_context.base_segments}
+            csv_writer.writerows(
+                {(base_segment.bytes.hex(), base_segment.bytes) for base_segment in segment_context.base_segments}
             )
-    return fn
+    return csv_path
 
 
 def write_report(formatmatchmetrics: Dict[AbstractMessage, FormatMatchScore],
@@ -235,113 +244,110 @@ def write_report(formatmatchmetrics: Dict[AbstractMessage, FormatMatchScore],
     print('Write report to ' + folder)
 
     # write Format Match Score and Metrics to csv
-    fn = f'FormatMatchMetrics_{inferenceTitle}.csv' if withTitle else 'FormatMatchMetrics.csv'
-    with open(os.path.join(folder, fn), 'w') as csvfile:
-        fmmcsv = csv.writer(csvfile)
-        fmmcsv.writerow(["Message", "Score", 'I', 'M', 'N', 'S', 'MG', 'SP'])
-        fmmcsv.writerows( [
+    metrics_filename = f'FormatMatchMetrics_{inferenceTitle}.csv' if withTitle else 'FormatMatchMetrics.csv'
+    with open(os.path.join(folder, metrics_filename), 'w') as csv_file:
+        csv_writer = csv.writer(csv_file)
+        csv_writer.writerow(["Message", "Score", 'I', 'M', 'N', 'S', 'MG', 'SP'])
+        csv_writer.writerows([
             (message.data.hex(), fms.score,
              fms.inferred_count, fms.exact_count, fms.near_count, fms.specificy, fms.match_gain, fms.specificy_penalty)
-            for message, fms in formatmatchmetrics.items()] )
+            for message, fms in formatmatchmetrics.items()])
 
-    scoreStats = calc_score_stats([q.score for q in formatmatchmetrics.values()])
-    matchCounts = count_matches(formatmatchmetrics.values())
+    score_stats = calc_score_stats([match_score.score for match_score in formatmatchmetrics.values()])
+    match_counts = count_matches(formatmatchmetrics.values())
 
-    fn = os.path.join(folder, 'ScoreStatistics.csv')
-    writeHeader = not exists(fn)
-    with open(fn, 'a') as csvfile:
-        fmmcsv = csv.writer(csvfile)
-        if writeHeader:
-            fmmcsv.writerow(["inference", "min", "mean", "max", "median", "std",
-                             "exactcount", "offbyonecount", "offbymorecount", "trueboundcount", "runtime"])
-        fmmcsv.writerow( [ inferenceTitle,
-                           *scoreStats, *matchCounts,
-                           runtime] )
+    stats_csv_path = os.path.join(folder, 'ScoreStatistics.csv')
+    write_header = not exists(stats_csv_path)
+    with open(stats_csv_path, 'a') as csv_file:
+        csv_writer = csv.writer(csv_file)
+        if write_header:
+            csv_writer.writerow(["inference", "min", "mean", "max", "median", "std",
+                                 "exactcount", "offbyonecount", "offbymorecount", "trueboundcount", "runtime"])
+        csv_writer.writerow([inferenceTitle,
+                             *score_stats, *match_counts,
+                             runtime])
 
     # write Symbols to csvs
     if all(isinstance(quality.symbol, Symbol) or quality.symbol is None for quality in formatmatchmetrics.values()):
-        multipleSymbolCSVs = False  # Has no effect if not using Netzob Symbols
-        if multipleSymbolCSVs:
-            for cnt, symbol in enumerate(  # by the set comprehension,
-                    { quality.symbol  # remove identical symbols due to multiple formats
-                    for quality
-                    in formatmatchmetrics.values() } ):
-                fileNameS = 'Symbol_{:s}_{:d}'.format(symbol.name, cnt)
-                with open(os.path.join(folder, fileNameS + '.csv'), 'w') as csvfile:
-                    symbolcsv = csv.writer(csvfile)
-                    symbolcsv.writerow([field.name for field in symbol.fields])
-                    symbolcsv.writerows([val.hex() for val in msg] for msg in symbol.get_cells())
+        multiple_symbol_csvs = False  # Has no effect if not using Netzob Symbols
+        if multiple_symbol_csvs:
+            for count, symbol in enumerate(  # by the set comprehension,
+                    {quality.symbol  # remove identical symbols due to multiple formats
+                     for quality
+                     in formatmatchmetrics.values()}):
+                symbol_filename = 'Symbol_{:s}_{:d}'.format(symbol.name, count)
+                with open(os.path.join(folder, symbol_filename + '.csv'), 'w') as csv_file:
+                    symbol_writer = csv.writer(csv_file)
+                    symbol_writer.writerow([field.name for field in symbol.fields])
+                    symbol_writer.writerows([val.hex() for val in message] for message in symbol.get_cells())
         else:
-            fileNameS = f'Symbols_{inferenceTitle}' if withTitle else 'Symbols'
-            with open(os.path.join(folder, fileNameS + '.csv'), 'w') as csvfile:
-                symbolcsv = csv.writer(csvfile)
-                msgcells = chain.from_iterable([sym.get_cells() for sym in  # unique symbols by set
-                    {fms.symbol for fms in formatmatchmetrics.values()} if sym is not None])
-                symbolcsv.writerows(
-                    [val.hex() for val in msg] for msg in msgcells
+            symbol_filename = f'Symbols_{inferenceTitle}' if withTitle else 'Symbols'
+            with open(os.path.join(folder, symbol_filename + '.csv'), 'w') as csv_file:
+                symbol_writer = csv.writer(csv_file)
+                message_cells = chain.from_iterable([symbol.get_cells() for symbol in  # unique symbols by set
+                    {fms.symbol for fms in formatmatchmetrics.values()} if symbol is not None])
+                symbol_writer.writerows(
+                    [val.hex() for val in message] for message in message_cells
                 )
     elif all(isinstance(quality.symbol, Sequence) for quality in formatmatchmetrics.values()):
         if all(isinstance(segment, int) for quality in formatmatchmetrics.values() for segment in quality.symbol):
             # in case we have inferred field bounds (0, ..., n-1) in symbol
-            fileNameS = f'Symbols_{inferenceTitle}' if withTitle else 'Symbols'
-            with open(os.path.join(folder, fileNameS + '.csv'), 'w') as csvfile:
-                symbolcsv = csv.writer(csvfile)
-                msgcells = [ [fms.message.data[offstart:offend].hex() for offstart,offend
-                              in zip(fms.symbol[:-1], fms.symbol[0])] for fms in formatmatchmetrics.values()]
-                symbolcsv.writerows(msgcells)
+            symbol_filename = f'Symbols_{inferenceTitle}' if withTitle else 'Symbols'
+            with open(os.path.join(folder, symbol_filename + '.csv'), 'w') as csv_file:
+                symbol_writer = csv.writer(csv_file)
+                message_cells = [
+                    [fms.message.data[offset_start:offset_end].hex() for offset_start, offset_end
+                     in zip(fms.symbol[:-1], fms.symbol[0])] for fms in formatmatchmetrics.values()
+                ]
+                symbol_writer.writerows(message_cells)
         elif all(isinstance(segment, MessageSegment) for quality
                  in formatmatchmetrics.values() for segment in quality.symbol):
             # in case we have segment objects in symbol
-            fileNameS = f'Symbols_{inferenceTitle}' if withTitle else 'Symbols'
-            with open(os.path.join(folder, fileNameS + '.csv'), 'w') as csvfile:
-                symbolcsv = csv.writer(csvfile)
-                msgcells = [[seg.bytes.hex() for seg in fms.symbol] for fms in formatmatchmetrics.values()]
-                symbolcsv.writerows(msgcells)
+            symbol_filename = f'Symbols_{inferenceTitle}' if withTitle else 'Symbols'
+            with open(os.path.join(folder, symbol_filename + '.csv'), 'w') as csv_file:
+                symbol_writer = csv.writer(csv_file)
+                message_cells = [[segment.bytes.hex() for segment in fms.symbol] for fms in formatmatchmetrics.values()]
+                symbol_writer.writerows(message_cells)
         else:
             print("Inconsistent inference information for reporting. Omitting symbol writing.")
     else:
         print("No Symbols of inference information found for reporting. Omitting symbol writing.")
 
-    # # write tshark-dissection to csv
-    # # currently only unique formats. For a specific trace a baseline could be determined
-    # # by a one time run of per ParsedMessage
-    # with open(os.path.join(reportFolder, 'tshark-dissections.csv'), 'w') as csvfile:
-    #     formatscsv = csv.writer(csvfile)
-    #     revmsg = {l2m: l5m for l5m, l2m in specimens.messagePool.items()}  # get L5 messages for the L2 in tformats
-    #     formatscsv.writerows([(revmsg[l2m].data.hex(), f) for l2m, f in tformats.items()])
-
     # FMS : Symbol (we just need one example for each score, so we do not care overwriting multiple identical ones)
-    score2symbol = {fms.score: fms.symbol for fms in formatmatchmetrics.values() if fms.symbol is not None}
-    if scoreStats[1] in score2symbol.keys():
-        # symsMinMeanMax = [score2symbol[mmm] for mmm in scoreStats[:3]]
+    score_to_symbol = {fms.score: fms.symbol for fms in formatmatchmetrics.values() if fms.symbol is not None}
+    if score_stats[1] in score_to_symbol.keys():
         # add some context symbols
-        scoreSorted = sorted(score2symbol.keys())
-        meanI = scoreSorted.index(scoreStats[1])
-        scoreSelect = scoreSorted[-3:][::-1] + scoreSorted[meanI:meanI+3][::-1] + scoreSorted[:3][::-1]
-        symsMinMeanMax = [score2symbol[mmm] for mmm in scoreSelect]
-        tikzcode = None
-        if all(isinstance(mmm, Symbol) for mmm in symsMinMeanMax):
-            tikzcode = "FMS values: " + ", ".join(f"{fms:0.2f}" for fms in scoreSelect) + "\n\n"
-            tikzcode += comparator.tprint_interleaved(symsMinMeanMax)
-        elif all(isinstance(mmm, Sequence) for mmm in symsMinMeanMax) \
-                and all(isinstance(seg, MessageSegment) for mmm in symsMinMeanMax for seg in mmm):
-            tikzcode = "FMS values: " + ", ".join(f"{fms:0.2f}" for fms in scoreSelect) + "\n\n"
-            cprinter = ComparingPrinter(comparator, symsMinMeanMax)
-            tikzcode += cprinter.to_tikz()
-        if tikzcode:
-            # write Format Match Score and Metrics to csv
-            fn = f'example-inference-minmeanmax_{inferenceTitle}.tikz' if withTitle else 'example-inference-minmeanmax.tikz'
-            with open(join(folder, fn), 'w') as tikzfile:
-                tikzfile.write(tikzcode)
+        sorted_scores = sorted(score_to_symbol.keys())
+        mean_index = sorted_scores.index(score_stats[1])
+        selected_scores = (
+            sorted_scores[-3:][::-1] + sorted_scores[mean_index:mean_index + 3][::-1] + sorted_scores[:3][::-1]
+        )
+        example_symbols = [score_to_symbol[score_value] for score_value in selected_scores]
+        tikz_code = None
+        if all(isinstance(symbol, Symbol) for symbol in example_symbols):
+            tikz_code = "FMS values: " + ", ".join(f"{fms:0.2f}" for fms in selected_scores) + "\n\n"
+            tikz_code += comparator.tprint_interleaved(example_symbols)
+        elif all(isinstance(symbol, Sequence) for symbol in example_symbols) \
+                and all(isinstance(segment, MessageSegment) for symbol in example_symbols for segment in symbol):
+            tikz_code = "FMS values: " + ", ".join(f"{fms:0.2f}" for fms in selected_scores) + "\n\n"
+            comparing_printer = ComparingPrinter(comparator, example_symbols)
+            tikz_code += comparing_printer.to_tikz()
+        if tikz_code:
+            tikz_filename = (
+                f'example-inference-minmeanmax_{inferenceTitle}.tikz' if withTitle
+                else 'example-inference-minmeanmax.tikz'
+            )
+            with open(join(folder, tikz_filename), 'w') as tikz_file:
+                tikz_file.write(tikz_code)
         else:
             print("Inconsistent inference information. Cannot print examples.")
     else:
         print("No symbols in FMS given. Cannot print examples.")
 
-    pcap_fn = None
+    pcap_filename = None
     if comparator is not None and hasattr(comparator, "specimens") and hasattr(comparator.specimens, "pcap_file_name"):
-        pcap_fn = comparator.specimens.pcap_file_name
-    write_run_metadata(folder, pcap_fn, None, runtime)
+        pcap_filename = comparator.specimens.pcap_file_name
+    write_run_metadata(folder, pcap_filename, None, runtime)
 
 
 def write_segmented_messages_to_csv(segmentsPerMsg: Sequence[Sequence[MessageSegment]], folder="reports"):
@@ -352,11 +358,11 @@ def write_segmented_messages_to_csv(segmentsPerMsg: Sequence[Sequence[MessageSeg
     :param folder: Folder to store the report to.
     """
     import csv
-    fileNameS = 'SegmentedMessages'
-    with open(os.path.join(folder, fileNameS + '.csv'), 'w') as csvfile:
-        symbolcsv = csv.writer(csvfile)
-        symbolcsv.writerows(
-            [seg.bytes.hex() for seg in msg] for msg in segmentsPerMsg
+    filename = 'SegmentedMessages'
+    with open(os.path.join(folder, filename + '.csv'), 'w') as csv_file:
+        csv_writer = csv.writer(csv_file)
+        csv_writer.writerows(
+            [segment.bytes.hex() for segment in message] for message in segmentsPerMsg
         )
 
 
@@ -371,29 +377,29 @@ def write_field_types_tikz(comparator: MessageComparator, segmentedMessages: Lis
     :param segmentedMessages: List of messages as a list of segments.
     :param fTypeTemplates: Field type templates of the inferred fields.
     :param filechecker: Filechecker to determine a suitable folder to write the file to.
-    :param output_dir: Optional override directory (defaults to ``filechecker.reportFullPath``).
+    :param output_dir: Optional override directory (defaults to ``filechecker.report_full_path``).
     """
-    # select the messages to print by quality: three of around fmsmin, fmsmean, fmsmax each
-    fmslist = [BaseDissectorMatcher(comparator, msg).calc_fms() for msg in segmentedMessages]
-    fmsdict = {fms.score: fms for fms in fmslist}  # type: Dict[float, FormatMatchScore]
-    scoreSorted = sorted(fmsdict.keys())
-    if not scoreSorted:
+    # select the messages to print by quality: three of around fms_min, fms_mean, fms_max each
+    fms_list = [BaseDissectorMatcher(comparator, message).calc_fms() for message in segmentedMessages]
+    fms_by_score = {fms.score: fms for fms in fms_list}  # type: Dict[float, FormatMatchScore]
+    sorted_scores = sorted(fms_by_score.keys())
+    if not sorted_scores:
         return
-    fmsmin, fmsmean, fmsmax, fmsmedian, fmsstd = calc_score_stats(scoreSorted)
-    meanI = min(range(len(scoreSorted)), key=lambda i: abs(scoreSorted[i] - fmsmean))
-    scoreSelect = (
-        scoreSorted[-3:] + scoreSorted[max(0, meanI - 1):meanI + 2] + scoreSorted[:3]
+    fms_min, fms_mean, fms_max, fms_median, fms_std = calc_score_stats(sorted_scores)
+    mean_index = min(range(len(sorted_scores)), key=lambda i: abs(sorted_scores[i] - fms_mean))
+    selected_scores = (
+        sorted_scores[-3:] + sorted_scores[max(0, mean_index - 1):mean_index + 2] + sorted_scores[:3]
     )
-    symsMinMeanMax = [fmsdict[mmm].message for mmm in scoreSelect]
+    selected_messages = [fms_by_score[score_value].message for score_value in selected_scores]
 
     # visualization of segments from clusters in messages.
-    cp = FieldtypeComparingPrinter(comparator, fTypeTemplates)
-    tikzcode = cp.fieldtypes(symsMinMeanMax)
+    comparing_printer = FieldtypeComparingPrinter(comparator, fTypeTemplates)
+    tikz_code = comparing_printer.fieldtypes(selected_messages)
     # write tikz code to file
     target_dir = output_dir if output_dir is not None else filechecker.report_full_path
     os.makedirs(target_dir, exist_ok=True)
-    with open(join(target_dir, 'example-messages-fieldtypes.tikz'), 'w') as tikzfile:
-        tikzfile.write(tikzcode)
+    with open(join(target_dir, 'example-messages-fieldtypes.tikz'), 'w') as tikz_file:
+        tikz_file.write(tikz_code)
 
 
 def write_semantic_type_hypotheses(cauldron: SegmentClusterCauldron, filechecker: StartupFilecheck,
@@ -401,24 +407,24 @@ def write_semantic_type_hypotheses(cauldron: SegmentClusterCauldron, filechecker
     """
     Write report with the semantic type hypothesis as CSV.
 
-    :param cauldron: Clusters of of the inferred fields.
+    :param cauldron: Clusters of the inferred fields.
     :param filechecker: Filechecker to determine a suitable folder to write the file to.
-    :param output_dir: Optional override directory (defaults to ``filechecker.reportFullPath``).
+    :param output_dir: Optional override directory (defaults to ``filechecker.report_full_path``).
     """
     target_dir = output_dir if output_dir is not None else filechecker.report_full_path
     os.makedirs(target_dir, exist_ok=True)
     cauldron.regular_clusters.shape_stats(filechecker, output_dir=target_dir)
-    semanticHeaders = ["regCluI", "Cluster Label", "semantic type"]
-    semanticHypotheses = cauldron.regular_clusters.semantic_type_hypotheses()
-    # print(tabulate([(i, cauldron.regularClusters.clusterLabel(i), h) for i, h in
-    #                 semanticHypotheses.items()], headers=semanticHeaders))
-    reportFile = join(target_dir, "semanticTypeHypotheses-" + filechecker.pcapstrippedname + ".csv")
-    print("Write semantic type hypotheses to", reportFile)
-    with open(reportFile, 'a', newline='') as csvfile:
-        statisticscsv = csv.writer(csvfile)
-        statisticscsv.writerow(semanticHeaders)
-        statisticscsv.writerows([( i, cauldron.regular_clusters.cluster_label(i), h )
-                                 for i, h in semanticHypotheses.items()])
+    semantic_headers = ["regCluI", "Cluster Label", "semantic type"]
+    semantic_hypotheses = cauldron.regular_clusters.semantic_type_hypotheses()
+    report_file = join(target_dir, "semanticTypeHypotheses-" + filechecker.pcapstrippedname + ".csv")
+    print("Write semantic type hypotheses to", report_file)
+    with open(report_file, 'a', newline='') as csv_file:
+        csv_writer = csv.writer(csv_file)
+        csv_writer.writerow(semantic_headers)
+        csv_writer.writerows([
+            (cluster_idx, cauldron.regular_clusters.cluster_label(cluster_idx), hypothesis)
+            for cluster_idx, hypothesis in semantic_hypotheses.items()
+        ])
 
 
 Element = TypeVar('Element', AbstractMessage, AbstractSegment)
@@ -536,11 +542,11 @@ class ClusteringReport(Report, ABC):
     def _parse_token_refine_prefix(prefix: str) -> Tuple[str, Optional[str], Optional[str]]:
         """Split a tokenrefine prefix into ``(tokenizer, tokenParams, refinement)``."""
         prefix = prefix.strip("-")
-        m = ClusteringReport._TOKEN_PARAM_RE.search(prefix)
-        if m:
-            tokenizer = prefix[:m.start()].strip("-")
-            token_params = m.group(1).strip()
-            rest = prefix[m.end():].strip("-")
+        match = ClusteringReport._TOKEN_PARAM_RE.search(prefix)
+        if match:
+            tokenizer = prefix[:match.start()].strip("-")
+            token_params = match.group(1).strip()
+            rest = prefix[match.end():].strip("-")
             refinement = rest if rest else None
             return tokenizer, token_params, refinement
         if "-" in prefix:
@@ -553,21 +559,21 @@ class ClusteringReport(Report, ABC):
         """Separate cluster parameter tokens from post-processing tokens."""
         param_parts: List[str] = []
         post_parts: List[str] = []
-        for tok in tokens:
-            tok = tok.strip()
-            if not tok:
+        for token in tokens:
+            token = token.strip()
+            if not token:
                 continue
-            if ClusteringReport._CLUSTER_PARAM_TOKEN_RE.match(tok):
-                param_parts.append(tok)
+            if ClusteringReport._CLUSTER_PARAM_TOKEN_RE.match(token):
+                param_parts.append(token)
                 continue
-            matches = list(ClusteringReport._CLUSTER_PARAM_PAIR_RE.finditer(tok))
+            matches = list(ClusteringReport._CLUSTER_PARAM_PAIR_RE.finditer(token))
             if matches:
-                param_parts.extend(m.group(0).strip() for m in matches)
-                remainder = ClusteringReport._CLUSTER_PARAM_PAIR_RE.sub("", tok).strip()
+                param_parts.extend(match.group(0).strip() for match in matches)
+                remainder = ClusteringReport._CLUSTER_PARAM_PAIR_RE.sub("", token).strip()
                 if remainder:
-                    post_parts.extend(p for p in remainder.split() if p)
+                    post_parts.extend(part for part in remainder.split() if part)
             else:
-                post_parts.append(tok)
+                post_parts.append(token)
         return " ".join(param_parts), post_parts
 
     @classmethod
@@ -613,7 +619,7 @@ class ClusteringReport(Report, ABC):
         # 2. Legacy hyphen-delimited format: [postpro-]tokenizer[-tokenParams][-refinement]-clusterer-params[-postpro]
         if "-" not in cleaned:
             return None
-        parts = [p.strip() for p in cleaned.split("-") if p.strip()]
+        parts = [part.strip() for part in cleaned.split("-") if part.strip()]
         if len(parts) < 2:
             return None
 
@@ -675,23 +681,23 @@ class ClusteringReport(Report, ABC):
                 return OrderedDict([("run_title", inferenceParams)])
             inferenceParams = parsed
 
-        infCols = OrderedDict()
-        tokenrefine = inferenceParams.get("tokenizer") or ""
+        inference_cols = OrderedDict()
+        token_refine = inferenceParams.get("tokenizer") or ""
         token_params = inferenceParams.get("tokenParams")
         refinement = inferenceParams.get("refinement")
         if token_params:
-            tokenrefine += "-" + str(token_params)
+            token_refine += "-" + str(token_params)
         if refinement:
-            tokenrefine += "-" + str(refinement)
-        infCols["tokenrefine"] = tokenrefine
+            token_refine += "-" + str(refinement)
+        inference_cols["tokenrefine"] = token_refine
 
         clusterer = inferenceParams.get("clusterer") or ""
         cluster_params = inferenceParams.get("clusterParams")
-        infCols["clustering"] = f"{clusterer}-{cluster_params}" if cluster_params else clusterer
+        inference_cols["clustering"] = f"{clusterer}-{cluster_params}" if cluster_params else clusterer
 
         post_process = inferenceParams.get("postProcess")
-        infCols["postProcess"] = str(post_process) if post_process is not None else ""
-        return infCols
+        inference_cols["postProcess"] = str(post_process) if post_process is not None else ""
+        return inference_cols
 
 
 class IndividualClusterReport(ClusteringReport):
@@ -708,12 +714,12 @@ class IndividualClusterReport(ClusteringReport):
         self.has_noise = False
         self.noise_types, self.ratio_noise, self.num_noise = [None] * 3
         self.conciseness, self.precision_recall_list = [None] * 2
-        self._additionalColumns = OrderedDict()  # type: Dict[str, Dict[Hashable, Any]]
+        self._additional_columns = OrderedDict()  # type: Dict[str, Dict[Hashable, Any]]
 
     def add_column(self, colData: Dict[Hashable, Any], header: str):
         """add data to a new column. colData contains the cluster label (or "Noise") to determine the row.
         The order of the columns in the table is the same as they were added here."""
-        self._additionalColumns[header] = colData
+        self._additional_columns[header] = colData
 
     def calculate(self, clusters: Dict[Hashable, List[Element]]) -> List[Tuple]:
         """
@@ -721,19 +727,19 @@ class IndividualClusterReport(ClusteringReport):
         without triggering any disk I/O.
 
         :param clusters: Clusters to generate the report for.
-        :return: precisionRecallList
+        :return: precision_recall_list
         """
-        numSegs = 0
-        prList = []
+        total_segments = 0
+        precision_recall_list = []
 
         # handle noise
         noise = None
-        noisekey = 'Noise' if 'Noise' in clusters else -1 if -1 in clusters else None
-        if noisekey:
+        noise_key = 'Noise' if 'Noise' in clusters else -1 if -1 in clusters else None
+        if noise_key:
             self.has_noise = True
-            prList.append(None)
-            noise = clusters[noisekey]
-            clusters = {k: v for k, v in clusters.items() if k != noisekey}  # remove the noise
+            precision_recall_list.append(None)
+            noise = clusters[noise_key]
+            clusters = {key: value for key, value in clusters.items() if key != noise_key}  # remove the noise
         else:
             self.has_noise = False
             self.noise_types = None
@@ -741,28 +747,31 @@ class IndividualClusterReport(ClusteringReport):
             self.num_noise = None
 
         # cluster statistics
-        numClusters = len(clusters)
-        numTypesOverall = Counter(self.groundtruth.values())
-        numTypes = len(numTypesOverall)
-        self.conciseness = numClusters / numTypes if numTypes > 0 else 0.0
+        num_clusters = len(clusters)
+        type_counts_overall = Counter(self.groundtruth.values())
+        num_types = len(type_counts_overall)
+        self.conciseness = num_clusters / num_types if num_types > 0 else 0.0
         for label, cluster in clusters.items():
             # we assume correct Tuples of MessageSegments with all objects in one Tuple originating from the same message
-            typeFrequency = Counter([self.groundtruth[element] for element in cluster])
-            mostFreqentType, numMFTinCluster = typeFrequency.most_common(1)[0]
-            numSegsinCuster = len(cluster)
-            numSegs += numSegsinCuster
+            type_frequency = Counter([self.groundtruth[element] for element in cluster])
+            most_frequent_type, most_frequent_count = type_frequency.most_common(1)[0]
+            cluster_size = len(cluster)
+            total_segments += cluster_size
 
-            precision = numMFTinCluster / numSegsinCuster if numSegsinCuster > 0 else 0.0
-            recall = numMFTinCluster / numTypesOverall[mostFreqentType] if numTypesOverall[mostFreqentType] > 0 else 0.0
+            precision = most_frequent_count / cluster_size if cluster_size > 0 else 0.0
+            recall = (
+                most_frequent_count / type_counts_overall[most_frequent_type]
+                if type_counts_overall[most_frequent_type] > 0 else 0.0
+            )
 
-            prList.append((label, mostFreqentType, precision, recall, numSegsinCuster))
-        self.precision_recall_list = prList
+            precision_recall_list.append((label, most_frequent_type, precision, recall, cluster_size))
+        self.precision_recall_list = precision_recall_list
 
         # noise statistics
         if noise:
             self.num_noise = len(noise)
-            numSegs += self.num_noise
-            self.ratio_noise = self.num_noise / numSegs if numSegs > 0 else 0.0
+            total_segments += self.num_noise
+            self.ratio_noise = self.num_noise / total_segments if total_segments > 0 else 0.0
             self.noise_types = {self.groundtruth[element] for element in noise}
 
         return self.precision_recall_list
@@ -786,36 +795,36 @@ class IndividualClusterReport(ClusteringReport):
 
         self._print_message(outfile)
 
-        headers = [ 'trace', 'conciseness', 'cluster_label', 'most_freq_type', 'precision', 'recall', 'cluster_size' ]
+        headers = ['trace', 'conciseness', 'cluster_label', 'most_freq_type', 'precision', 'recall', 'cluster_size']
         if runtitle is not None:
-            infCols = IndividualClusterReport.inference_columns(runtitle)
-            headers = list(infCols.keys()) + headers
-            infParams = list(infCols.values())
+            inference_cols = IndividualClusterReport.inference_columns(runtitle)
+            headers = list(inference_cols.keys()) + headers
+            inference_params = list(inference_cols.values())
         else:
             headers = ['run_title'] + headers
-            infParams = ['']
-        headers += list(self._additionalColumns.keys())
+            inference_params = ['']
+        headers += list(self._additional_columns.keys())
 
-        csvWriteHead = False if os.path.exists(outfile) else True
-        with open(outfile, 'a', newline='') as csvfile:
-            clStatscsv = csv.writer(csvfile)
-            if csvWriteHead:
-                clStatscsv.writerow(headers)
+        write_header = not os.path.exists(outfile)
+        with open(outfile, 'a', newline='') as csv_file:
+            csv_writer = csv.writer(csv_file)
+            if write_header:
+                csv_writer.writerow(headers)
             if self.has_noise:
-                additionalCells = [colData.get("Noise", "") for colData in self._additionalColumns.values()]
-                clStatscsv.writerow([
-                    *infParams,
+                additional_cells = [col_data.get("Noise", "") for col_data in self._additional_columns.values()]
+                csv_writer.writerow([
+                    *inference_params,
                     self.pcap.pcapstrippedname if isinstance(self.pcap, StartupFilecheck) else self.pcap,
                     self.conciseness,
                     'NOISE', str(self.noise_types),
                     'ratio:', self.ratio_noise,
-                    self.num_noise] + additionalCells)
-            clStatscsv.writerows([
-                [*infParams,
+                    self.num_noise] + additional_cells)
+            csv_writer.writerows([
+                [*inference_params,
                  self.pcap.pcapstrippedname if isinstance(self.pcap, StartupFilecheck) else self.pcap,
-                 self.conciseness, *pr]
-                 + [colData.get(pr[0], "") for colData in self._additionalColumns.values()]
-                 for pr in self.precision_recall_list if pr is not None
+                 self.conciseness, *precision_recall_entry]
+                + [col_data.get(precision_recall_entry[0], "") for col_data in self._additional_columns.values()]
+                for precision_recall_entry in self.precision_recall_list if precision_recall_entry is not None
             ])
         return outfile
 
@@ -835,20 +844,27 @@ class CombinatorialClustersReport(ClusteringReport):
         self.stats_file = CombinatorialClustersReport.messagetype_stats_file \
             if isinstance(next(iter(groundtruth.keys())), AbstractMessage) \
             else CombinatorialClustersReport.segmenttype_stats_file
-        self.tp, self.tpfp, self.fn, self.tnfn = [None] * 4
-        self.num_noise, self.num_unknown, self.seg_total, self.seg_unique = [None] * 4
+        self.true_positives = None
+        self.true_and_false_positives = None
+        self.false_negatives = None
+        self.true_and_false_negatives = None
+        self.num_noise = None
+        self.num_unknown = None
+        self.total_segments = None
+        self.unique_segments = None
 
     @property
     def precision(self):
-        if self.tp == 0:
+        if self.true_positives == 0:
             return 0.0
-        return self.tp / self.tpfp if self.tpfp else 0.0
+        return self.true_positives / self.true_and_false_positives if self.true_and_false_positives else 0.0
 
     @property
     def recall(self):
-        if self.tp == 0:
+        if self.true_positives == 0:
             return 0.0
-        return self.tp / (self.tp + self.fn) if (self.tp + self.fn) else 0.0
+        total_actual_positives = self.true_positives + self.false_negatives
+        return self.true_positives / total_actual_positives if total_actual_positives else 0.0
 
     def calculate(self, clusters: Dict[Hashable, List[Element]], ignoreUnknown=True) -> Dict[str, Any]:
         """
@@ -863,61 +879,84 @@ class CombinatorialClustersReport(ClusteringReport):
         from itertools import combinations, chain
         from scipy.special import binom
 
-        self.seg_total = sum(
-            sum(len(el.base_segments) if isinstance(el, Template) else 1 for el in cl)
-            for cl in clusters.values())
-        self.seg_unique = sum(len(cl) for cl in clusters.values())
+        self.total_segments = sum(
+            sum(len(element.base_segments) if isinstance(element, Template) else 1 for element in cluster_elements)
+            for cluster_elements in clusters.values())
+        self.unique_segments = sum(len(cluster_elements) for cluster_elements in clusters.values())
 
         if ignoreUnknown:
-            unknownKeys = [unknown, "[mixed]"]
-            self.num_unknown = len([gt for gt in self.groundtruth.values() if gt in unknownKeys])
-            clustersTemp = {lab: [el for el in clu if self.groundtruth[el] not in unknownKeys] for lab, clu in
-                            clusters.items()}
-            clusters = {lab: elist for lab, elist in clustersTemp.items() if len(elist) > 0}
-            groundtruth = {sg: gt for sg, gt in self.groundtruth.items() if gt not in unknownKeys}
+            unknown_keys = [unknown, "[mixed]"]
+            self.num_unknown = len([label for label in self.groundtruth.values() if label in unknown_keys])
+            filtered_clusters = {
+                label: [element for element in cluster_elements if self.groundtruth[element] not in unknown_keys]
+                for label, cluster_elements in clusters.items()
+            }
+            clusters = {
+                label: filtered_elements for label, filtered_elements in filtered_clusters.items()
+                if len(filtered_elements) > 0
+            }
+            groundtruth = {
+                segment: label for segment, label in self.groundtruth.items() if label not in unknown_keys
+            }
         else:
             groundtruth = self.groundtruth
             self.num_unknown = "n/a"
 
         noise = []
-        noisekey = 'Noise' if 'Noise' in clusters else -1 if -1 in clusters else None
-        if noisekey is not None:
-            noise = clusters[noisekey]
-            clusters = {k: v for k, v in clusters.items() if k != noisekey}  # remove the noise
+        noise_key = 'Noise' if 'Noise' in clusters else -1 if -1 in clusters else None
+        if noise_key is not None:
+            noise = clusters[noise_key]
+            clusters = {key: value for key, value in clusters.items() if key != noise_key}  # remove the noise
         self.num_noise = len(noise)
 
-        numTypesOverall = Counter(groundtruth.values())
+        type_counts_overall = Counter(groundtruth.values())
         # number of types per cluster
-        typeFrequencies = [Counter([groundtruth[element] for element in c])
-                           for c in clusters.values()]
-        noiseTypes = Counter([groundtruth[element] for element in noise])
+        cluster_type_frequencies = [
+            Counter([groundtruth[element] for element in cluster_elements])
+            for cluster_elements in clusters.values()
+        ]
+        noise_type_counts = Counter([groundtruth[element] for element in noise])
 
-        self.tpfp = sum(binom(len(c), 2) for c in clusters.values())
-        self.tp = sum(binom(t, 2) for c in typeFrequencies for t in c.values())
-        self.tnfn = sum(map(lambda n: n[0] * n[1], combinations(
-            (len(c) for c in chain.from_iterable([clusters.values(), [noise]])), 2))) + \
-               sum(binom(noiseTypes[typeName], 2) for typeName, typeTotal in noiseTypes.items())
+        self.true_and_false_positives = sum(binom(len(cluster_elements), 2) for cluster_elements in clusters.values())
+        self.true_positives = sum(
+            binom(type_count, 2)
+            for cluster_type_counts in cluster_type_frequencies
+            for type_count in cluster_type_counts.values()
+        )
+        self.true_and_false_negatives = (
+            sum(
+                pair_sizes[0] * pair_sizes[1]
+                for pair_sizes in combinations(
+                    (len(group) for group in chain.from_iterable([clusters.values(), [noise]])), 2
+                )
+            )
+            + sum(binom(noise_type_counts[type_name], 2) for type_name in noise_type_counts)
+        )
 
-        self.fn = sum(((typeTotal - typeCluster[typeName]) * typeCluster[typeName]
-                  for typeCluster in typeFrequencies
-                  for typeName, typeTotal in numTypesOverall.items() if typeName in typeCluster)) // 2 + \
-             sum((binom(noiseTypes[typeName], 2) +
-                  (
-                          (typeTotal - noiseTypes[typeName]) * noiseTypes[typeName]
-                  ) // 2
-                  for typeName, typeTotal in numTypesOverall.items() if typeName in noiseTypes))
+        self.false_negatives = (
+            sum(
+                (type_total - cluster_type_counts[type_name]) * cluster_type_counts[type_name]
+                for cluster_type_counts in cluster_type_frequencies
+                for type_name, type_total in type_counts_overall.items() if type_name in cluster_type_counts
+            ) // 2
+            + sum(
+                binom(noise_type_counts[type_name], 2)
+                + ((type_total - noise_type_counts[type_name]) * noise_type_counts[type_name]) // 2
+                for type_name, type_total in type_counts_overall.items() if type_name in noise_type_counts
+            )
+        )
 
         return {
-            'tp': self.tp,
-            'tpfp': self.tpfp,
-            'fn': self.fn,
-            'tnfn': self.tnfn,
+            'tp': self.true_positives,
+            'tpfp': self.true_and_false_positives,
+            'fn': self.false_negatives,
+            'tnfn': self.true_and_false_negatives,
             'precision': self.precision,
             'recall': self.recall,
             'numNoise': self.num_noise,
             'numUnknown': self.num_unknown,
-            'segTotal': self.seg_total,
-            'segUniqu': self.seg_unique,
+            'segTotal': self.total_segments,
+            'segUniqu': self.unique_segments,
         }
 
     def write(self, clusters: Dict[Hashable, List[Element]], runtitle: Union[str, Dict] = None, ignoreUnknown=True):
@@ -940,35 +979,35 @@ class CombinatorialClustersReport(ClusteringReport):
 
         self._print_message(outfile)
 
-        headers = [ 'trace', 'true positives', 'false positives', 'false negatives', 'true negatives',
-                'precision', 'recall', 'noise', 'unknown', 'total segs', 'unique segs' ]
+        headers = ['trace', 'true positives', 'false positives', 'false negatives', 'true negatives',
+                   'precision', 'recall', 'noise', 'unknown', 'total segs', 'unique segs']
         if runtitle is not None:
-            infCols = IndividualClusterReport.inference_columns(runtitle)
-            headers = list(infCols.keys()) + headers
-            infParams = list(infCols.values())
+            inference_cols = IndividualClusterReport.inference_columns(runtitle)
+            headers = list(inference_cols.keys()) + headers
+            inference_params = list(inference_cols.values())
         else:
             headers = ['run_title'] + headers
-            infParams = ['']
+            inference_params = ['']
 
-        row = [*infParams,
+        row = [*inference_params,
                self.pcap.pcapstrippedname if isinstance(self.pcap, StartupFilecheck) else self.pcap,
-               self.tp,
-               self.tpfp - self.tp,
-               self.fn,
-               self.tnfn - self.fn,
+               self.true_positives,
+               self.true_and_false_positives - self.true_positives,
+               self.false_negatives,
+               self.true_and_false_negatives - self.false_negatives,
                self.precision,
                self.recall,
                self.num_noise,
                self.num_unknown,
-               self.seg_total,
-               self.seg_unique]
+               self.total_segments,
+               self.unique_segments]
 
-        csvWriteHead = False if os.path.exists(outfile) else True
-        with open(outfile, 'a', newline='') as csvfile:
-            clStatscsv = csv.writer(csvfile)
-            if csvWriteHead:
-                clStatscsv.writerow(headers)
-            clStatscsv.writerow(row)
+        write_header = not os.path.exists(outfile)
+        with open(outfile, 'a', newline='') as csv_file:
+            csv_writer = csv.writer(csv_file)
+            if write_header:
+                csv_writer.writerow(headers)
+            csv_writer.writerow(row)
         return outfile
 
 
@@ -989,25 +1028,29 @@ def plot_multi_segment_lines(segmentGroups: List[Tuple[str, List[Tuple[str, Type
     :param isInteractive: Use a interactive windows or write to file.
     :param report_folder: Optional output directory for plots and cluster statistics CSVs.
     :param runtitle: Optional structured metadata dict (or string) for IndividualClusterReport; defaults to pagetitle.
-    :param report: Optional precomputed IndividualClusterReport whose ``precisionRecallList`` is used
+    :param report: Optional precomputed IndividualClusterReport whose ``precision_recall_list`` is used
         to annotate each subplot without implicitly writing a report CSV.
     """
     from nemere.visualization.multiPlotter import MultiMessagePlotter
 
-    mmp = MultiMessagePlotter(specimens, pagetitle, len(segmentGroups), isInteractive=isInteractive)
-    mmp.plot_multi_segment_lines(segmentGroups, colorPerLabel)
+    multi_plotter = MultiMessagePlotter(specimens, pagetitle, len(segmentGroups), isInteractive=isInteractive)
+    multi_plotter.plot_multi_segment_lines(segmentGroups, colorPerLabel)
 
     if report is None and typeDict:
         # mapping from each segment in typeDict to the corresponding cluster and true type,
         # considering representative templates
-        groundtruth = {seg: ft for ft, segs in typeDict.items() for seg in segs}
+        groundtruth = {
+            segment: field_type
+            for field_type, type_segments in typeDict.items()
+            for segment in type_segments
+        }
         clusters = defaultdict(list)
-        for label, segList in segmentGroups:
-            for tl, seg in segList:
-                if isinstance(seg, Template):
-                    clusters[label].extend(seg.base_segments)
+        for label, segment_list in segmentGroups:
+            for _type_label, segment in segment_list:
+                if isinstance(segment, Template):
+                    clusters[label].extend(segment.base_segments)
                 else:
-                    clusters[label].append(seg)
+                    clusters[label].append(segment)
 
         # calculate conciseness, correctness = precision, and recall
         report = IndividualClusterReport(
@@ -1016,13 +1059,16 @@ def plot_multi_segment_lines(segmentGroups: List[Tuple[str, List[Tuple[str, Type
         report.write(clusters, runtitle if runtitle is not None else pagetitle)
 
     if report is not None and report.precision_recall_list:
-        mmp.text_in_each_ax(["precision = {:.2f}\n"  # correctness
-                          "recall = {:.2f}".format(pr[2], pr[3]) if pr else None for pr in report.precision_recall_list])
+        multi_plotter.text_in_each_ax([
+            "precision = {:.2f}\nrecall = {:.2f}".format(precision_recall_entry[2], precision_recall_entry[3])
+            if precision_recall_entry else None
+            for precision_recall_entry in report.precision_recall_list
+        ])
 
     if report_folder is not None:
         os.makedirs(report_folder, exist_ok=True)
-    mmp.write_or_show_figure(plotfolder=report_folder)
-    del mmp
+    multi_plotter.write_or_show_figure(plotfolder=report_folder)
+    del multi_plotter
 
 
 class SegmentClusterReport(ClusteringReport):
@@ -1059,25 +1105,28 @@ class SegmentClusterReport(ClusteringReport):
 
         self._print_message(outfile)
 
-        with open(outfile, "a", newline='') as segfile:
-            segcsv = csv.writer(segfile)
-            segcsv.writerow(["Cluster", "Hex", "Bytes", "occurrence"])
+        with open(outfile, "a", newline='') as csv_file:
+            csv_writer = csv.writer(csv_file)
+            csv_writer.writerow(["Cluster", "Hex", "Bytes", "occurrence"])
             if self.clusters:
-                for cLabel, segments in self.clusters.items():
-                    segcsv.writerows({
-                        (cLabel, seg.bytes.hex(), seg.bytes, 1 if not isinstance(seg, Template) else len(seg.base_segments))
-                        for seg in segments
+                for cluster_label, segments in self.clusters.items():
+                    csv_writer.writerows({
+                        (
+                            cluster_label, segment.bytes.hex(), segment.bytes,
+                            1 if not isinstance(segment, Template) else len(segment.base_segments)
+                        )
+                        for segment in segments
                     })
         return outfile
 
     def _print_message(self, outfile: str):
         """Print a user notification about whats happening."""
-        wora = "Append" if os.path.exists(outfile) else "Write"
-        print(f'{wora} field type cluster elements to {outfile}...')
+        write_mode_label = "Append" if os.path.exists(outfile) else "Write"
+        print(f'{write_mode_label} field type cluster elements to {outfile}...')
 
     def _build_out_filename(self, runtitle: Union[str, Dict] = None):
         if isinstance(runtitle, dict):
-            title_slug = "-".join(v for v in ClusteringReport.inference_columns(runtitle).values() if v)
+            title_slug = "-".join(val for val in ClusteringReport.inference_columns(runtitle).values() if val)
         else:
             title_slug = runtitle
 
@@ -1098,17 +1147,19 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
         :param comparator: The comparator providing the ground truth
         :param segments: List of segments to write statistics for
         :param pcap: The filename or StartupFilecheck object pointing to the pcap
-        :param reportPath: If None, automatically determine a path in the report folder using pcap.reportFullPath
+        :param reportPath: If None, automatically determine a path in the report folder using pcap.report_full_path
             if available else the globally defined reportFolder
         """
         self._comparator = comparator
         self._segments = segments
-        self._typedMatchSegs, self._typedMatchTemplates = self._match_segments()
+        self._typed_match_segments, self._typed_match_templates = self._match_segments()
         reportPath = reportPath if reportPath is not None else pcap.report_full_path \
             if isinstance(pcap, StartupFilecheck) else reportFolder
         super().__init__(pcap, reportPath)
-        self.groundtruth = {rawSeg: typSeg[1].fieldtype if typSeg[0] > 0.5 else unknown
-                            for rawSeg, typSeg in self.typed_match_templates.items()}
+        self.groundtruth = {
+            raw_segment: typed_match[1].fieldtype if typed_match[0] > 0.5 else unknown
+            for raw_segment, typed_match in self.typed_match_templates.items()
+        }
 
     def calculate(self, clusters: Dict[str, Union[MessageSegment, Template]]):
         """Store clusters for reporting without disk I/O."""
@@ -1137,26 +1188,28 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
 
         self._print_message(outfile)
 
-        typedMatchTemplates = self.typed_match_templates
+        typed_match_templates = self.typed_match_templates
 
-        with open(outfile, "a", newline='') as segfile:
-            segcsv = csv.writer(segfile)
-            segcsv.writerow(["Cluster", "Hex", "Bytes", "occurrence", "Data Type", "Overlap",
-                             "| Field Name (Example)", "rStart", "rEnd"])
+        with open(outfile, "a", newline='') as csv_file:
+            csv_writer = csv.writer(csv_file)
+            csv_writer.writerow(["Cluster", "Hex", "Bytes", "occurrence", "Data Type", "Overlap",
+                                 "| Field Name (Example)", "rStart", "rEnd"])
             if self.clusters:
-                for cLabel, segments in self.clusters.items():
-                    segcsv.writerows({
+                for cluster_label, segments in self.clusters.items():
+                    csv_writer.writerows({
                         (
-                            cLabel, seg.bytes.hex(), seg.bytes,
-                            len(seg.base_segments) if isinstance(seg, Template) else 1,
-                            typedMatchTemplates[seg][1].fieldtype if seg_is_typed(typedMatchTemplates[seg][1]) else unknown,
-                            typedMatchTemplates[seg][0],
+                            cluster_label, segment.bytes.hex(), segment.bytes,
+                            len(segment.base_segments) if isinstance(segment, Template) else 1,
+                            typed_match_templates[segment][1].fieldtype
+                            if seg_is_typed(typed_match_templates[segment][1]) else unknown,
+                            typed_match_templates[segment][0],
                             self._comparator.lookup_field(
-                                typedMatchTemplates[seg][1].base_segments[0] if isinstance(typedMatchTemplates[seg][1],
-                                                                                          Template)
-                                else typedMatchTemplates[seg][1])[1],
-                            *self.relative_offsets(seg)
-                        ) for seg in segments
+                                typed_match_templates[segment][1].base_segments[0]
+                                if isinstance(typed_match_templates[segment][1], Template)
+                                else typed_match_templates[segment][1]
+                            )[1],
+                            *self.relative_offsets(segment)
+                        ) for segment in segments
                     })
         return outfile
 
@@ -1164,50 +1217,62 @@ class SegmentClusterGroundtruthReport(SegmentClusterReport):
     def seg_is_typed(someSegment):
         return seg_is_typed(someSegment)
 
-    def relative_offsets(self, infSegment):
-        """(Matched templates have offsets and lengths identical to seg (inferred) and not the true one.)"""
-        infSegment = infSegment.base_segments[0] if isinstance(infSegment, Template) else infSegment
-        overlapRatio, overlapIndex, overlapStart, overlapEnd = self._comparator.field_overlap(infSegment)
-        return infSegment.offset - overlapStart, infSegment.next_offset - overlapEnd
+    def relative_offsets(self, inferred_segment):
+        """(Matched templates have offsets and lengths identical to inferred_segment and not the true one.)"""
+        inferred_segment = (
+            inferred_segment.base_segments[0] if isinstance(inferred_segment, Template) else inferred_segment
+        )
+        overlap_ratio, overlap_index, overlap_start, overlap_end = self._comparator.field_overlap(inferred_segment)
+        return inferred_segment.offset - overlap_start, inferred_segment.next_offset - overlap_end
 
     def _match_segments(self):
         # mark segment matches with > 50% overlap with the prevalent true data type for the nearest boundaries.
         # list of tuples of overlap ratio ("intensity of match") and segment
-        typedMatchSegs = dict()
-        typedMatchTemplates = dict()
-        for seg in self._segments:
+        typed_match_segments = dict()
+        typed_match_templates = dict()
+        for segment in self._segments:
             # create typed segments/templates per cluster to get the inferred assignment
-            if isinstance(seg, MessageSegment):
-                typedMatchSegs[seg] = self._comparator.segment_to_typed(seg)
-                typedMatchTemplates[seg] = self._comparator.segment_to_typed(seg)
-            elif isinstance(seg, Template):
-                typedBaseSegments = [self._comparator.segment_to_typed(bs) for bs in seg.base_segments]
-                typedMatchSegs.update({bs: ts for bs, ts in zip(seg.base_segments, typedBaseSegments)})
-                if any(not isinstance(baseS, TypedSegment) for ratio, baseS in typedBaseSegments):
-                    typedMatchTemplates[seg] = (-1.0, seg)
+            if isinstance(segment, MessageSegment):
+                typed_match_segments[segment] = self._comparator.segment_to_typed(segment)
+                typed_match_templates[segment] = self._comparator.segment_to_typed(segment)
+            elif isinstance(segment, Template):
+                typed_base_segments = [
+                    self._comparator.segment_to_typed(base_segment) for base_segment in segment.base_segments
+                ]
+                typed_match_segments.update({
+                    base_segment: typed_segment
+                    for base_segment, typed_segment in zip(segment.base_segments, typed_base_segments)
+                })
+                if any(not isinstance(base_segment, TypedSegment) for _ratio, base_segment in typed_base_segments):
+                    typed_match_templates[segment] = (-1.0, segment)
                     # we have no info about this segment's gt
                     continue
 
-                typeRatios = defaultdict(list)
-                for ratio, baseS in typedBaseSegments:
-                    typeRatios[baseS.fieldtype].append(ratio)
+                type_ratios = defaultdict(list)
+                for ratio, base_segment in typed_base_segments:
+                    type_ratios[base_segment.fieldtype].append(ratio)
                 # currently we need this only if there is only one matching type, but "for future use" calc all means.
-                meanRatios = {ft: numpy.mean(ro) for ft, ro in typeRatios.items()}
-                ftkeys = sorted(typeRatios.keys(), key=lambda x: -meanRatios[x])
-                machingType = ftkeys[0]
+                mean_ratios = {field_type: numpy.mean(ratios) for field_type, ratios in type_ratios.items()}
+                sorted_field_types = sorted(type_ratios.keys(), key=lambda field_type: -mean_ratios[field_type])
+                matching_type = sorted_field_types[0]
 
-                if len(typeRatios) > 1:
-                    typedMatchTemplates[seg] = (0.0, seg)
+                if len(type_ratios) > 1:
+                    typed_match_templates[segment] = (0.0, segment)
                 else:
-                    typedMatchTemplates[seg] = (float(meanRatios[machingType]),
-                                                TypedTemplate(seg.values, [ts for _, ts in typedBaseSegments],
-                                                              seg._method))
-        return typedMatchSegs, typedMatchTemplates
+                    typed_match_templates[segment] = (
+                        float(mean_ratios[matching_type]),
+                        TypedTemplate(
+                            segment.values,
+                            [typed_segment for _, typed_segment in typed_base_segments],
+                            segment._method,
+                        ),
+                    )
+        return typed_match_segments, typed_match_templates
 
     @property
     def typed_match_segs(self):
-        return self._typedMatchSegs
+        return self._typed_match_segments
 
     @property
     def typed_match_templates(self):
-        return self._typedMatchTemplates
+        return self._typed_match_templates

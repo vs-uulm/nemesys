@@ -47,18 +47,18 @@ class TestReportWriter(unittest.TestCase):
         report.write(clusters, runtitle="test_run", ignoreUnknown=False)
 
         # Total elements = 17
-        self.assertEqual(report.seg_total, 17)
-        self.assertEqual(report.seg_unique, 17)
+        self.assertEqual(report.total_segments, 17)
+        self.assertEqual(report.unique_segments, 17)
 
         # TP pairs:
         # Cluster A: "x": 5 -> binom(5, 2) = 10; "o": 1 -> binom(1, 2) = 0. Total = 10.
         # Cluster B: "o": 4 -> binom(4, 2) = 6; "x": 1 -> 0; "#": 1 -> 0. Total = 6.
         # Cluster C: "x": 2 -> binom(2, 2) = 1; "#": 3 -> binom(3, 2) = 3. Total = 4.
         # Total TP = 10 + 6 + 4 = 20.
-        self.assertEqual(report.tp, 20)
+        self.assertEqual(report.true_positives, 20)
 
         # TP + FP = binom(6, 2) + binom(6, 2) + binom(5, 2) = 15 + 15 + 10 = 40.
-        self.assertEqual(report.tpfp, 40)
+        self.assertEqual(report.true_and_false_positives, 40)
         self.assertAlmostEqual(report.precision, 20 / 40)
 
         # Recall = TP / (TP + FN)
@@ -87,8 +87,12 @@ class TestReportWriter(unittest.TestCase):
         stats = report.calculate(clusters, ignoreUnknown=False)
 
         self.assertIsInstance(stats, dict)
-        self.assertEqual(report.seg_total, 5)
-        self.assertEqual(report.tp, 2)  # cluster A: binom(2,2)=1; cluster B: binom(2,2)=1. Total=2.
+        self.assertEqual(report.total_segments, 5)
+        self.assertEqual(report.unique_segments, 5)
+        self.assertEqual(report.true_positives, 2)  # cluster A: binom(2,2)=1; cluster B: binom(2,2)=1. Total=2.
+        self.assertEqual(stats["segTotal"], 5)
+        self.assertEqual(stats["segUniqu"], 5)
+        self.assertEqual(stats["tp"], 2)
         
         # Ensure NO files were created during .calculate()
         self.assertEqual(os.listdir(self.report_path), [])

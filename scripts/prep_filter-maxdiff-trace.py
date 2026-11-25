@@ -151,7 +151,6 @@ def value_commonality_filter(refinedPerMsg: List[List[MessageSegment]], packetco
 
     # the selected messages of most "uncommon messages"
     filteredMsgs = list(uniqueMsgs.values())[:packetcount]
-    # filteredMsgs = list(uniqueMsgs.values())[-packetcount:]  # TODO
     return filteredMsgs
 
 
@@ -186,7 +185,7 @@ if __name__ == '__main__':
         exit(1)
 
     infile,ext = splitext(pcapfilename)
-    outfile = infile + "_maxdiff-" + args.filter + "-{:d}".format(packetcount) + ext  # TODO _maxdiff  _mindiff
+    outfile = infile + "_maxdiff-" + args.filter + "-{:d}".format(packetcount) + ext
     if exists(outfile):
         print('Output file exists: ' + outfile)
         exit(1)

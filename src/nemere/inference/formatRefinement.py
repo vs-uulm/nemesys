@@ -328,7 +328,6 @@ class RelocateSplits(MessageModifier, ABC):
         if len(self.segments) > 1:
             while segmentStack:
                 segc = segmentStack.pop()
-                # TODO: this is char specific only!
                 if not is_printable(segc.bytes):
                     # cancel split relocation
                     mangledSegments.append(segc)

@@ -54,17 +54,17 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
 
     def test_outerloop_worker_standalone(self):
         """Verify _outerloop_worker produces identical results without instance state."""
-        dc = DistanceCalculator(self.segments)
-        lenGrps = dc.group_by_length()
-        rslens = list(reversed(sorted(lenGrps.keys())))
-        outerlen = rslens[0]
+        distance_calc = DistanceCalculator(self.segments)
+        length_groups = distance_calc.group_by_length()
+        sorted_lengths_desc = list(reversed(sorted(length_groups.keys())))
+        outer_length = sorted_lengths_desc[0]
         domain = self.segments[0].analyzer.domain
 
         worker_res = _outerloop_worker(
-            lenGrps, outerlen, rslens,
-            dc._method, domain,
-            dc.threshold_function, dc.threshold_args,
-            dc._reliefFactor, dc._offsetCutoff,
+            length_groups, outer_length, sorted_lengths_desc,
+            distance_calc._method, domain,
+            distance_calc.threshold_function, distance_calc.threshold_args,
+            distance_calc._relief_factor, distance_calc._offset_cutoff,
             False
         )
         self.assertIsInstance(worker_res, list)

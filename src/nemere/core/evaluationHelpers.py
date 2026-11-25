@@ -249,7 +249,7 @@ def print_cluster_merge_conditions(clunuAB, alignedFieldClasses, matchingConditi
 
     # distance to medoid for DYN-STA mixes
     # DYN-STA / STA-DYN : medoid to static distance
-    dynstamixdists = [ # afcB.distToNearest(afcA, dc)
+    dynstamixdists = [  # aligned_field_class_b.dist_to_nearest(aligned_field_class_a, distance_calc)
         segA.dist_to_nearest(segB, dc)
                  if isinstance(segA, Template) and isinstance(segB, MessageSegment)
              else segB.dist_to_nearest(segA, dc)
@@ -313,7 +313,7 @@ def calc_hex_dist(hexA, hexB):
 class CachedDistances(object):
 
     # Increment whenever pickled object attribute layouts change incompatibly.
-    CACHE_FORMAT_VERSION = 2
+    CACHE_FORMAT_VERSION = 3
 
     # tokenizers to select from
     tokenizers = ('nemesys', 'zeros')  # zeroslices + CropChars

@@ -233,11 +233,17 @@ def run_segment_distance_plot_study(
     start_t = time.time()
     clustermask = {}
     for cluN, segL in enumerate(clusters):
-        valid_segs = [s for s in segL if s in dc._seg2idx or (hasattr(dc, "repr_map") and s in dc.repr_map)]
+        valid_segs = [
+            s for s in segL
+            if s in dc._segment_to_index or (hasattr(dc, "representative_map") and s in dc.representative_map)
+        ]
         if valid_segs:
             for segid in dc.segments_to_index(valid_segs):
                 clustermask[segid] = cluN
-    valid_noise = [s for s in noise if s in dc._seg2idx or (hasattr(dc, "repr_map") and s in dc.repr_map)]
+    valid_noise = [
+        s for s in noise
+        if s in dc._segment_to_index or (hasattr(dc, "representative_map") and s in dc.representative_map)
+    ]
     if valid_noise:
         for segid in dc.segments_to_index(valid_noise):
             clustermask[segid] = "Noise"

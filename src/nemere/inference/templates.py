@@ -41,44 +41,51 @@ class ClusterAutoconfException(Exception):
         super().__init__(description)
 
 
-def _outerloop_worker(lenGrps, outerlen, rslens, method, analyzerDomain,
-                       thresholdFunction, thresholdArgs, reliefFactor, offsetCutoff=6, debug=False):
+def _outerloop_worker(length_groups, outer_length, sorted_lengths_desc, method, analyzer_domain,
+                       threshold_function, threshold_args, relief_factor, offset_cutoff=6, debug=False):
     """
     Module-level worker function for parallel distance calculations across workers without copying
     the full DistanceCalculator instance.
     """
     dissimilarities = list()
-    outersegs = lenGrps[outerlen]
+    outer_segments = length_groups[outer_length]
     if debug:
-        print("    outersegs, length {}, segments {}".format(outerlen, len(outersegs)))
-    # a) for segments of identical length: call calcDistances()
-    ilDist = DistanceCalculator.calc_distances(outersegs, method=method)
-    norm_outer = norm_factor(method, outerlen, analyzerDomain)
+        print("    outer_segments, length {}, segments {}".format(outer_length, len(outer_segments)))
+    # a) for segments of identical length: call calc_distances()
+    identical_length_distances = DistanceCalculator.calc_distances(outer_segments, method=method)
+    norm_outer = norm_factor(method, outer_length, analyzer_domain)
     dissimilarities.extend([
-        (i, l, thresholdFunction(d * norm_outer, **thresholdArgs), None)
-        for i, l, d in ilDist])
-    # b) on segments with mismatching length: embedSegment:
-    for innerlen in rslens[rslens.index(outerlen) + 1:]:
-        innersegs = lenGrps[innerlen]
+        (index_a, index_b, threshold_function(distance * norm_outer, **threshold_args), None)
+        for index_a, index_b, distance in identical_length_distances])
+    # b) on segments with mismatching length: embed_segment:
+    for inner_length in sorted_lengths_desc[sorted_lengths_desc.index(outer_length) + 1:]:
+        inner_segments = length_groups[inner_length]
         if debug:
-            print("        innersegs, length {}, segments {}".format(innerlen, len(innersegs)))
-        norm_inner = norm_factor(method, innerlen, analyzerDomain)
-        ratio = (outerlen - innerlen) / outerlen
-        penalty = innerlen / outerlen ** 2
+            print("        inner_segments, length {}, segments {}".format(inner_length, len(inner_segments)))
+        norm_inner = norm_factor(method, inner_length, analyzer_domain)
+        ratio = (outer_length - inner_length) / outer_length
+        penalty = inner_length / outer_length ** 2
 
-        for iseg in innersegs:
-            for oseg in outersegs:
-                embedded = DistanceCalculator.embed_segment(iseg, oseg, method)
-                interseg = embedded[2]
+        for inner_segment in inner_segments:
+            for outer_segment in outer_segments:
+                embedded = DistanceCalculator.embed_segment(inner_segment, outer_segment, method)
+                inter_segment = embedded[2]
 
-                distEmb = interseg[2] * norm_inner
-                mlDistance =                     (1 - ratio) * distEmb                     + ratio                     + ratio * penalty * (1 - distEmb)                     - reliefFactor * ratio * (1 - distEmb)
+                embedded_distance = inter_segment[2] * norm_inner
+                mixed_length_distance = (
+                    (1 - ratio) * embedded_distance
+                    + ratio
+                    + ratio * penalty * (1 - embedded_distance)
+                    - relief_factor * ratio * (1 - embedded_distance)
+                )
 
-                dlDist = (interseg[0], interseg[1],
-                          thresholdFunction(mlDistance, **thresholdArgs),
-                          embedded[1]
-                          )
-                dissimilarities.append(dlDist)
+                different_length_distance = (
+                    inter_segment[0],
+                    inter_segment[1],
+                    threshold_function(mixed_length_distance, **threshold_args),
+                    embedded[1],
+                )
+                dissimilarities.append(different_length_distance)
     return dissimilarities
 
 
@@ -106,7 +113,7 @@ class DistanceCalculator(object):
         >>> analyzer = Value(message)
         >>> segments = [MessageSegment(analyzer, 0, 4)]
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 1 segment pairs in ... seconds.
 
 
@@ -120,32 +127,36 @@ class DistanceCalculator(object):
             The calculation finally is performed by scipy.spatial.distance.pdist
         :param thresholdFunction: sets a function to transform each distance by skewing the distribution of distances.
             By default (preset with None), does a neutral transform that does not apply any changes.
-            One available alternative implemented in this class is DistanceCalculator.sigmoidThreshold()
+            One available alternative implemented in this class is DistanceCalculator.sigmoid_threshold()
         :param thresholdArgs: dict of kwargs for the set thresholdFunction. Empty by default.
         :param reliefFactor: Increase the non-linearity of the dimensionality penalty for mismatching segment lengths.
         :return: A normalized distance matrix for all input segments.
             If necessary, performs an embedding of mixed-length segments to determine cross-length distances.
         """
-        self._reliefFactor = reliefFactor
-        self._offsetCutoff = DistanceCalculator.offset_cutoff
+        self._relief_factor = reliefFactor
+        self._offset_cutoff = DistanceCalculator.offset_cutoff
         self._method = method
         self.threshold_function = thresholdFunction if thresholdFunction else DistanceCalculator.neutral_threshold
         self.threshold_args = thresholdArgs if thresholdArgs else {}
         self._segments = list()  # type: List[AbstractSegment]
-        self._quicksegments = list()  # type: List[Tuple[int, int, Tuple[float]]]
+        self._quick_segments = list()  # type: List[Tuple[int, int, Tuple[float]]]
         """List of Tuples: (index of segment in self._segments), (segment length), (Tuple of segment analyzer values)"""
         # ensure that all segments have analysis values
-        firstSegment = next(iter(segments))
-        for idx, seg in enumerate(segments):
-            self._segments.append(firstSegment.fill_candidate(seg))
-            self._quicksegments.append((idx, seg.length, tuple(seg.values)))
+        first_segment = next(iter(segments))
+        for index, segment in enumerate(segments):
+            self._segments.append(first_segment.fill_candidate(segment))
+            self._quick_segments.append((index, segment.length, tuple(segment.values)))
         # offset of inner segment to outer segment (key: tuple(i, o))
         self._offsets = dict()
         # distance matrix for all rows and columns in order of self._segments
-        self._distances = type(self)._get_distance_matrix(self._embed_and_calc_distances(), len(self._quicksegments))
+        self._distances = type(self)._get_distance_matrix(
+            self._embed_and_calc_distances(), len(self._quick_segments)
+        )
 
         # prepare lookup for matrix indices
-        self._seg2idx = {seg: idx for idx, seg in enumerate(self._segments)}  # type: Dict[AbstractSegment, int]
+        self._segment_to_index = {
+            segment: index for index, segment in enumerate(self._segments)
+        }  # type: Dict[AbstractSegment, int]
 
         if manipulateChars:
             # Manipulate calculated distances for all char/char pairs.
@@ -161,11 +172,11 @@ class DistanceCalculator(object):
         >>> from nemere.core.baseAlgorithms import generate_test_segments
         >>> segments = generate_test_segments()
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
-        >>> print((numpy.diag(dc.distance_matrix) == 0).all())
+        >>> print((numpy.diag(distance_calc.distance_matrix) == 0).all())
         True
-        >>> print(tabulate(dc.distance_matrix, floatfmt=".2f"))
+        >>> print(tabulate(distance_calc.distance_matrix, floatfmt=".2f"))
         ----  ----  ----  ----  ----  ----  ----  ----  ----
         0.00  0.21  0.30  0.44  0.40  0.81  0.75  1.00  0.12
         0.21  0.00  0.11  0.35  0.30  0.79  0.68  1.00  0.21
@@ -208,11 +219,11 @@ class DistanceCalculator(object):
         >>> analyzers = [Value(message) for message in messages]
         >>> segments  = [MessageSegment(analyzer, 0, len(analyzer.message.data)) for analyzer in analyzers]
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
-        >>> print((numpy.diag(dc.similarity_matrix()) == 1).all())
+        >>> print((numpy.diag(distance_calc.similarity_matrix()) == 1).all())
         True
-        >>> print(tabulate(dc.similarity_matrix(), floatfmt=".2f"))
+        >>> print(tabulate(distance_calc.similarity_matrix(), floatfmt=".2f"))
         ----  ----  ----  ----  ----  ----  ----  ----  ----
         1.00  0.79  0.70  0.56  0.60  0.19  0.25  0.00  0.88
         0.79  1.00  0.89  0.65  0.70  0.21  0.32  0.00  0.79
@@ -235,11 +246,11 @@ class DistanceCalculator(object):
         if isinstance(self._distances, numpy.memmap) or (
             hasattr(self._distances, 'size') and self._distances.size > getattr(MemmapDC, 'max_mem_matrix', 750000)
         ):
-            simtrx = MemmapDC.large_filled(self._distances.shape, filler=0)
-            numpy.subtract(1, self._distances, out=simtrx)
-            return simtrx
-        similarityMatrix = 1 - self._distances
-        return similarityMatrix
+            similarity_matrix = MemmapDC.large_filled(self._distances.shape, filler=0)
+            numpy.subtract(1, self._distances, out=similarity_matrix)
+            return similarity_matrix
+        similarity_matrix = 1 - self._distances
+        return similarity_matrix
 
     @property
     def segments(self) -> List[AbstractSegment]:
@@ -266,9 +277,9 @@ class DistanceCalculator(object):
         >>>
         >>> segments = generate_test_segments()
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
-        >>> print(tabulate(dc.offsets.items()))
+        >>> print(tabulate(distance_calc.offsets.items()))
         ------  -
         (0, 5)  3
         (7, 5)  0
@@ -300,10 +311,10 @@ class DistanceCalculator(object):
         (4, 2)  0
         (4, 6)  0
         ------  -
-        >>> offpairs = [["-"*(off*2) + dc.segments[pair[0]].bytes.hex(), dc.segments[pair[1]].bytes.hex()]
-        ...                     for pair, off in dc.offsets.items()]
-        >>> for opsub in range(1, int(math.ceil(len(offpairs)/5))):
-        ...     print(tabulate(map(list,zip(*offpairs[(opsub-1)*5:opsub*5])), numalign="left"))
+        >>> offset_pairs = [["-"*(off*2) + distance_calc.segments[pair[0]].bytes.hex(), distance_calc.segments[pair[1]].bytes.hex()]
+        ...                     for pair, off in distance_calc.offsets.items()]
+        >>> for chunk_idx in range(1, int(math.ceil(len(offset_pairs)/5))):
+        ...     print(tabulate(map(list,zip(*offset_pairs[(chunk_idx-1)*5:chunk_idx*5])), numalign="left"))
         --------------  --------------  --------------  --------------  --------------
         ------01020304  00000000        ------03020304  --------020304  --------010304
         141e253245021e  141e253245021e  141e253245021e  141e253245021e  141e253245021e
@@ -332,7 +343,7 @@ class DistanceCalculator(object):
         return self._offsets
 
 
-    def segments_to_index(self, segmentList: Iterable[AbstractSegment]) -> List[int]:
+    def segments_to_index(self, segment_list: Iterable[AbstractSegment]) -> List[int]:
         # noinspection PyUnresolvedReferences
         """
         Look up the indices of the given segments.
@@ -340,20 +351,20 @@ class DistanceCalculator(object):
         >>> from nemere.core.baseAlgorithms import generate_test_segments
         >>> segments = generate_test_segments()
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
-        >>> msgI = numpy.random.randint(len(dc.segments), size=10)
-        >>> msgS = dc.segments_to_index([dc.segments[i] for i in msgI])
-        >>> numpy.all([i==s for i, s in zip(msgI, msgS)])
+        >>> sample_indices = numpy.random.randint(len(distance_calc.segments), size=10)
+        >>> resolved_indices = distance_calc.segments_to_index([distance_calc.segments[i] for i in sample_indices])
+        >>> numpy.all([i==s for i, s in zip(sample_indices, resolved_indices)])
         np.True_
 
-        :param segmentList: List of segments
+        :param segment_list: List of segments
         :return: List of indices for the given segments
         """
-        return [self._seg2idx[seg] for seg in segmentList]
+        return [self._segment_to_index[segment] for segment in segment_list]
 
 
-    def pair_distance(self, A: MessageSegment, B: MessageSegment) -> numpy.float64:
+    def pair_distance(self, segment_a: MessageSegment, segment_b: MessageSegment) -> numpy.float64:
         # noinspection PyUnresolvedReferences
         """
         Retrieve the distance between two segments.
@@ -377,21 +388,21 @@ class DistanceCalculator(object):
         >>> analyzers = [Value(message) for message in messages]
         >>> segments  = [MessageSegment(analyzer, 0, len(analyzer.message.data)) for analyzer in analyzers]
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
-        >>> for a,b in list(combinations(range(len(dc.segments)), 2)):
-        ...     if not dc.pair_distance(segments[a], segments[b]) == dc.distance_matrix[a,b]:
+        >>> for a, b in list(combinations(range(len(distance_calc.segments)), 2)):
+        ...     if not distance_calc.pair_distance(segments[a], segments[b]) == distance_calc.distance_matrix[a, b]:
         ...         print("Failed")
 
-        :param A: Segment A
-        :param B: Segment B
-        :return: Distance between A and B
+        :param segment_a: First segment
+        :param segment_b: Second segment
+        :return: Distance between segment_a and segment_b
         """
-        a = self._seg2idx[A]
-        b = self._seg2idx[B]
-        return self._distances[a,b]
+        index_a = self._segment_to_index[segment_a]
+        index_b = self._segment_to_index[segment_b]
+        return self._distances[index_a, index_b]
 
-    def distances_subset(self, As: Sequence[AbstractSegment], Bs: Sequence[AbstractSegment] = None) \
+    def distances_subset(self, segments_a: Sequence[AbstractSegment], segments_b: Sequence[AbstractSegment] = None) \
             -> numpy.ndarray:
         """
         Retrieve a matrix of pairwise distances for two lists of segments.
@@ -399,31 +410,31 @@ class DistanceCalculator(object):
         >>> from nemere.core.baseAlgorithms import generate_test_segments
         >>> segments = generate_test_segments()
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
-        >>> dc.distances_subset(segments[:3], segments[-3:])
+        >>> distance_calc.distances_subset(segments[:3], segments[-3:])
         array([[0.748 , 1.    , 0.125 ],
                [0.679 , 1.    , 0.2144],
                [0.696 , 1.    , 0.3018]], dtype=float16)
-        >>> (dc.distances_subset(segments[:3], segments[-3:]) == dc.distance_matrix[:3,-3:]).all()
+        >>> (distance_calc.distances_subset(segments[:3], segments[-3:]) == distance_calc.distance_matrix[:3,-3:]).all()
         np.True_
 
-        :param As: List of segments
-        :param Bs: List of segments
-        :return: Matrix of distances: As are rows, Bs are columns.
+        :param segments_a: List of row segments
+        :param segments_b: List of column segments
+        :return: Matrix of distances: segments_a are rows, segments_b are columns.
         """
-        clusterI = As
-        clusterJ = As if Bs is None else Bs
-        idx_i = [self._seg2idx[seg] for seg in clusterI]
-        if Bs is not None:
-            idx_j = [self._seg2idx[seg] for seg in clusterJ]
+        row_segments = segments_a
+        col_segments = segments_a if segments_b is None else segments_b
+        row_indices = [self._segment_to_index[segment] for segment in row_segments]
+        if segments_b is not None:
+            col_indices = [self._segment_to_index[segment] for segment in col_segments]
         else:
-            idx_j = idx_i
+            col_indices = row_indices
 
-        if len(idx_i) == 0 or len(idx_j) == 0:
-            return MemmapDC.large_filled((len(idx_i), len(idx_j)))
+        if len(row_indices) == 0 or len(col_indices) == 0:
+            return MemmapDC.large_filled((len(row_indices), len(col_indices)))
 
-        return numpy.ascontiguousarray(self._distances[numpy.ix_(idx_i, idx_j)])
+        return numpy.ascontiguousarray(self._distances[numpy.ix_(row_indices, col_indices)])
 
     def group_by_length(self) -> Dict[int, List[Tuple[int, int, Tuple[float]]]]:
         """
@@ -435,9 +446,9 @@ class DistanceCalculator(object):
         >>> from nemere.core.baseAlgorithms import generate_test_segments
         >>> segments = generate_test_segments()
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
-        >>> pprint(dc.group_by_length())
+        >>> pprint(distance_calc.group_by_length())
         {2: [(3, 2, (2, 4)), (4, 2, (2, 3))],
          3: [(1, 3, (2, 3, 4)), (2, 3, (1, 3, 4)), (6, 3, (37, 5, 69))],
          4: [(0, 4, (1, 2, 3, 4)), (7, 4, (0, 0, 0, 0)), (8, 4, (3, 2, 3, 4))],
@@ -446,13 +457,13 @@ class DistanceCalculator(object):
 
         :return: a dict mapping the length to the list of MessageSegments of that length.
         """
-        segsByLen = dict()
-        for seg in self._quicksegments:
-            seglen = seg[1]
-            if seglen not in segsByLen:
-                segsByLen[seglen] = list()
-            segsByLen[seglen].append(seg)
-        return segsByLen
+        segments_by_length = dict()
+        for segment in self._quick_segments:
+            segment_length = segment[1]
+            if segment_length not in segments_by_length:
+                segments_by_length[segment_length] = list()
+            segments_by_length[segment_length].append(segment)
+        return segments_by_length
 
     @staticmethod
     def __prepare_values_matrix(segments: List[Tuple[int, int, Tuple[float]]], method) -> Tuple[str, numpy.ndarray]:
@@ -471,10 +482,10 @@ class DistanceCalculator(object):
         ...              (6, 3, (37, 5, 69)),
         ...              (7, 4, (0, 0, 0, 0)),
         ...              (8, 4, (3, 2, 3, 4))]
-        >>> prepMtx = DistanceCalculator._DistanceCalculator__prepare_values_matrix(testdata, 'canberra')
-        >>> print(prepMtx[0])
+        >>> prepared_matrix = DistanceCalculator._DistanceCalculator__prepare_values_matrix(testdata, 'canberra')
+        >>> print(prepared_matrix[0])
         canberra
-        >>> print(tabulate(prepMtx[1]))
+        >>> print(tabulate(prepared_matrix[1]))
         --  --  ---  ---  ---  ---  ---
          1   2    3    4  nan  nan  nan
          2   3    4  nan  nan  nan  nan
@@ -492,7 +503,7 @@ class DistanceCalculator(object):
         # TODO if this should become is a performance killer, drop support for cosine and correlation
             of unsuitable segments altogether
 
-        :param segments: List of the indices and length and values in format of self._quicksegments
+        :param segments: List of the indices and length and values in format of self._quick_segments
         :param method: The distance method to use
         :return: A tuple of the method-str (may have been adjusted) and the values matrix as numpy array.
         """
@@ -505,21 +516,23 @@ class DistanceCalculator(object):
             if method == 'cosine':
                 method = 'canberra'
 
-        max_len = max(len(seg[2]) for seg in segments)
+        max_len = max(len(segment[2]) for segment in segments)
         # Create a NumPy array with NaN values
-        segmentValuesMatrix = numpy.full((len(segments), max_len), numpy.nan)
+        segment_values_matrix = numpy.full((len(segments), max_len), numpy.nan)
         if method == 'cosine':
             # comparing to zero vectors is undefined in cosine.
             # Its semantically equivalent to a (small) horizontal vector
 
-            for i, seg in enumerate(segments):
-                coseg = seg[2] if numpy.any(numpy.array(seg[2]) != 0) else numpy.full(len(seg[2]), 1e-16)
-                segmentValuesMatrix[i, :len(coseg)] = coseg
+            for row_idx, segment in enumerate(segments):
+                cosine_segment = (
+                    segment[2] if numpy.any(numpy.array(segment[2]) != 0) else numpy.full(len(segment[2]), 1e-16)
+                )
+                segment_values_matrix[row_idx, :len(cosine_segment)] = cosine_segment
         else:
-            for i, seg in enumerate(segments):
-                segmentValuesMatrix[i, :len(seg[2])] = seg[2]
+            for row_idx, segment in enumerate(segments):
+                segment_values_matrix[row_idx, :len(segment[2])] = segment[2]
 
-        return method, segmentValuesMatrix
+        return method, segment_values_matrix
 
 
     @staticmethod
@@ -552,58 +565,45 @@ class DistanceCalculator(object):
         :param segments: list of segments to calculate their similarity/distance for.
         :param method: The method to use for distance calculation. See scipy.spatial.distance.pdist.
             defaults to 'canberra'.
-        :return: List of all pairwise distances between segements.
+        :return: List of all pairwise distances between segments.
         """
         if DistanceCalculator.debug:
             import time
-            # tPrep = time.time()
-            # print('Prepare values.', end='')
-        method, segmentValuesMatrix = DistanceCalculator.__prepare_values_matrix(segments, method)
+        method, segment_values_matrix = DistanceCalculator.__prepare_values_matrix(segments, method)
 
-        # if DistanceCalculator.debug:
-            # tPdist = time.time()  # Does not take a noticable amount of time: mostly some milliseconds
-            # print(' {:.3f}s\ncall pdist from scipy.'.format(tPdist-tPrep), end='')
         if len(segments) == 1:
             return [(segments[0][0], segments[0][0], 0)]
         # This is the poodle's core
-        segPairSimi = scipy.spatial.distance.pdist(segmentValuesMatrix, method)
+        segment_pair_distances = scipy.spatial.distance.pdist(segment_values_matrix, method)
 
-        # if DistanceCalculator.debug:
-        #     tExpand = time.time()
-        #     print(' {:.3f}s\nExpand compressed pairs.'.format(tExpand-tPdist), end='')
-        segPairs = list()
-        for (segA, segB), simi in zip(itertools.combinations(segments, 2), segPairSimi):
-            if numpy.isnan(simi):
+        segment_pairs = list()
+        for (segment_a, segment_b), raw_distance in zip(itertools.combinations(segments, 2), segment_pair_distances):
+            if numpy.isnan(raw_distance):
                 if method == 'cosine':
-                    if segA[2] == segB[2] \
-                            or numpy.isnan(segA[2]).all() and numpy.isnan(segB[2]).all():
-                        segSimi = 0
-                    elif numpy.isnan(segA[2]).any() or numpy.isnan(segB[2]).any():
-                        segSimi = 1
+                    if segment_a[2] == segment_b[2] \
+                            or numpy.isnan(segment_a[2]).all() and numpy.isnan(segment_b[2]).all():
+                        segment_distance = 0
+                    elif numpy.isnan(segment_a[2]).any() or numpy.isnan(segment_b[2]).any():
+                        segment_distance = 1
                         # TODO better handling of segments with NaN parts.
-                        # print('Set max distance for NaN segments with values: {} and {}'.format(
-                        #     segA[2], segB[2]))
                     else:
                         raise ValueError('An unresolved zero-values vector could not be handled by method ' + method +
-                                         ' the segment values are: {}\nand {}'.format(segA[2], segB[2]))
+                                         ' the segment values are: {}\nand {}'.format(segment_a[2], segment_b[2]))
                 elif method == 'correlation':
                     # TODO validate this assumption about the interpretation of uncorrelatable segments.
-                    if segA[2] == segB[2]:
-                        segSimi = 0.0
+                    if segment_a[2] == segment_b[2]:
+                        segment_distance = 0.0
                     else:
-                        segSimi = 9.9
+                        segment_distance = 9.9
                 else:
                     raise NotImplementedError('Handling of NaN distances needs to be defined for method ' + method)
             else:
-                segSimi = simi
-            segPairs.append((segA[0], segB[0], segSimi))
-        # if DistanceCalculator.debug:
-        #     tFinal = time.time()  # Does not take a noticable amount of time: mostly some milliseconds, seldom about half a second
-        #     print(" {:.3f}s".format(tFinal-tExpand))
-        return segPairs
+                segment_distance = raw_distance
+            segment_pairs.append((segment_a[0], segment_b[0], segment_distance))
+        return segment_pairs
 
     @staticmethod
-    def _get_distance_matrix(distances: Iterable[Tuple[int, int, float]], segmentCount: int) -> numpy.ndarray:
+    def _get_distance_matrix(distances: Iterable[Tuple[int, int, float]], segment_count: int) -> numpy.ndarray:
         # noinspection PyProtectedMember
         """
         Arrange the representation of the pairwise similarities of the input parameter in an symmetric array.
@@ -633,8 +633,8 @@ class DistanceCalculator(object):
         ...              (2, 1, 0.2974074074074074),
         ...              (2, 4, 0.70049738841405507),
         ...              (2, 2, 0.0)]
-        >>> dm = DistanceCalculator._get_distance_matrix(testdata, 7)
-        >>> print(tabulate(dm, floatfmt=".2f"))
+        >>> distance_matrix = DistanceCalculator._get_distance_matrix(testdata, 7)
+        >>> print(tabulate(distance_matrix, floatfmt=".2f"))
         -----  -----  -----  -----  -----  -----  -----
          0.00   0.21   0.40   0.81   0.75   1.00  -1.00
          0.21   0.00   0.30   0.79   0.68   1.00  -1.00
@@ -650,13 +650,13 @@ class DistanceCalculator(object):
             -1 for each undefined element, 0 in the diagonal, even if not given in the input.
         """
         from nemere.inference.segmentHandler import matrix_from_tpairs
-        simtrx = matrix_from_tpairs(distances, range(segmentCount),
+        distance_matrix = matrix_from_tpairs(distances, range(segment_count),
                                   incomparable=-1)  # TODO handle incomparable values (resolve and replace the negative value)
-        return simtrx
+        return distance_matrix
 
 
     @staticmethod
-    def embed_segment(shortSegment: Tuple[int, int, Tuple[float]], longSegment: Tuple[int, int, Tuple[float]],
+    def embed_segment(short_segment: Tuple[int, int, Tuple[float]], long_segment: Tuple[int, int, Tuple[float]],
                      method='canberra'):
         # noinspection PyTypeChecker
         """
@@ -690,36 +690,36 @@ class DistanceCalculator(object):
         >>> DistanceCalculator.embed_segment(testdata[6], testdata[5])
         ('canberra', np.int64(2), (6, 5, np.float64(0.8181...)))
 
-        :param shortSegment: The shorter of the two input segments.
-        :param longSegment: The longer of the two input segments.
+        :param short_segment: The shorter of the two input segments.
+        :param long_segment: The longer of the two input segments.
         :param method: The distance method to use.
         :return: The minimal partial distance between the segments, wrapped in an "InterSegment-Tuple":
             (method, offset, (
-                index of shortSegment, index of longSegment, distance betweent the two
+                index of short_segment, index of long_segment, distance between the two
             ))
         """
-        assert longSegment[1] > shortSegment[1]
+        assert long_segment[1] > short_segment[1]
 
         if DistanceCalculator.offset_cutoff is not None:
-            maxOffset = min(DistanceCalculator.offset_cutoff, longSegment[1] - shortSegment[1])
+            max_offset = min(DistanceCalculator.offset_cutoff, long_segment[1] - short_segment[1])
         else:
-            maxOffset = longSegment[1] - shortSegment[1]
+            max_offset = long_segment[1] - short_segment[1]
 
         subsets = list()
-        for offset in range(0, maxOffset + 1):
-            offSegment = longSegment[2][offset:offset + shortSegment[1]]
-            subsets.append((-1, shortSegment[1], offSegment))
-        method, segmentValuesMatrix = DistanceCalculator.__prepare_values_matrix(subsets, method)
+        for offset in range(0, max_offset + 1):
+            offset_segment = long_segment[2][offset:offset + short_segment[1]]
+            subsets.append((-1, short_segment[1], offset_segment))
+        method, segment_values_matrix = DistanceCalculator.__prepare_values_matrix(subsets, method)
 
-        subsetsSimi = scipy.spatial.distance.cdist(segmentValuesMatrix, numpy.array([shortSegment[2]]), method)
-        shift = subsetsSimi.argmin() # for debugging and evaluation
+        subset_distances = scipy.spatial.distance.cdist(segment_values_matrix, numpy.array([short_segment[2]]), method)
+        shift = subset_distances.argmin() # for debugging and evaluation
         # noinspection PyArgumentList
-        distance = subsetsSimi.min()
+        distance = subset_distances.min()
 
         # overlapping offset from -1
-        if shortSegment[1] > 1:
-            shortTrunc = shortSegment[2][1:]
-            longTrunc = longSegment[2][0:shortSegment[1] - 1]
+        if short_segment[1] > 1:
+            short_truncated = short_segment[2][1:]
+            long_truncated = long_segment[2][0:short_segment[1] - 1]
             if method == 'canberra':
                 penalty = 1.0
             elif method == 'euclidean':
@@ -727,19 +727,19 @@ class DistanceCalculator(object):
             elif method == 'sqeuclidean':
                 penalty = 255.0 ** 2
             elif method in ('cosine', 'correlation'):
-                penalty = 1.0 / shortSegment[1]
+                penalty = 1.0 / short_segment[1]
             else:
                 penalty = 1.0
 
-            truncDist = scipy.spatial.distance.cdist(
-                numpy.array([longTrunc]), numpy.array([shortTrunc]), method
+            truncated_distance = scipy.spatial.distance.cdist(
+                numpy.array([long_truncated]), numpy.array([short_truncated]), method
             )[0, 0] + penalty
 
-            if truncDist < distance:
+            if truncated_distance < distance:
                 shift = numpy.int64(-1)
-                distance = truncDist
+                distance = truncated_distance
 
-        return method, shift, (shortSegment[0], longSegment[0], distance)
+        return method, shift, (short_segment[0], long_segment[0], distance)
 
     @staticmethod
     def sigmoid_threshold(x: float, shift=0.5):
@@ -782,22 +782,21 @@ class DistanceCalculator(object):
         >>> from nemere.core.baseAlgorithms import generate_test_segments
         >>> segments = generate_test_segments()
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
         >>> print(tabulate([
-        ...     [ min(segments[0].length, segments[1].length), segments[0].values, segments[1].values, dc.pair_distance(segments[0], segments[1]) ],
-        ...     [ min(segments[0].length, segments[2].length), segments[0].values, segments[2].values, dc.pair_distance(segments[0], segments[2]) ],
-        ...     [ min(segments[2].length, segments[3].length), segments[2].values, segments[3].values, dc.pair_distance(segments[2], segments[3]) ],
-        ...     [ min(segments[6].length, segments[0].length), segments[6].values, segments[0].values, dc.pair_distance(segments[6], segments[0]) ],
-        ...     [ min(segments[5].length, segments[7].length), segments[5].values, segments[7].values, dc.pair_distance(segments[5], segments[7]) ],
-        ...     [ min(segments[0].length, segments[3].length), segments[0].values, segments[3].values, dc.pair_distance(segments[0], segments[3]) ],
-        ...     [ min(segments[0].length, segments[4].length), segments[0].values, segments[4].values, dc.pair_distance(segments[0], segments[4]) ],
-        ...     [ min(segments[5].length, segments[6].length), segments[5].values, segments[6].values, dc.pair_distance(segments[5], segments[6]) ],
-        ...     [ min(segments[0].length, segments[7].length), segments[0].values, segments[7].values, dc.pair_distance(segments[0], segments[7]) ],
-        ...     [ min(segments[3].length, segments[4].length), segments[3].values, segments[4].values, dc.pair_distance(segments[3], segments[4]) ],
-        ...     [ min(segments[0].length, segments[8].length), segments[0].values, segments[8].values, dc.pair_distance(segments[0], segments[8]) ],
+        ...     [ min(segments[0].length, segments[1].length), segments[0].values, segments[1].values, distance_calc.pair_distance(segments[0], segments[1]) ],
+        ...     [ min(segments[0].length, segments[2].length), segments[0].values, segments[2].values, distance_calc.pair_distance(segments[0], segments[2]) ],
+        ...     [ min(segments[2].length, segments[3].length), segments[2].values, segments[3].values, distance_calc.pair_distance(segments[2], segments[3]) ],
+        ...     [ min(segments[6].length, segments[0].length), segments[6].values, segments[0].values, distance_calc.pair_distance(segments[6], segments[0]) ],
+        ...     [ min(segments[5].length, segments[7].length), segments[5].values, segments[7].values, distance_calc.pair_distance(segments[5], segments[7]) ],
+        ...     [ min(segments[0].length, segments[3].length), segments[0].values, segments[3].values, distance_calc.pair_distance(segments[0], segments[3]) ],
+        ...     [ min(segments[0].length, segments[4].length), segments[0].values, segments[4].values, distance_calc.pair_distance(segments[0], segments[4]) ],
+        ...     [ min(segments[5].length, segments[6].length), segments[5].values, segments[6].values, distance_calc.pair_distance(segments[5], segments[6]) ],
+        ...     [ min(segments[0].length, segments[7].length), segments[0].values, segments[7].values, distance_calc.pair_distance(segments[0], segments[7]) ],
+        ...     [ min(segments[3].length, segments[4].length), segments[3].values, segments[4].values, distance_calc.pair_distance(segments[3], segments[4]) ],
+        ...     [ min(segments[0].length, segments[8].length), segments[0].values, segments[8].values, distance_calc.pair_distance(segments[0], segments[8]) ],
         ... ], floatfmt=".2f"))
-        ...
         -  ---------------------------  ------------  ----
         3  (1, 2, 3, 4)                 (2, 3, 4)     0.21
         3  (1, 2, 3, 4)                 (1, 3, 4)     0.30
@@ -818,78 +817,76 @@ class DistanceCalculator(object):
         from concurrent.futures.process import BrokenProcessPool
         import time
 
-        dissCount = 0
-        lenGrps = self.group_by_length()  # segment list is in format of self._quicksegments
+        dissimilarity_count = 0
+        length_groups = self.group_by_length()  # segment list is in format of self._quick_segments
 
-        pit_start = time.time()
+        start_time = time.time()
 
-        rslens = list(reversed(sorted(lenGrps.keys())))  # lengths, sorted by decreasing length
+        sorted_lengths_desc = list(reversed(sorted(length_groups.keys())))  # lengths, sorted by decreasing length
 
         if not parallelDistanceCalc:
-            for outerlen in rslens:
-                for diss in self._outerloop(lenGrps, outerlen, rslens):
-                    dissCount += 1
+            for outer_length in sorted_lengths_desc:
+                for dissimilarity in self._outerloop(length_groups, outer_length, sorted_lengths_desc):
+                    dissimilarity_count += 1
                     # split off the offset if present (None in case of equal length segments)
-                    if diss[3] is not None:
-                        self._offsets[(diss[0], diss[1])] = diss[3]
-                    yield diss[0], diss[1], diss[2]
-
-        #     profiler = cProfile.Profile()
-        #     int_start = time.time()
-        #     stats = profiler.runctx('self._outerloop(lenGrps, outerlen, distance, rslens)', globals(), locals())
-        #     int_runtime = time.time() - int_start
-        #     profiler.dump_stats("embdedAndCalcDistances-{:02.1f}-{}-i{:03d}.profile".format(
-        #         int_runtime, self.segments[0].message.data[:5].hex(), outerlen))
+                    if dissimilarity[3] is not None:
+                        self._offsets[(dissimilarity[0], dissimilarity[1])] = dissimilarity[3]
+                    yield dissimilarity[0], dissimilarity[1], dissimilarity[2]
         else:
             import concurrent.futures
             domain = self._segments[0].analyzer.domain if len(self._segments) > 0 else (0.0, 255.0)
             workers = (cpu_count() - 1) if cpu_count() else 1
             with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as executor:   # Process # Thread
-                futureDis = dict()
-                for outerlen in rslens:
-                    futureDis[executor.submit(
+                future_to_length = dict()
+                for outer_length in sorted_lengths_desc:
+                    future_to_length[executor.submit(
                         _outerloop_worker,
-                        lenGrps, outerlen, rslens,
+                        length_groups, outer_length, sorted_lengths_desc,
                         self._method, domain,
                         self.threshold_function, self.threshold_args,
-                        self._reliefFactor, self._offsetCutoff,
+                        self._relief_factor, self._offset_cutoff,
                         DistanceCalculator.debug
-                    )] = outerlen
-                futureRes = dict()
-                for future in concurrent.futures.as_completed(futureDis.keys()):
+                    )] = outer_length
+                results_by_length = dict()
+                for future in concurrent.futures.as_completed(future_to_length.keys()):
                     try:
-                        futureRes[futureDis[future]] = future.result()
-                    except BrokenProcessPool as e:
-                        logger.error("Process pool broken while calculating distances for outerlen %s: %s", outerlen, e)
+                        results_by_length[future_to_length[future]] = future.result()
+                    except BrokenProcessPool as error:
+                        failed_length = future_to_length[future]
+                        logger.error(
+                            "Process pool broken while calculating distances for outer_length %s: %s",
+                            failed_length,
+                            error,
+                        )
                         import IPython
-                        print("Process failed. outerlen ", outerlen)
+                        print("Process failed. outer_length ", failed_length)
                         print()
                         IPython.embed()
-                        raise e
-                for ol in rslens:
-                    for diss in futureRes[ol]:
-                        dissCount += 1
+                        raise error
+                for outer_length in sorted_lengths_desc:
+                    for dissimilarity in results_by_length[outer_length]:
+                        dissimilarity_count += 1
                         # split off the offset if present (None in case of equal length segments)
-                        if diss[3] is not None:
-                            self._offsets[(diss[0], diss[1])] = diss[3]
-                        yield diss[0], diss[1], diss[2]
+                        if dissimilarity[3] is not None:
+                            self._offsets[(dissimilarity[0], dissimilarity[1])] = dissimilarity[3]
+                        yield dissimilarity[0], dissimilarity[1], dissimilarity[2]
 
-        runtime = time.time() - pit_start
-        print("Calculated distances for {} segment pairs in {:.2f} seconds.".format(dissCount, runtime))
+        runtime = time.time() - start_time
+        print("Calculated distances for {} segment pairs in {:.2f} seconds.".format(dissimilarity_count, runtime))
 
 
-    def _outerloop(self, lenGrps, outerlen, rslens):
+    def _outerloop(self, length_groups, outer_length, sorted_lengths_desc):
         """
-        explicit function for the outer loop of _embdedAndCalcDistances() for profiling it
+        explicit function for the outer loop of _embed_and_calc_distances() for profiling it
 
         :return:
         """
         domain = self._segments[0].analyzer.domain if len(self._segments) > 0 else (0.0, 255.0)
         return _outerloop_worker(
-            lenGrps, outerlen, rslens,
+            length_groups, outer_length, sorted_lengths_desc,
             self._method, domain,
             self.threshold_function, self.threshold_args,
-            self._reliefFactor, self._offsetCutoff,
+            self._relief_factor, self._offset_cutoff,
             DistanceCalculator.debug
         )
 
@@ -906,7 +903,7 @@ class DistanceCalculator(object):
 
 
     @staticmethod
-    def norm_factor(method: str, dimensions: int, analyzerDomain: Tuple[float, float]):
+    def norm_factor(method: str, dimensions: int, analyzer_domain: Tuple[float, float]):
         """
         For a distance value with given parameters, calculate the factor to normalize this distance.
         This is static for cosine and correlation, but dynamic for canberra and euclidean measures.
@@ -920,10 +917,10 @@ class DistanceCalculator(object):
 
         :param method: distance calculation method. One of cosine, correlation, canberra, euclidean, sqeuclidean
         :param dimensions: The number of dimensions of the shorter segment
-        :param analyzerDomain: the value domain of the used analyzer
+        :param analyzer_domain: the value domain of the used analyzer
         :return: Factor to multiply to the corresponding distance to normalize it to 1.
         """
-        return norm_factor(method, dimensions, analyzerDomain)
+        return norm_factor(method, dimensions, analyzer_domain)
 
     def neighbors(self, segment: AbstractSegment, subset: List[MessageSegment]=None) -> List[Tuple[int, float]]:
         # noinspection PyUnresolvedReferences
@@ -947,16 +944,16 @@ class DistanceCalculator(object):
         >>> analyzers = [Value(message) for message in messages]
         >>> segments  = [MessageSegment(analyzer, 0, len(analyzer.message.data)) for analyzer in analyzers]
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
-        >>> nbrs = dc.neighbors(segments[2], segments[3:7])
-        >>> dsts = [dc.pair_distance(segments[2], segments[3]),
-        ...         dc.pair_distance(segments[2], segments[4]),
-        ...         dc.pair_distance(segments[2], segments[5]),
-        ...         dc.pair_distance(segments[2], segments[6])]
-        >>> nbrs
+        >>> neighbor_list = distance_calc.neighbors(segments[2], segments[3:7])
+        >>> expected_distances = [distance_calc.pair_distance(segments[2], segments[3]),
+        ...         distance_calc.pair_distance(segments[2], segments[4]),
+        ...         distance_calc.pair_distance(segments[2], segments[5]),
+        ...         distance_calc.pair_distance(segments[2], segments[6])]
+        >>> neighbor_list
         [(0, np.float16(0.3677)), (1, np.float16(0.4146)), (3, np.float16(0.696)), (2, np.float16(0.7935))]
-        >>> [dsts[a] for a,b in nbrs] == [a[1] for a in nbrs]
+        >>> [expected_distances[a] for a, b in neighbor_list] == [a[1] for a in neighbor_list]
         True
 
         :param segment: Segment to get the neighbors for.
@@ -968,33 +965,36 @@ class DistanceCalculator(object):
                 * the index of the neighbor (from self.segments or the subset list, respectively) and
                 * the distance to this neighbor
         """
-        home = self.segments_to_index([segment])[0]
+        segment_index = self.segments_to_index([segment])[0]
         if subset:
             mask = self.segments_to_index(subset)
             assert len(mask) == len(subset)
         else:
             # mask self identity by "None"-value if applicable
-            mask = list(range(home)) + [None] + list(range(home + 1, self._distances.shape[0]))
+            mask = list(range(segment_index)) + [None] + list(range(segment_index + 1, self._distances.shape[0]))
 
-        candNeighbors = self._distances[:, home]
-        neighbors = sorted([(nidx, candNeighbors[n]) for nidx, n in enumerate(mask) if n is not None],
-                           key=lambda x: x[1])
+        candidate_distances = self._distances[:, segment_index]
+        neighbors = sorted(
+            [(neighbor_pos, candidate_distances[candidate_idx])
+             for neighbor_pos, candidate_idx in enumerate(mask) if candidate_idx is not None],
+            key=lambda entry: entry[1],
+        )
         return neighbors
 
     @staticmethod
-    def _check_cache_file(analysisTitle: str, tokenizer: str, pcapfilename: str):
+    def _check_cache_file(analysis_title: str, tokenizer: str, pcap_filename: str):
         from os.path import splitext, basename, exists, join
         from nemere.core import cacheFolder
-        pcapName = splitext(basename(pcapfilename))[0]
-        dccachefn = 'cache-dc-{}-{}-{}.{}'.format(analysisTitle, tokenizer, pcapName, 'dc')
-        dccachefn = join(cacheFolder, dccachefn)
-        if not exists(dccachefn):
-            return False, dccachefn
+        pcap_name = splitext(basename(pcap_filename))[0]
+        cache_filename = 'cache-dc-{}-{}-{}.{}'.format(analysis_title, tokenizer, pcap_name, 'dc')
+        cache_filename = join(cacheFolder, cache_filename)
+        if not exists(cache_filename):
+            return False, cache_filename
         else:
-            return True, dccachefn
+            return True, cache_filename
 
     @staticmethod
-    def load_cached(analysisTitle: str, tokenizer: str, pcapfilename: str) -> Tuple[
+    def load_cached(analysis_title: str, tokenizer: str, pcap_filename: str) -> Tuple[
             List[Tuple[MessageSegment]], 'MessageComparator', 'DistanceCalculator'
     ]:
         """
@@ -1006,39 +1006,39 @@ class DistanceCalculator(object):
         import pickle
         from nemere.validation.dissectorMatcher import MessageComparator
 
-        dccacheexists, dccachefn = DistanceCalculator._check_cache_file(analysisTitle, tokenizer, pcapfilename)
+        cache_exists, cache_filename = DistanceCalculator._check_cache_file(analysis_title, tokenizer, pcap_filename)
 
-        if dccacheexists:
-            print("Load distances from cache file {}".format(dccachefn))
-            segmentedMessages, comparator, dc = pickle.load(open(dccachefn, 'rb'))
+        if cache_exists:
+            print("Load distances from cache file {}".format(cache_filename))
+            segmented_messages, comparator, distance_calc = pickle.load(open(cache_filename, 'rb'))
             if not (isinstance(comparator, MessageComparator)
-                    and isinstance(dc, DistanceCalculator)
-                    and isinstance(segmentedMessages, List)
+                    and isinstance(distance_calc, DistanceCalculator)
+                    and isinstance(segmented_messages, List)
             ):
-                raise TypeError("Cached objects in file " + dccachefn + " are of unexpected type.")
-            return segmentedMessages, comparator, dc
+                raise TypeError("Cached objects in file " + cache_filename + " are of unexpected type.")
+            return segmented_messages, comparator, distance_calc
         else:
-            raise FileNotFoundError("Cache file " + dccachefn + " not found.")
+            raise FileNotFoundError("Cache file " + cache_filename + " not found.")
 
-    def save_cached(self, analysisTitle: str, tokenizer: str,
-                   comparator: 'MessageComparator', segmentedMessages: List[Tuple[MessageSegment]]):
+    def save_cached(self, analysis_title: str, tokenizer: str,
+                   comparator: 'MessageComparator', segmented_messages: List[Tuple[MessageSegment]]):
         """
-        cache the DistanceCalculator and necessary auxiliary objects comparator and segmentedMessages to the filesystem
+        cache the DistanceCalculator and necessary auxiliary objects comparator and segmented_messages to the filesystem
 
-        :param analysisTitle:
+        :param analysis_title:
         :param tokenizer:
         :param comparator:
-        :param segmentedMessages:
+        :param segmented_messages:
         :return:
         """
         import pickle
-        dccacheexists, dccachefn = DistanceCalculator._check_cache_file(
-            analysisTitle, tokenizer, comparator.specimens.pcap_file_name)
-        if not dccacheexists:
-            with open(dccachefn, 'wb') as f:
-                pickle.dump((segmentedMessages, comparator, self), f, pickle.HIGHEST_PROTOCOL)
+        cache_exists, cache_filename = DistanceCalculator._check_cache_file(
+            analysis_title, tokenizer, comparator.specimens.pcap_file_name)
+        if not cache_exists:
+            with open(cache_filename, 'wb') as cache_file:
+                pickle.dump((segmented_messages, comparator, self), cache_file, pickle.HIGHEST_PROTOCOL)
         else:
-            raise FileExistsError("Cache file" + dccachefn + " already exists. Abort saving.")
+            raise FileExistsError("Cache file" + cache_filename + " already exists. Abort saving.")
 
 
     def find_medoid(self, segments: List[AbstractSegment]) -> AbstractSegment:
@@ -1048,30 +1048,30 @@ class DistanceCalculator(object):
         :param segments: a list of segments that must be known to this template generator.
         :return: The MessageSegment from segments that is the list's medoid.
         """
-        distSubMatrix = self.distances_subset(segments)
-        mid = distSubMatrix.sum(axis=1).argmin()
-        return segments[mid]
+        distance_submatrix = self.distances_subset(segments)
+        medoid_index = distance_submatrix.sum(axis=1).argmin()
+        return segments[medoid_index]
 
-    def _manipulate_chars(self, charMatchGain = .5):
+    def _manipulate_chars(self, char_match_gain = .5):
         """
         Manipulate (decrease) calculated distances for all char/char pairs.
 
-        :param charMatchGain: Factor to multiply to each distance of a chars-chars pair in self.distanceMatrix.
+        :param char_match_gain: Factor to multiply to each distance of a chars-chars pair in self.distance_matrix.
             try 0.33 or 0.5 or x
         :return:
         """
         from itertools import combinations
         from nemere.inference.segmentHandler import filter_chars
 
-        assert all((isinstance(seg, AbstractSegment) for seg in self.segments))
-        charsequences = filter_chars(self.segments)
-        charindices = self.segments_to_index(charsequences)
+        assert all((isinstance(segment, AbstractSegment) for segment in self.segments))
+        char_segments = filter_chars(self.segments)
+        char_indices = self.segments_to_index(char_segments)
 
-        # for all combinations of pairs from charindices
-        for a, b in combinations(charindices, 2):
+        # for all combinations of pairs from char_indices
+        for index_a, index_b in combinations(char_indices, 2):
             # decrease distance by factor
-            self._distances[a, b] = self._distances[a, b] * charMatchGain
-            self._distances[b, a] = self._distances[b, a] * charMatchGain
+            self._distances[index_a, index_b] = self._distances[index_a, index_b] * char_match_gain
+            self._distances[index_b, index_a] = self._distances[index_b, index_a] * char_match_gain
 
 
 
@@ -1082,11 +1082,11 @@ class Template(AbstractSegment):
     """
 
     def __init__(self, values: Union[Tuple[Union[float, int]], MessageSegment],
-                 baseSegments: Iterable[AbstractSegment],
+                 base_segments: Iterable[AbstractSegment],
                  method='canberra'):
         """
         :param values: The values of the template (e. g. medoid or mean)
-        :param baseSegments: The Segments this template represents and is based on.
+        :param base_segments: The Segments this template represents and is based on.
         :param method: The distance method to use for calculating further distances if necessary.
         """
         super().__init__()
@@ -1096,7 +1096,7 @@ class Template(AbstractSegment):
         else:
             self._values = values
             self.medoid = None
-        self.base_segments = list(baseSegments)  # list/cluster of MessageSegments this template was generated from.
+        self.base_segments = list(base_segments)  # list/cluster of MessageSegments this template was generated from.
         self.check_segments_analysis()
         self._method = method
         self.length = len(self._values)
@@ -1107,9 +1107,9 @@ class Template(AbstractSegment):
         if isinstance(self._values, numpy.ndarray):
             if any(numpy.isnan(self._values)):
                 return None  # TODO relevant for #10
-            bi = self._values.astype(int).tolist()
+            byte_ints = self._values.astype(int).tolist()
             # noinspection PyTypeChecker
-            return bytes(bi)
+            return bytes(byte_ints)
         if isinstance(self._values, Iterable):
             if any(numpy.isnan(self._values)):
                 return None  # TODO relevant for #10
@@ -1129,15 +1129,15 @@ class Template(AbstractSegment):
         :raises: ValueError if not all analysis types and parameters of the base segments are identical.
         :return: Doesn't return anything if all is well. Raises a ValueError otherwise.
         """
-        for bs in self.base_segments[1:]:
-            if type(self.base_segments[0].analyzer) != type(bs.analyzer) \
-                    or self.base_segments[0].analyzer.analysis_params != bs.analyzer.analysis_params:
-                errordetail = '\n{} mismatches {}'.format(type(self.base_segments[0].analyzer), type(bs)) \
-                    if type(self.base_segments[0].analyzer) != type(bs.analyzer) \
+        for base_segment in self.base_segments[1:]:
+            if type(self.base_segments[0].analyzer) != type(base_segment.analyzer) \
+                    or self.base_segments[0].analyzer.analysis_params != base_segment.analyzer.analysis_params:
+                error_detail = '\n{} mismatches {}'.format(type(self.base_segments[0].analyzer), type(base_segment)) \
+                    if type(self.base_segments[0].analyzer) != type(base_segment.analyzer) \
                     else '\nArguments {} mismatch {}'.format(self.base_segments[0].analyzer.analysis_params,
-                                                             bs.analyzer.analysis_params)
+                                                             base_segment.analyzer.analysis_params)
                 raise ValueError('All segments a template is based on need to have the same analyzer type.'
-                                 + errordetail)
+                                 + error_detail)
 
 
     def distances_to(self):
@@ -1148,15 +1148,15 @@ class Template(AbstractSegment):
 
         :return: Array of distances
         """
-        baseValues = numpy.array([seg.values for seg in self.base_segments])
-        assert baseValues.shape[1] == self.values.shape[0], "cannot calc distances to mixed lengths segments"
-        cenDist = scipy.spatial.distance.cdist(self.values.reshape((1, self.values.shape[0])),
-                                               baseValues, self._method)
-        normf = norm_factor(self._method, len(self.values), self.base_segments[0].analyzer.domain)
-        return normf * cenDist
+        base_values = numpy.array([segment.values for segment in self.base_segments])
+        assert base_values.shape[1] == self.values.shape[0], "cannot calc distances to mixed lengths segments"
+        center_distances = scipy.spatial.distance.cdist(self.values.reshape((1, self.values.shape[0])),
+                                               base_values, self._method)
+        normalization_factor = norm_factor(self._method, len(self.values), self.base_segments[0].analyzer.domain)
+        return normalization_factor * center_distances
 
 
-    def distances_to_mixed_length(self, dc: DistanceCalculator=None):
+    def distances_to_mixed_length(self, distance_calc: DistanceCalculator = None):
         # noinspection PyTypeChecker
         """
         Get distances to the medoid of this template.
@@ -1167,25 +1167,25 @@ class Template(AbstractSegment):
         >>> from nemere.core.baseAlgorithms import generate_test_segments
         >>> from nemere.inference.templates import DistanceCalculator, Template, parallelDistanceCalc
         >>> DistanceCalculator.debug = False
-        >>> listOfSegments = generate_test_segments()
+        >>> segment_list = generate_test_segments()
         >>> # test both implementations: using parallel dissimilarity calculation and one single process.
-        >>> for pdc in [False, True]:
-        ...     parallelDistanceCalc = pdc
-        ...     dc = DistanceCalculator(listOfSegments)
+        >>> for use_parallel in [False, True]:
+        ...     parallelDistanceCalc = use_parallel
+        ...     distance_calc = DistanceCalculator(segment_list)
         ...     center = [1,3,7,9]  # "mean"
-        ...     tempearly = Template(center, listOfSegments)
-        ...     dtml = tempearly.distances_to_mixed_length(dc)
-        ...     print("Dissimilarity to Segment 0:", cdist([center], [listOfSegments[0].values], "canberra")[0,0]/len(center))
-        ...     print("     ... from the function:", dtml[0][0])
+        ...     mean_template = Template(center, segment_list)
+        ...     distances_to_center = mean_template.distances_to_mixed_length(distance_calc)
+        ...     print("Dissimilarity to Segment 0:", cdist([center], [segment_list[0].values], "canberra")[0,0]/len(center))
+        ...     print("     ... from the function:", distances_to_center[0][0])
         ...     print("Matches:",
-        ...         round(cdist([center], [listOfSegments[0].values], "canberra")[0,0]/len(center), 2) == round(dtml[0][0], 2)
+        ...         round(cdist([center], [segment_list[0].values], "canberra")[0,0]/len(center), 2) == round(distances_to_center[0][0], 2)
         ...         )
         ...     print("Dissimilarities and offsets for a mean center:")
-        ...     print(tabulate(dtml))
-        ...     center = listOfSegments[0]  # "medoid"
-        ...     template = Template(center, listOfSegments)
+        ...     print(tabulate(distances_to_center))
+        ...     center = segment_list[0]  # "medoid"
+        ...     template = Template(center, segment_list)
         ...     print("Dissimilarities and offsets for a medoid center:")
-        ...     print(tabulate(template.distances_to_mixed_length(dc)))
+        ...     print(tabulate(template.distances_to_mixed_length(distance_calc)))
         Calculated distances for 37 segment pairs in ... seconds.
         Calculated distances for 46 segment pairs in ... seconds.
         Dissimilarity to Segment 0: 0.24615384615384617
@@ -1245,54 +1245,54 @@ class Template(AbstractSegment):
         0.125      0
         --------  --
 
-        :param dc: DistanceCalculator to look up precomputed distances and offsets
+        :param distance_calc: DistanceCalculator to look up precomputed distances and offsets
         :return: List of Tuples of distances and offsets: -n for center, +n for segment
         """
-        # create a map from the length groups to the baseSegments index
-        lengthGroups = dict()
-        for idx, bs in enumerate(self.base_segments):
-            if bs.length not in lengthGroups:
-                lengthGroups[bs.length] = list()
-            lengthGroups[bs.length].append(idx)
-        if not (self.medoid and dc):
+        # create a map from the length groups to the base_segments index
+        length_groups = dict()
+        for idx, base_segment in enumerate(self.base_segments):
+            if base_segment.length not in length_groups:
+                length_groups[base_segment.length] = list()
+            length_groups[base_segment.length].append(idx)
+        if not (self.medoid and distance_calc):
             # calculate distance to given template center values
-            centerAnalysis = Value(AbstractMessage(bytes(self.values)))
-            center = HelperSegment(centerAnalysis, 0, len(self.values))
+            center_analysis = Value(AbstractMessage(bytes(self.values)))
+            center = HelperSegment(center_analysis, 0, len(self.values))
             center.values = self.values
-            dc = DistanceCalculator(self.base_segments + [center], self._method)
+            distance_calc = DistanceCalculator(self.base_segments + [center], self._method)
         else:
             center = self.medoid
 
         # look up the distances between the base segments
-        distances = dc.distances_subset([center], self.base_segments)
+        distances = distance_calc.distances_subset([center], self.base_segments)
         offsets = [0] * len(self.base_segments)
-        medoidIndex = dc.segments_to_index([center])[0]
-        globalIndices = [dc.segments_to_index([bs])[0] for bs in self.base_segments]
+        medoid_index = distance_calc.segments_to_index([center])[0]
+        global_indices = [distance_calc.segments_to_index([base_segment])[0] for base_segment in self.base_segments]
         # collect offsets
-        # dc.offsets[(short, long)] = off >= 0 means `short` starts at +off inside `long`.
+        # distance_calc.offsets[(short, long)] = off >= 0 means `short` starts at +off inside `long`.
         # Express every base segment's start relative to the medoid:
-        # - medoid shorter than bs -> bs starts at -off relative to medoid
-        # - bs shorter than medoid -> bs starts at +off relative to medoid
-        for bs, gs in enumerate(globalIndices):
-            if (medoidIndex, gs) in dc.offsets:
-                offsets[bs] = -dc.offsets[(medoidIndex, gs)]
-            if (gs, medoidIndex) in dc.offsets:
-                offsets[bs] = dc.offsets[(gs, medoidIndex)]
-        distOffs = [(distances[0, idx], offsets[idx]) for idx in range(len(self.base_segments))]
-        return distOffs
+        # - medoid shorter than base_segment -> base_segment starts at -off relative to medoid
+        # - base_segment shorter than medoid -> base_segment starts at +off relative to medoid
+        for base_segment_idx, global_segment_idx in enumerate(global_indices):
+            if (medoid_index, global_segment_idx) in distance_calc.offsets:
+                offsets[base_segment_idx] = -distance_calc.offsets[(medoid_index, global_segment_idx)]
+            if (global_segment_idx, medoid_index) in distance_calc.offsets:
+                offsets[base_segment_idx] = distance_calc.offsets[(global_segment_idx, medoid_index)]
+        distances_and_offsets = [(distances[0, idx], offsets[idx]) for idx in range(len(self.base_segments))]
+        return distances_and_offsets
 
 
-    def max_dist_to_medoid(self, dc: DistanceCalculator = None):
-        return max(self.distances_to_mixed_length(dc))[0]
+    def max_dist_to_medoid(self, distance_calc: DistanceCalculator = None):
+        return max(self.distances_to_mixed_length(distance_calc))[0]
 
 
-    def dist_to_nearest(self, segment: Union[MessageSegment, Sequence[MessageSegment]], dc: DistanceCalculator = None):
+    def dist_to_nearest(self, segment: Union[MessageSegment, Sequence[MessageSegment]], distance_calc: DistanceCalculator = None):
         if isinstance(segment, Sequence):
             segments = segment
         else:
             segments = [segment]
         # noinspection PyArgumentList
-        return dc.distances_subset(segments, self.base_segments).min()
+        return distance_calc.distances_subset(segments, self.base_segments).min()
 
     def __hash__(self):
         """
@@ -1309,19 +1309,18 @@ class Template(AbstractSegment):
         :return: A fixed-length color-coded visual representation of this template,
             NOT representing the template value itself!
         """
-        oid = hash(self)
-        # return '{:02x}'.format(oid % 0xffff)
+        object_hash = hash(self)
         import nemere.visualization.bcolors as bcolors
         # Template
-        return bcolors.colorize_str('{:02x}'.format(oid % 0xffff), oid % 0xff)
+        return bcolors.colorize_str('{:02x}'.format(object_hash % 0xffff), object_hash % 0xff)
 
     def __repr__(self):
         if self.values is not None and isinstance(self.values, (list, tuple)) and len(self.values) > 3:
-            printValues = str(self.values[:3])[:-1] + '...'
+            display_values = str(self.values[:3])[:-1] + '...'
         else:
-            printValues = str(self.values)
+            display_values = str(self.values)
 
-        return "Template {} bytes: {} | #base {}".format(self.length, printValues, len(self.base_segments))
+        return "Template {} bytes: {} | #base {}".format(self.length, display_values, len(self.base_segments))
 
 
 class TypedTemplate(Template):
@@ -1330,17 +1329,19 @@ class TypedTemplate(Template):
     """
 
     def __init__(self, values: Union[Tuple[Union[float, int]], MessageSegment],
-                 baseSegments: Iterable[AbstractSegment],
+                 base_segments: Iterable[AbstractSegment],
                  method='canberra'):
         from nemere.inference.segments import TypedSegment
         from nemere.core.evaluationHelpers import unknown
 
-        super().__init__(values, baseSegments, method)
-        ftypes = {bs.fieldtype for bs in baseSegments if isinstance(bs, TypedSegment)}
-        fcount = len(ftypes)
-        if fcount == 1:
-            self._fieldtype = ftypes.pop()
-        elif fcount > 1:
+        super().__init__(values, base_segments, method)
+        field_types = {
+            base_segment.fieldtype for base_segment in base_segments if isinstance(base_segment, TypedSegment)
+        }
+        field_type_count = len(field_types)
+        if field_type_count == 1:
+            self._fieldtype = field_types.pop()
+        elif field_type_count > 1:
             self._fieldtype = "[mixed]"
         else:
             self._fieldtype = unknown
@@ -1366,12 +1367,12 @@ class TypedTemplate(Template):
 class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
     """
     Template and Memento for collecting base segments representing a common field type.
-    Also serves to commonly analyze the collevtive base segments, and thus, to determine characteristics of the
+    Also serves to commonly analyze the collective base segments, and thus, to determine characteristics of the
     field type. This way the class is the basis to verify a segment cluster's suitability as a type template in the
     first place.
     """
 
-    def __init__(self, baseSegments: Iterable[AbstractSegment], method='canberra'):
+    def __init__(self, base_segments: Iterable[AbstractSegment], method='canberra'):
         """
         A new FieldTypeTemplate for the collection of base segments given.
 
@@ -1385,93 +1386,117 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
                 fail to calculate a covariance matrix for linearly dependent entries at the price of a minor loss of
                 numeric precision.
 
-        :param baseSegments:
+        :param base_segments:
         :param method:
         """
-        self.base_segments = list(baseSegments)
+        self.base_segments = list(base_segments)
         """:type List[AbstractSegment]"""
-        self._baseOffsets = dict()
-        relevantSegs = [seg for seg in self.base_segments if set(seg.values) != {0}]
-        segLens = {seg.length for seg in relevantSegs}
+        self._base_offsets = dict()
+        relevant_segments = [segment for segment in self.base_segments if set(segment.values) != {0}]
+        segment_lengths = {segment.length for segment in relevant_segments}
 
-        if len(segLens) == 1:
+        if len(segment_lengths) == 1:
             # all segments have equal length, so we simply can create an array from all of them
-            segV = numpy.array([seg.values for seg in relevantSegs])
+            segment_values_array = numpy.array([segment.values for segment in relevant_segments])
             # TODO overlapping offset from -1
-            self._maxLen = next(iter(segLens))
-        elif len(segLens) > 1:
+            self._max_length = next(iter(segment_lengths))
+        elif len(segment_lengths) > 1:
             # find the optimal shift/offset of each shorter segment to match the longest ones
             #   with shortest distance according to the method
             # TODO overlapping offset from -1
-            self._maxLen = max(segLens)
+            self._max_length = max(segment_lengths)
             # Better than the longest would be the most common length, but that would increase complexity a lot and
             #   we assume that for most use cases the longest segments will be the most frequent length.
             # TODO -1 shift could also be necessary for comparing two max-long segments
 
             # tuples of indices, lengths, and values of the segments that all are the longest in the input
-            maxLenSegs = [(idx, seg.length, seg.values) for idx, seg in enumerate(relevantSegs, 1)
-                          if seg.length == self._maxLen]
-            segE = list()
-            for seg in relevantSegs:
-                if seg.length == self._maxLen:
-                    # only-zero segments are irrelevant and maxLenSegs are processed afterwards.
+            max_length_segments = [
+                (idx, segment.length, segment.values)
+                for idx, segment in enumerate(relevant_segments, 1)
+                if segment.length == self._max_length
+            ]
+            aligned_segments = list()
+            for segment in relevant_segments:
+                if segment.length == self._max_length:
+                    # only-zero segments are irrelevant and max_length_segments are processed afterwards.
                     continue
-                shortSeg = (0, seg.length, tuple(seg.values))
-                # offsets = [DistanceCalculator.embedSegment(shortSeg, longSeg, method)[1] for longSeg in maxLenSegs]
+                short_segment = (0, segment.length, tuple(segment.values))
 
-                embeddingsStraight = [DistanceCalculator.embed_segment(shortSeg, longSeg, method) for longSeg in
-                                      maxLenSegs]
-                if seg.length > 2:
-                    evenShorter = (0, seg.length - 1, tuple(seg.values[1:]))
-                    embeddingsTrunc = [DistanceCalculator.embed_segment(evenShorter, longSeg, method) for longSeg in
-                                          maxLenSegs]
-                    # method, shift, (shortSegment[0], longSegment[0], distance)
-                    longStraightDistLookup = { es[2][1]: es[2][2] for es in embeddingsStraight }
-                    longTruncDistLookup = { et[2][1]: et[2][2] for et in embeddingsTrunc }
-                    truncMatchDists = [(longTruncDistLookup[longSeg[2][1]],
-                                        longStraightDistLookup[longSeg[2][1]])
-                                       for longSeg in embeddingsStraight]
-                    if all(list(map(lambda x: x[0]<x[1]-1, truncMatchDists))) \
-                            and all([es[1] == 0 for es in embeddingsTrunc]):
-                        offsets = [-1] * len(embeddingsStraight)
+                straight_embeddings = [
+                    DistanceCalculator.embed_segment(short_segment, long_segment, method)
+                    for long_segment in max_length_segments
+                ]
+                if segment.length > 2:
+                    truncated_segment = (0, segment.length - 1, tuple(segment.values[1:]))
+                    truncated_embeddings = [
+                        DistanceCalculator.embed_segment(truncated_segment, long_segment, method)
+                        for long_segment in max_length_segments
+                    ]
+                    # method, shift, (short_segment[0], long_segment[0], distance)
+                    straight_dist_by_long_idx = {
+                        embedding[2][1]: embedding[2][2] for embedding in straight_embeddings
+                    }
+                    truncated_dist_by_long_idx = {
+                        embedding[2][1]: embedding[2][2] for embedding in truncated_embeddings
+                    }
+                    truncated_vs_straight_dists = [
+                        (
+                            truncated_dist_by_long_idx[embedding[2][1]],
+                            straight_dist_by_long_idx[embedding[2][1]],
+                        )
+                        for embedding in straight_embeddings
+                    ]
+                    if all(list(map(lambda pair: pair[0] < pair[1] - 1, truncated_vs_straight_dists))) \
+                            and all([embedding[1] == 0 for embedding in truncated_embeddings]):
+                        offsets = [-1] * len(straight_embeddings)
                     else:
-                        offsets = [es[1] for es in embeddingsStraight]
+                        offsets = [embedding[1] for embedding in straight_embeddings]
                 else:
-                    offsets = [es[1] for es in embeddingsStraight]
+                    offsets = [embedding[1] for embedding in straight_embeddings]
 
-                # count and select which of the offsets for seg is most common amongst maxLenSegs when using the
-                # dissimilarity as criterion for the best-match shift of the shorter segment within the set of longest.
-                offCount = Counter(offsets)
-                self._baseOffsets[seg] = offCount.most_common(1)[0][0]
-                paddedVals = self.padded_values(seg)
+                # count and select which of the offsets for segment is most common amongst max_length_segments when
+                # using the dissimilarity as criterion for the best-match shift of the shorter segment within the set
+                # of longest.
+                offset_counts = Counter(offsets)
+                self._base_offsets[segment] = offset_counts.most_common(1)[0][0]
+                padded_vals = self.padded_values(segment)
                 if debug:
                     from tabulate import tabulate
-                    print(tabulate((maxLenSegs[0][2], paddedVals)))
-                segE.append(paddedVals)
+                    print(tabulate((max_length_segments[0][2], padded_vals)))
+                aligned_segments.append(padded_vals)
 
             # for all short segments that can be truncated by one byte and still have at least a length of 2:
-            if len(maxLenSegs) > 1 and self._maxLen > 2:
-                embeddingsStraight = DistanceCalculator.calc_distances(maxLenSegs)
-                longStraightDistLookup = {(es[0], es[1]): es[2] for es in embeddingsStraight}
+            if len(max_length_segments) > 1 and self._max_length > 2:
+                straight_distances = DistanceCalculator.calc_distances(max_length_segments)
+                straight_dist_by_pair = {(entry[0], entry[1]): entry[2] for entry in straight_distances}
 
                 # iterate the longest segments and determine if truncating the shorter segments further reduces the
                 # dissimilarity for any shift of the shorter within the longest segments.
-                for segIdx, segLen, segVals in maxLenSegs:
+                for segment_idx, segment_length, segment_values in max_length_segments:
 
-                    seg = relevantSegs[segIdx - 1]
-                    assert seg.values == segVals, "Wrong segment selected during maxLenSegs truncation."
+                    segment = relevant_segments[segment_idx - 1]
+                    assert segment.values == segment_values, "Wrong segment selected during max_length_segments truncation."
 
-                    evenShorter = (0, segLen - 1, tuple(segVals[1:]))
-                    embeddingsTrunc = [DistanceCalculator.embed_segment(evenShorter, longSeg, method) for longSeg in
-                                       maxLenSegs if longSeg[0] != segIdx]
-                    longTruncDistLookup = { et[2][1]: et[2][2] for et in embeddingsTrunc }
-                    truncMatchDists = [(longTruncDistLookup[longSeg[2][1]],
-                                        longStraightDistLookup[
-                                            (longSeg[2][1], segIdx) if (longSeg[2][1], segIdx) in longStraightDistLookup
-                                            else (segIdx, longSeg[2][1])
-                                        ],
-                                        longSeg[2][1])
-                                       for longSeg in embeddingsTrunc]
+                    truncated_segment = (0, segment_length - 1, tuple(segment_values[1:]))
+                    truncated_embeddings = [
+                        DistanceCalculator.embed_segment(truncated_segment, long_segment, method)
+                        for long_segment in max_length_segments if long_segment[0] != segment_idx
+                    ]
+                    truncated_dist_by_long_idx = {
+                        embedding[2][1]: embedding[2][2] for embedding in truncated_embeddings
+                    }
+                    truncated_vs_straight_dists = [
+                        (
+                            truncated_dist_by_long_idx[embedding[2][1]],
+                            straight_dist_by_pair[
+                                (embedding[2][1], segment_idx)
+                                if (embedding[2][1], segment_idx) in straight_dist_by_pair
+                                else (segment_idx, embedding[2][1])
+                            ],
+                            embedding[2][1],
+                        )
+                        for embedding in truncated_embeddings
+                    ]
 
                     if method != 'canberra':
                         # TODO this "-1" is canberra specific. Other methods need different values.
@@ -1480,41 +1505,45 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
 
                     # DEBUG
                     if debug:
-                        for truncD, straightD, longIdx in truncMatchDists:
-                            if truncD < straightD - 1:
-                                longSeg = next(mls for mls in maxLenSegs if mls[0] == longIdx)
-                                offset = next(et[1] for et in embeddingsTrunc if et[2][1] == longIdx)
-                                comp = [["({})".format(segVals[0])] + list(evenShorter[2]), [""] + list(longSeg[2])]
+                        for truncated_distance, straight_distance, long_idx in truncated_vs_straight_dists:
+                            if truncated_distance < straight_distance - 1:
+                                long_segment = next(
+                                    max_len_segment for max_len_segment in max_length_segments
+                                    if max_len_segment[0] == long_idx
+                                )
+                                offset = next(
+                                    embedding[1] for embedding in truncated_embeddings
+                                    if embedding[2][1] == long_idx
+                                )
+                                comparison = [
+                                    ["({})".format(segment_values[0])] + list(truncated_segment[2]),
+                                    [""] + list(long_segment[2]),
+                                ]
                                 from tabulate import tabulate
-                                print("Offset", offset, "- truncD", truncD, "- straightD", straightD)
-                                print(tabulate(comp))
-                                # import IPython
-                                # IPython.embed()
+                                print("Offset", offset, "- truncated_distance", truncated_distance, "- straight_distance", straight_distance)
+                                print(tabulate(comparison))
 
-                    if all(map(lambda x: x[0]<x[1]-1, truncMatchDists)) \
-                            and all([es[1] == 0 for es in embeddingsTrunc]):
-                        # offsets = [-1] * len(embeddingsStraight)
-                        # offCount = Counter(offsets)
-                        # self._baseOffsets[seg] = offCount.most_common(1)[0][0]
-                        self._baseOffsets[seg] = -1
-                        paddedVals = self.padded_values(seg)
-                        segE.append(paddedVals)
+                    if all(map(lambda pair: pair[0] < pair[1] - 1, truncated_vs_straight_dists)) \
+                            and all([embedding[1] == 0 for embedding in truncated_embeddings]):
+                        self._base_offsets[segment] = -1
+                        padded_vals = self.padded_values(segment)
+                        aligned_segments.append(padded_vals)
                     else:
-                        segE.append(list(segVals))
+                        aligned_segments.append(list(segment_values))
 
             else:
-                segE.extend([list(segT[2]) for segT in maxLenSegs])
+                aligned_segments.extend([list(segment_tuple[2]) for segment_tuple in max_length_segments])
 
 
-            segV = numpy.array(segE)
+            segment_values_array = numpy.array(aligned_segments)
         else:
             # handle situation when no base segment is relevant (all are zeros)
             # TODO overlapping offset from -1
             self._mean = self._stdev = self._cov = None
-            self._maxLen = max({seg.length for seg in self.base_segments}) if len(self.base_segments) > 0 else 0
-            for bs in self.base_segments:
-                if bs.length == self._maxLen:
-                    self._mean = numpy.array(bs.values)
+            self._max_length = max({segment.length for segment in self.base_segments}) if len(self.base_segments) > 0 else 0
+            for base_segment in self.base_segments:
+                if base_segment.length == self._max_length:
+                    self._mean = numpy.array(base_segment.values)
                     self._stdev = numpy.zeros(self._mean.shape)
                     self._cov = numpy.zeros((self._mean.shape[0], self._mean.shape[0]))
                     break
@@ -1525,13 +1554,13 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
             super().__init__(self._mean, self.base_segments, method)
             return
 
-        if segV.size == 0 or len(relevantSegs) == 0:
+        if segment_values_array.size == 0 or len(relevant_segments) == 0:
             raise RuntimeError("This collection of base segments is not suited to generate a FieldTypeTemplate.")
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=RuntimeWarning)
-            self._mean = numpy.nanmean(segV, 0)
-            self._stdev = numpy.nanstd(segV, 0)
+            self._mean = numpy.nanmean(segment_values_array, 0)
+            self._stdev = numpy.nanstd(segment_values_array, 0)
 
         if numpy.isnan(self._mean).any():
             self._mean = numpy.nan_to_num(self._mean, nan=0.0)
@@ -1540,24 +1569,23 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
 
         # for all components that have a stdev of 0 we need to scintillate the values (randomly) to derive a
         #   covariance matrix that shows no linear dependent entries ("don't care positions")
-        assert segV.shape == (len(relevantSegs), len(self._stdev))
+        assert segment_values_array.shape == (len(relevant_segments), len(self._stdev))
         if any(self._stdev == 0):
-            segV = segV.astype(float)
-        for compidx, compstdev in enumerate(self._stdev):
-            if compstdev == 0:
-                segV[:,compidx] = numpy.random.random_sample((len(relevantSegs),)) * .5
+            segment_values_array = segment_values_array.astype(float)
+        for component_idx, component_stdev in enumerate(self._stdev):
+            if component_stdev == 0:
+                segment_values_array[:, component_idx] = numpy.random.random_sample((len(relevant_segments),)) * .5
 
-        # self._cov = numpy.cov(segV, rowvar=False)
         # pandas cov allows for nans, numpy not
-        if segV.shape[0] > 1:
-            pd = DataFrame(segV)
-            self._cov = pd.cov().values
+        if segment_values_array.shape[0] > 1:
+            values_df = DataFrame(segment_values_array)
+            self._cov = values_df.cov().values
             if numpy.isnan(self._cov).any():
                 self._cov = numpy.nan_to_num(self._cov, nan=0.0)
         else:
-            # handle cases that result in a runtime warning of numpy, 
+            # handle cases that result in a runtime warning of numpy,
             # since a single sequence of values cannot yield a cov.
-            self._cov = numpy.empty((segV.shape[1],segV.shape[1]))
+            self._cov = numpy.empty((segment_values_array.shape[1], segment_values_array.shape[1]))
             self._cov[:] = numpy.nan
         self._picov = None  # fill on demand
 
@@ -1565,7 +1593,7 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
         super().__init__(self._mean, self.base_segments, method)
 
 
-    def padded_values(self, segment: AbstractSegment=None):
+    def padded_values(self, segment: AbstractSegment = None):
         """
         :param segment: The base segment to get the padded values for,
             or None to return an array of all padded values of this Template
@@ -1573,81 +1601,83 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
             longest segment represented by this template.
         """
         if segment is None:
-            return numpy.array([self.padded_values(seg) for seg in self.base_segments])
+            return numpy.array([self.padded_values(base_segment) for base_segment in self.base_segments])
 
-        shift = self._baseOffsets[segment] if segment in self._baseOffsets else 0
+        shift = self._base_offsets[segment] if segment in self._base_offsets else 0
         # overlapping offset from -1
-        segvals = list(segment.values) if shift >= 0 else list(segment.values)[-shift:]
-        vals = [numpy.nan] * shift + segvals + [numpy.nan] * (self._maxLen - shift - segment.length)
-        return vals
+        segment_values = list(segment.values) if shift >= 0 else list(segment.values)[-shift:]
+        padded = [numpy.nan] * shift + segment_values + [numpy.nan] * (self._max_length - shift - segment.length)
+        return padded
 
     @property
     def base_offset_counts(self):
         """
         :return: The amounts of relative offset values.
         """
-        return Counter([o for o in self._baseOffsets.values()])
+        return Counter([offset for offset in self._base_offsets.values()])
 
     def padded_position(self, segment: MessageSegment):
         """
         Only works with MessageSegments, i.e. Templates need to be resolved into their base segments
         when creating the FieldTypeTemplate.
 
-        :return: The absolute positions (analog to offset and nextOffset) of the padded values for the given segment.
+        :return: The absolute positions (analog to offset and next_offset) of the padded values for the given segment.
             The values may be before the message start or after the message end!
         """
-        offset = segment.offset - self._baseOffsets.get(segment, 0)
+        offset = segment.offset - self._base_offsets.get(segment, 0)
         # TODO overlapping offset from -1
-        nextOffset = offset + self._maxLen
-        return offset, nextOffset
+        next_offset = offset + self._max_length
+        return offset, next_offset
 
     @property
     def max_len(self):
-        return self._maxLen
+        return self._max_length
 
 
 class FieldTypeContext(FieldTypeTemplate):
 
-    def __init__(self, baseSegments: Iterable[MessageSegment], method='canberra'):
+    def __init__(self, base_segments: Iterable[MessageSegment], method='canberra'):
         """
         FieldTypeTemplate-subclass which, instead of a nan-padded offset alignment,
         fills shorter segments with the values of the message at the respective position.
 
-        :param baseSegments: Requires a List of MessageSegment not AbstractSegment!
+        :param base_segments: Requires a List of MessageSegment not AbstractSegment!
             Templates must therefore be resolved beforehand!
         :param method: see :py:class:`FieldTypeTemplate`
         """
-        super().__init__(baseSegments, method)
+        super().__init__(base_segments, method)
 
-    def padded_values(self, segment: MessageSegment=None):
+    def padded_values(self, segment: MessageSegment = None):
         """
         :param segment: The base segment to get the padded values for,
             or None to return an array of all padded values of this Template
         :return: The values of the given base segment padded with values of the original message to the length of the
-            longest segment represented by this template. If a padding would exceed the message data, padd with nans
+            longest segment represented by this template. If a padding would exceed the message data, pad with nans
         """
         if segment is None:
             # noinspection PyTypeChecker
-            return numpy.array([self.padded_values(seg) for seg in self.base_segments])
+            return numpy.array([self.padded_values(base_segment) for base_segment in self.base_segments])
 
-        shift = self._baseOffsets[segment] if segment in self._baseOffsets else 0
-        paddedOffset = segment.offset - shift
+        shift = self._base_offsets[segment] if segment in self._base_offsets else 0
+        padded_offset = segment.offset - shift
         # if padding reaches before the start of the message
-        if paddedOffset < 0:
-            toPrepend = [numpy.nan] * -paddedOffset
+        if padded_offset < 0:
+            prefix_padding = [numpy.nan] * -padded_offset
         else:
-            toPrepend = []
-        paddedNext = paddedOffset + self._maxLen
+            prefix_padding = []
+        padded_next = padded_offset + self._max_length
         # if padding reaches after the end of the message
-        if paddedNext > len(segment.analyzer.values):
-            toAppend = [numpy.nan] * (paddedNext - len(segment.analyzer.values))
+        if padded_next > len(segment.analyzer.values):
+            suffix_padding = [numpy.nan] * (padded_next - len(segment.analyzer.values))
         else:
-            toAppend = []
-        values = toPrepend + \
-                 segment.analyzer.values[max(0, paddedOffset):min(len(segment.analyzer.values), paddedNext)] + \
-                 toAppend
+            suffix_padding = []
+        values = (
+            prefix_padding
+            + segment.analyzer.values[max(0, padded_offset):min(len(segment.analyzer.values), padded_next)]
+            + suffix_padding
+        )
 
-        assert len(values) == self._maxLen, "value padding failed"
+        assert len(values) == self._max_length, "value padding failed"
         # overlapping offset from -1
         if shift >= 0:
             assert tuple(values[shift:shift + segment.length]) == segment.values, "value padding failed (positive shift)"
@@ -1656,8 +1686,8 @@ class FieldTypeContext(FieldTypeTemplate):
         return values
 
     def base_offset(self, segment: MessageSegment):
-        """The offset of the given segment from the relative base offset of all the baseSegments in this object."""
-        return self._baseOffsets[segment] if segment in self._baseOffsets else 0
+        """The offset of the given segment from the relative base offset of all the base_segments in this object."""
+        return self._base_offsets[segment] if segment in self._base_offsets else 0
 
 
 class TemplateGenerator(object):
@@ -1665,42 +1695,43 @@ class TemplateGenerator(object):
     Generate templates for a list of segments according to their distance.
     """
 
-    def __init__(self, dc: DistanceCalculator, clusterer: 'AbstractClusterer'):
+    def __init__(self, distance_calc: DistanceCalculator, clusterer: 'AbstractClusterer'):
         """
         Find similar segments, group them, and return a template for each group.
 
-        :param dc: Segment distances to base the templates on.
+        :param distance_calc: Segment distances to base the templates on.
         """
-        self._dc = dc
+        self._distance_calc = distance_calc
         self._clusterer = clusterer
 
     @property
     def distance_calculator(self):
-        return self._dc
+        return self._distance_calc
 
     @property
     def clusterer(self):
         return self._clusterer
 
     @staticmethod
-    def generate_templates_for_clusters(dc: DistanceCalculator, segmentClusters: Iterable[List[MessageSegment]], medoid=True) \
-            -> List[Template]:
+    def generate_templates_for_clusters(
+        distance_calc: DistanceCalculator, segment_clusters: Iterable[List[MessageSegment]], medoid=True
+    ) -> List[Template]:
         """
         Find templates representing the message segments in the input clusters.
 
-        :param dc: Distance calculator to generate templates with
+        :param distance_calc: Distance calculator to generate templates with
         :param medoid: Use medoid as template (supports mixed-length clusters) if true (default),
             use mean of segment values if false (supports only single-length clusters)
-        :param segmentClusters: list of input clusters
+        :param segment_clusters: list of input clusters
         :return: list of templates for input clusters
         """
         templates = list()
-        for cluster in segmentClusters:
+        for cluster in segment_clusters:
             if not medoid:
-                segValues = numpy.array([ seg.values for seg in cluster ])
-                center = numpy.mean(segValues, 0)
+                segment_values = numpy.array([segment.values for segment in cluster])
+                center = numpy.mean(segment_values, 0)
             else:
-                center = dc.find_medoid(cluster)
+                center = distance_calc.find_medoid(cluster)
             templates.append(Template(center, cluster))
         return templates
 
@@ -1731,11 +1762,11 @@ class TemplateGenerator(object):
         >>> segments  = [MessageSegment(analyzer, 0, len(analyzer.message.data)) for analyzer in analyzers]
         >>> specimens = BaseLoader(messages)
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments, thresholdFunction=DistanceCalculator.neutral_threshold, thresholdArgs=None)
+        >>> distance_calc = DistanceCalculator(segments, thresholdFunction=DistanceCalculator.neutral_threshold, thresholdArgs=None)
         Calculated distances for 37 segment pairs in ... seconds.
-        >>> clusterer = DBSCANsegmentClusterer(dc, eps=1.0, min_samples=3)
-        >>> tg = TemplateGenerator(dc, clusterer)
-        >>> templates = tg.generate_templates()
+        >>> clusterer = DBSCANsegmentClusterer(distance_calc, eps=1.0, min_samples=3)
+        >>> template_generator = TemplateGenerator(distance_calc, clusterer)
+        >>> templates = template_generator.generate_templates()
         DBSCAN epsilon: 1.000, minpts: 3
         >>> pprint([t.base_segments for t in templates])
         [[MessageSegment 4 bytes at (0, 4): 01020304 | values: (1, 2, 3...,
@@ -1758,24 +1789,11 @@ class TemplateGenerator(object):
                MessageSegment 4 bytes at (0, 4): 46020304 | values: (70, 2, 3...,
                MessageSegment 4 bytes at (0, 4): 03020304 | values: (3, 2, 3...]}
 
-        # Example, not to run by doctest:
-        #
-        labels = [-1]*len(segments)
-        for i, t in enumerate(templates):
-            for s in t.baseSegments:
-                labels[segments.index(s)] = i
-            labels[segments.index(t.medoid)] = "({})".format(i)
-        from visualization.distancesPlotter import DistancesPlotter
-        sdp = DistancesPlotter(specimens, 'distances-testcase', True)
-        sdp.plotSegmentDistances(tg, numpy.array(labels))
-        sdp.writeOrShowFigure()
-
-
         :return: A list of Templates for all clusters.
         """
         # retrieve all clusters and omit noise for template generation.
-        allClusters = [cluster for label, cluster in self._clusterer.get_clusters().items() if label > -1]
-        return TemplateGenerator.generate_templates_for_clusters(self._dc, allClusters)
+        all_clusters = [cluster for label, cluster in self._clusterer.get_clusters().items() if label > -1]
+        return TemplateGenerator.generate_templates_for_clusters(self._distance_calc, all_clusters)
 
 
 
@@ -1792,19 +1810,19 @@ class AbstractClusterer(ABC):
     """
     Wrapper for any clustering implementation to select and adapt the autoconfiguration of the parameters.
     """
-    def __init__(self, dc: DistanceCalculator, segments: Sequence[MessageSegment] = None):
+    def __init__(self, distance_calc: DistanceCalculator, segments: Sequence[MessageSegment] = None):
         """
 
-        :param dc:
-        :param segments: subset of segments from dc to cluster, use all segments in dc if None
+        :param distance_calc:
+        :param segments: subset of segments from distance_calc to cluster, use all segments in distance_calc if None
         """
-        self._dc = dc  # type: DistanceCalculator
+        self._distance_calc = distance_calc  # type: DistanceCalculator
         if segments is None:
-            self._distances = dc.distance_matrix
-            self._segments = dc.segments
+            self._distances = distance_calc.distance_matrix
+            self._segments = distance_calc.segments
         else:
             self._segments = segments
-            self._distances = self._dc.distances_subset(segments)
+            self._distances = self._distance_calc.distances_subset(segments)
 
     @property
     def segments(self):
@@ -1812,23 +1830,23 @@ class AbstractClusterer(ABC):
 
     @property
     def distance_calculator(self):
-        return self._dc
+        return self._distance_calc
 
-    def cluster_similar_segments(self, filterNoise=True) -> List[List[MessageSegment]]:
+    def cluster_similar_segments(self, filter_noise=True) -> List[List[MessageSegment]]:
         """
         Find suitable discrimination between dissimilar segments.
 
         Works on representatives for segments of identical features.
 
-        :param filterNoise: if False, the first element in the returned list of clusters
+        :param filter_noise: if False, the first element in the returned list of clusters
             always is the (possibly empty) noise.
         :return: clusters of similar segments
         """
         clusters = self.get_clusters()
-        if filterNoise and -1 in clusters: # omit noise
+        if filter_noise and -1 in clusters: # omit noise
             del clusters[-1]
-        clusterlist = [clusters[l] for l in sorted(clusters.keys())]
-        return clusterlist
+        cluster_list = [clusters[label] for label in sorted(clusters.keys())]
+        return cluster_list
 
     def get_clusters(self) -> Dict[int, List[MessageSegment]]:
         """
@@ -1841,20 +1859,18 @@ class AbstractClusterer(ABC):
         """
         try:
             labels = self.get_cluster_labels()
-        except ValueError as e:
-            logger.error("Clustering failed for %d segments: %s", len(self._segments), e)
+        except ValueError as error:
+            logger.error("Clustering failed for %d segments: %s", len(self._segments), error)
             print(self._segments)
-            # import tabulate
-            # print(tabulate.tabulate(similarities))
-            raise e
+            raise error
         assert isinstance(labels, numpy.ndarray)
-        ulab = set(labels)
+        unique_labels = set(labels)
 
-        segmentClusters = dict()
-        for l in ulab:
-            class_member_mask = (labels == l)
-            segmentClusters[l] = [seg for seg in itertools.compress(self._segments, class_member_mask)]
-        return segmentClusters
+        segment_clusters = dict()
+        for label in unique_labels:
+            class_member_mask = (labels == label)
+            segment_clusters[label] = [segment for segment in itertools.compress(self._segments, class_member_mask)]
+        return segment_clusters
 
     @abstractmethod
     def get_cluster_labels(self) -> numpy.ndarray:
@@ -1901,9 +1917,9 @@ class AbstractClusterer(ABC):
         >>> segments  = [MessageSegment(analyzer, 0, len(analyzer.message.data)) for analyzer in analyzers]
         >>> specimens = BaseLoader(messages)
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 4 segment pairs in ... seconds.
-        >>> clusterer = DBSCANsegmentClusterer(dc, eps=1, min_samples=2)
+        >>> clusterer = DBSCANsegmentClusterer(distance_calc, eps=1, min_samples=2)
         >>> print(clusterer._distances)
         [[0.     0.3975 0.125 ]
          [0.3975 0.     0.5483]
@@ -1914,61 +1930,67 @@ class AbstractClusterer(ABC):
         :return: a list of the nearest neighbors of each segment in this clusterer object, omitting self identity.
         The position in the list is the index of the segment in the distance matrix.
         The result is a list of tuples with
-            * the index of the neigbor (from the distance matrix) and
+            * the index of the neighbor (from the distance matrix) and
             * the distance to this neighbor
         """
-        neibrNearest = list()
-        for homeidx in range(self._distances.shape[0]):
+        nearest_neighbors = list()
+        for segment_idx in range(self._distances.shape[0]):
             # mask self identity by "None"-value
-            mask = list(range(homeidx)) + [None] + list(range(homeidx + 1, self._distances.shape[0]))
-            candNeigbors = self._distances[homeidx]
-            minNidx = mask[0]
-            for nidx in mask[1:]:
-                if nidx is not None and (minNidx is None or candNeigbors[nidx] < candNeigbors[minNidx]):
-                    minNidx = nidx
-            minNdst = candNeigbors[minNidx]
-            neibrNearest.append((minNidx, minNdst))
-        return neibrNearest
+            mask = list(range(segment_idx)) + [None] + list(range(segment_idx + 1, self._distances.shape[0]))
+            candidate_distances = self._distances[segment_idx]
+            min_neighbor_idx = mask[0]
+            for neighbor_idx in mask[1:]:
+                if neighbor_idx is not None and (
+                    min_neighbor_idx is None or candidate_distances[neighbor_idx] < candidate_distances[min_neighbor_idx]
+                ):
+                    min_neighbor_idx = neighbor_idx
+            min_neighbor_dist = candidate_distances[min_neighbor_idx]
+            nearest_neighbors.append((min_neighbor_idx, min_neighbor_dist))
+        return nearest_neighbors
 
 
     def steepest_slope(self):
         from math import log
 
-        lnN = round(log(self._distances.shape[0]))
+        log_segment_count = round(log(self._distances.shape[0]))
 
         # simple and (too) generic heuristic: MinPts ≈ ln(n)
-        minpts = lnN
+        minpts = log_segment_count
 
-        # find the first increase, in the mean of the first 2*lnN nearest neighbor distances for all ks,
+        # find the first increase, in the mean of the first 2*log_segment_count nearest neighbor distances for all ks,
         # which is larger than the mean of those increases
         # Inspired by Fatma Ozge Ozkok, Mete Celik: "A New Approach to Determine Eps Parameter of DBSCAN Algorithm"
-        npn = [self._dc.neighbors(seg) for seg in self._dc.segments]
+        neighbors_per_segment = [self._distance_calc.neighbors(segment) for segment in self._distance_calc.segments]
         # iterate all the k-th neighbors up to 2 * log(#neighbors)
-        dpnmln = list()
-        for k in range(0, len(npn) - 1):
-            kthNeigbors4is = [idn[k][1] for idn in npn if idn[k][1] > 0][:2 * lnN]
-            if len(kthNeigbors4is) > 0:
-                dpnmln.append(numpy.mean(kthNeigbors4is))
+        kth_neighbor_means = list()
+        for k in range(0, len(neighbors_per_segment) - 1):
+            nonzero_kth_distances = [
+                segment_neighbors[k][1]
+                for segment_neighbors in neighbors_per_segment
+                if segment_neighbors[k][1] > 0
+            ][:2 * log_segment_count]
+            if len(nonzero_kth_distances) > 0:
+                kth_neighbor_means.append(numpy.mean(nonzero_kth_distances))
             else:
-                dpnmln.append(numpy.nan)
+                kth_neighbor_means.append(numpy.nan)
 
         # enumerate the means of deltas starting from an offset of log(#neighbors)
-        deltamln = numpy.ediff1d(dpnmln)
-        deltamlnmean = deltamln.mean() # + deltamln.std()
-        for k, a in enumerate(deltamln[lnN:], lnN):
-            if a > deltamlnmean:
+        mean_distance_deltas = numpy.ediff1d(kth_neighbor_means)
+        delta_threshold = mean_distance_deltas.mean()
+        for k, delta in enumerate(mean_distance_deltas[log_segment_count:], log_segment_count):
+            if delta > delta_threshold:
                 minpts = k + 1
                 break
 
-        steepslopeK = minpts
+        steepest_slope_k = minpts
         # add standard deviation to mean-threshold for eps (see authors above)
-        deltamlnmean = deltamln.mean() + 2 * deltamln.std()
-        for k, a in enumerate(deltamln[minpts-1:], minpts-1):
-            if a > deltamlnmean:
-                steepslopeK = k + 1
+        delta_threshold = mean_distance_deltas.mean() + 2 * mean_distance_deltas.std()
+        for k, delta in enumerate(mean_distance_deltas[minpts - 1:], minpts - 1):
+            if delta > delta_threshold:
+                steepest_slope_k = k + 1
                 break
 
-        return minpts, steepslopeK
+        return minpts, steepest_slope_k
 
     @abstractmethod
     def __repr__(self):
@@ -1983,25 +2005,23 @@ class HDBSCANsegmentClusterer(AbstractClusterer):
     https://github.com/scikit-learn-contrib/hdbscan
     """
 
-    def __init__(self, dc: DistanceCalculator, segments: Sequence[MessageSegment] = None, **kwargs):
+    def __init__(self, distance_calc: DistanceCalculator, segments: Sequence[MessageSegment] = None, **kwargs):
         """
 
-        :param dc:
+        :param distance_calc:
         :param kwargs: e. g. epsilon: The DBSCAN epsilon value, if it should be fixed.
             If not given (None), it is autoconfigured.
         """
-        super().__init__(dc, segments)
+        super().__init__(distance_calc, segments)
 
         if len(kwargs) == 0:
-            # from math import log
-            # lnN = round(log(self.distances.shape[0]))
-            self.min_cluster_size = self.steepest_slope()[0] # round(lnN * 1.5)
+            self.min_cluster_size = self.steepest_slope()[0]
         elif 'min_cluster_size' in kwargs:
             self.min_cluster_size = kwargs['min_cluster_size']
         else:
             raise ValueError("Parameters for HDBSCAN without autoconfiguration missing. "
                              "Requires min_cluster_size.")
-        self.min_samples = round(math.sqrt(len(dc.segments)))
+        self.min_samples = round(math.sqrt(len(distance_calc.segments)))
 
     def get_cluster_labels(self) -> numpy.ndarray:
         """
@@ -2015,13 +2035,13 @@ class HDBSCANsegmentClusterer(AbstractClusterer):
         if numpy.count_nonzero(self._distances) == 0:  # the distance matrix contains only identical segments
             return numpy.zeros_like(self._distances[0], int)
 
-        dbscan = HDBSCAN(metric='precomputed', allow_single_cluster=True, cluster_selection_method='leaf',
+        hdbscan_model = HDBSCAN(metric='precomputed', allow_single_cluster=True, cluster_selection_method='leaf',
                          min_cluster_size=self.min_cluster_size,
                          min_samples=self.min_samples
                          )
         print("HDBSCAN min cluster size:", self.min_cluster_size, "min samples:", self.min_samples)
-        dbscan.fit(self._distances.astype(float))
-        return dbscan.labels_
+        hdbscan_model.fit(self._distances.astype(float))
+        return hdbscan_model.labels_
 
     def __repr__(self):
         return 'HDBSCAN mcs {} ms {}'.format(self.min_cluster_size, self.min_samples)
@@ -2034,16 +2054,16 @@ class OPTICSsegmentClusterer(AbstractClusterer):
     https://scikit-learn.org/stable/modules/generated/sklearn.cluster.OPTICS.html#sklearn.cluster.OPTICS
     """
 
-    def __init__(self, dc: DistanceCalculator, segments: Sequence[MessageSegment] = None, **kwargs):
+    def __init__(self, distance_calc: DistanceCalculator, segments: Sequence[MessageSegment] = None, **kwargs):
         """
 
-        :param dc:
+        :param distance_calc:
         :param kwargs: e. g. epsilon: The DBSCAN epsilon value, if it should be fixed.
             If not given (None), it is autoconfigured.
         """
-        super().__init__(dc, segments)
+        super().__init__(distance_calc, segments)
 
-        self.min_samples = round(math.sqrt(len(dc.segments)))
+        self.min_samples = round(math.sqrt(len(distance_calc.segments)))
         self.max_eps = .4
         if 'min_samples' in kwargs:
             self.min_samples = kwargs['min_samples']
@@ -2062,7 +2082,7 @@ class OPTICSsegmentClusterer(AbstractClusterer):
 
         optics = OPTICS(metric='precomputed', min_samples=self.min_samples, max_eps=self.max_eps)
         print("OPTICS min samples:", self.min_samples, "max eps:", self.max_eps)
-        optics.fit(self._distances)  #.astype(float)
+        optics.fit(self._distances)
         return optics.labels_
 
     def __repr__(self):
@@ -2074,19 +2094,19 @@ class DBSCANsegmentClusterer(AbstractClusterer):
     Wrapper for DBSCAN from the sklearn.cluster module including autoconfiguration of the parameters.
     """
 
-    def __init__(self, dc: DistanceCalculator, segments: Sequence[MessageSegment] = None,
+    def __init__(self, distance_calc: DistanceCalculator, segments: Sequence[MessageSegment] = None,
                  interp_method="spline", **kwargs):
         """
-        :param dc:
-        :param segments: subset of segments from dc to cluster, use all segments in dc if None
+        :param distance_calc:
+        :param segments: subset of segments from distance_calc to cluster, use all segments in distance_calc if None
         :param kwargs: e. g. epsilon: The DBSCAN epsilon value, if it should be fixed.
             If not given (None), it is autoconfigured.
             For autoconfiguration with Kneedle applied to the ECDF of dissimilarities,
             S is Kneedle's sensitivity parameter with a default of 0.8.
         """
-        super().__init__(dc, segments)
+        super().__init__(distance_calc, segments)
 
-        self._clusterlabelcache = None
+        self._cluster_label_cache = None
         self.kneelocator = None  # type: Union[None, KneeLocator]
 
         self.S = kwargs["S"] if "S" in kwargs else 0.8
@@ -2099,15 +2119,15 @@ class DBSCANsegmentClusterer(AbstractClusterer):
                                  "Requires eps and min_samples.")
             self.min_samples, self.eps = kwargs['min_samples'], kwargs['eps']
 
-    def get_cluster_labels(self, noCache=False) -> numpy.ndarray:
+    def get_cluster_labels(self, no_cache=False) -> numpy.ndarray:
         """
         Cluster the entries in the similarities parameter by DBSCAN
         and return the resulting labels.
 
         :return: (numbered) cluster labels for each segment in the order given in the (symmetric) distance matrix
         """
-        if self._clusterlabelcache is not None and noCache == False:
-            return self._clusterlabelcache
+        if self._cluster_label_cache is not None and no_cache == False:
+            return self._cluster_label_cache
 
         import sklearn.cluster
 
@@ -2117,7 +2137,7 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         dbscan = sklearn.cluster.DBSCAN(eps=self.eps, min_samples=self.min_samples, metric='precomputed')
         print("DBSCAN epsilon: {:0.3f}, minpts: {}".format(self.eps, int(self.min_samples)))
         dbscan.fit(self._distances)
-        self._clusterlabelcache = dbscan.labels_
+        self._cluster_label_cache = dbscan.labels_
         return dbscan.labels_
 
     def __repr__(self):
@@ -2131,7 +2151,6 @@ class DBSCANsegmentClusterer(AbstractClusterer):
 
         :return: min_samples, epsilon
         """
-        # return self._autoconfigureKneedle(**kwargs)
         return self._autoconfigure_ecdf_kneedle(**kwargs)
 
     def _autoconfigure_mpc(self):
@@ -2142,7 +2161,7 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         :return: min_samples, epsilon
         """
         from nemere.core.baseAlgorithms import autoconfigure_dbscan
-        neighbors = [self.distance_calculator.neighbors(seg) for seg in self.distance_calculator.segments]
+        neighbors = [self.distance_calculator.neighbors(segment) for segment in self.distance_calculator.segments]
         epsilon, min_samples, k = autoconfigure_dbscan(neighbors)
         print("eps {:0.3f} autoconfigured (MPC) from k {}".format(epsilon, k))
         return min_samples, epsilon
@@ -2153,8 +2172,8 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         :return: k, min_samples
         """
         from nemere.core.baseAlgorithms import autoconfigure_dbscan
-        e, min_samples, k = autoconfigure_dbscan(
-            [self.distance_calculator.neighbors(seg) for seg in self.distance_calculator.segments])
+        _epsilon, min_samples, k = autoconfigure_dbscan(
+            [self.distance_calculator.neighbors(segment) for segment in self.distance_calculator.segments])
         return k, min_samples
 
     def _autoconfigure_kneedle(self):
@@ -2168,26 +2187,18 @@ class DBSCANsegmentClusterer(AbstractClusterer):
 
         :return: minpts, epsilon
         """
-        # min_samples, k = self.steepestSlope()
         k, min_samples = self._maximum_positive_curvature()
         print("KneeLocator: dists of", self._distances.shape[0], "neighbors, k", k, "min_samples", min_samples)
 
         # get k-nearest-neighbor distances:
-        neighdists = self._knearestdistance(k)
-            # # add a margin relative to the remaining interval to the number of neighbors
-            # round(k + (self._distances.shape[0] - 1 - k) * .2))
-            # # round(minpts + 0.5 * (self.distances.shape[0] - 1 - min_samples))
+        neighbor_distances = self._knearestdistance(k)
 
-        # # knee by Kneedle alogithm: https://ieeexplore.ieee.org/document/5961514
-        kneel = KneeLocator(range(len(neighdists)), neighdists, curve='convex', direction='increasing')
-        kneeX = kneel.knee
+        # knee by Kneedle algorithm: https://ieeexplore.ieee.org/document/5961514
+        knee_locator = KneeLocator(range(len(neighbor_distances)), neighbor_distances, curve='convex', direction='increasing')
+        knee_x = knee_locator.knee
 
-        # import matplotlib.pyplot as plt
-        # kneel.plot_knee_normalized()
-        # plt.show()
-
-        if isinstance(kneeX, int):
-            epsilon = neighdists[kneeX]
+        if isinstance(knee_x, int):
+            epsilon = neighbor_distances[knee_x]
         else:
             print("Warning: Kneedle could not find a knee in {}-nearest distribution.".format(min_samples))
             epsilon = 0.0
@@ -2221,27 +2232,27 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         >>> from nemere.inference.analyzers import MessageAnalyzer, Value
         >>>
         >>> specimens = SpecimenLoader("data/deduped-orig/ntp_SMIA-20111010_deduped-100.pcap", 4)
-        >>> segmentsPerMsg = MessageAnalyzer.convert_analyzers(bc_delta_gauss_message_segmentation(specimens, 1.2), Value)
+        >>> segments_per_msg = MessageAnalyzer.convert_analyzers(bc_delta_gauss_message_segmentation(specimens, 1.2), Value)
         Segmentation by inflections of sigma-1.2-gauss-filtered bit-variance.
-        >>> segments = list(chain.from_iterable(segmentsPerMsg))
-        >>> dc = DistanceCalculator(segments)
+        >>> segments = list(chain.from_iterable(segments_per_msg))
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 448879 segment pairs in ... seconds.
-        >>> clusterer = DBSCANsegmentClusterer(dc, segments, S=24)
+        >>> clusterer = DBSCANsegmentClusterer(distance_calc, segments, S=24)
         DBSCANsegmentClusterer: eps 0.200 autoconfigured (Kneedle on ECDF with S 24) from k 2
         >>> print(clusterer.k)
         2
-        >>> kneels = list()
+        >>> knee_locators = list()
         >>> for k in range(1,10):
-        ...     neighdists = clusterer._knearestdistance(k, True)
-        ...     knncdf = ecdf(neighdists, True)
-        ...     tck = interpolate.splrep(knncdf[0], knncdf[1], s=DBSCANsegmentClusterer.spline_smooth)
-        ...     Ds_y = interpolate.splev(knncdf[0], tck, der=0)
-        ...     kneel = KneeLocator(knncdf[0], Ds_y, S=clusterer.S, curve='concave', direction='increasing')
-        ...     kneels.append(kneel)
-        >>>     plt.plot(knncdf[0], knncdf[1], label=f"k = {k}")  # doctest: +SKIP
-        >>>     plt.plot(knncdf[0], Ds_y, label=f"k = {k} (smoothed)")  # doctest: +SKIP
-        >>> kneelist = [(k, locator.all_knees) for k, locator in enumerate(kneels,1)]
-        >>> print(tabulate(kneelist))
+        ...     neighbor_distances = clusterer._knearestdistance(k, True)
+        ...     knn_ecdf = ecdf(neighbor_distances, True)
+        ...     tck = interpolate.splrep(knn_ecdf[0], knn_ecdf[1], s=DBSCANsegmentClusterer.spline_smooth)
+        ...     smoothed_ecdf_y = interpolate.splev(knn_ecdf[0], tck, der=0)
+        ...     knee_locator = KneeLocator(knn_ecdf[0], smoothed_ecdf_y, S=clusterer.S, curve='concave', direction='increasing')
+        ...     knee_locators.append(knee_locator)
+        >>>     plt.plot(knn_ecdf[0], knn_ecdf[1], label=f"k = {k}")  # doctest: +SKIP
+        >>>     plt.plot(knn_ecdf[0], smoothed_ecdf_y, label=f"k = {k} (smoothed)")  # doctest: +SKIP
+        >>> knee_list = [(k, locator.all_knees) for k, locator in enumerate(knee_locators, 1)]
+        >>> print(tabulate(knee_list))
         -  ---------------------------------
         1  {np.float64(0.18154389003537735)}
         2  {np.float64(0.19987050867290748)}
@@ -2255,20 +2266,6 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         -  ---------------------------------
         >>> plt.legend()  # doctest: +SKIP
         >>> plt.show()  # doctest: +SKIP
-
-
-        kneel = KneeLocator(knncdf[0], knncdf[1], S=clusterer.S, curve='concave', direction='increasing',
-                            interp_method='polynomial', polynomial_degree=5)
-
-        knee_index = sum(knncdf[0]<clusterer.kneelocator.knee)
-        trimX = knncdf[0][:knee_index]
-        trimY = knncdf[1][:knee_index]
-        tck = interpolate.splrep(trimX, trimY, s=0.03*len(trimX)/len(knncdf[0]))
-        Ds_y = interpolate.splev(trimX, tck, der=0)
-        kneel = KneeLocator(trimX, Ds_y, S=clusterer.S, curve='concave', direction='increasing')
-        kneel.plot_knee()
-        kneel.plot_knee_normalized()
-        plt.show()
 
 
         :return: min samples and epsilon
@@ -2287,84 +2284,85 @@ class DBSCANsegmentClusterer(AbstractClusterer):
             self.k = self._select_k(min_samples)
 
         # only unique
-        neighdists = self._knearestdistance(self.k, True)
-        knncdf = ecdf(neighdists, True)
+        neighbor_distances = self._knearestdistance(self.k, True)
+        knn_ecdf = ecdf(neighbor_distances, True)
         if isinstance(trim, float):
-            fullcdflen = len(knncdf)
-            trim_index = sum(knncdf[0] < trim)
-            knncdf = (knncdf[0][:trim_index], knncdf[1][:trim_index])
+            full_cdf_len = len(knn_ecdf)
+            trim_index = sum(knn_ecdf[0] < trim)
+            knn_ecdf = (knn_ecdf[0][:trim_index], knn_ecdf[1][:trim_index])
         try:
             import warnings
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                if kneed.__version__ < '0.7.0' or interp_method=='polynomial':
-                    kneel = KneeLocator(knncdf[0], knncdf[1], S=self.S, curve='concave', direction='increasing',
+                if kneed.__version__ < '0.7.0' or interp_method == 'polynomial':
+                    knee_locator = KneeLocator(knn_ecdf[0], knn_ecdf[1], S=self.S, curve='concave', direction='increasing',
                                         interp_method='polynomial')  # polynomial prevents errors at the fringes
                                                                      # interp1d does not smooth fringes sufficiently
                 else:
                     # somewhere between version 0.4.2 and 0.7 of the kneedle implementation, the behaviour at fringes
                     # changed significantly. polynomial_degree=5 does help but still the resulting knee is a little higher.
                     if isinstance(trim, float):
-                        smooth = type(self).spline_smooth * trim_index / fullcdflen
+                        smooth = type(self).spline_smooth * trim_index / full_cdf_len
                     else:
                         smooth = type(self).spline_smooth
                     try:
-                        tck = interpolate.splrep(knncdf[0], knncdf[1], s=smooth)
-                        Ds_y = interpolate.splev(knncdf[0], tck, der=0)
-                        kneel = KneeLocator(knncdf[0], Ds_y, S=self.S, curve='concave', direction='increasing')
+                        tck = interpolate.splrep(knn_ecdf[0], knn_ecdf[1], s=smooth)
+                        smoothed_ecdf_y = interpolate.splev(knn_ecdf[0], tck, der=0)
+                        knee_locator = KneeLocator(
+                            knn_ecdf[0], smoothed_ecdf_y, S=self.S, curve='concave', direction='increasing'
+                        )
                     except TypeError:
                         # should be dealt with by the exception on less than 4 segments,
                         #   but just to be sure this fails controlled
                         raise ClusterAutoconfException(
                             f"No knee could be found: too few elements in input ({len(self.segments)}).")
-                        # import IPython; IPython.embed()
                     # handle false knees at the left fringe due to interpolation
-                    if max(kneel.all_knees_y) < type(self).kneey_threshold:
-                        if len(kneel.minima_indices) < 2 or len(kneel.maxima_indices) < 1:
+                    if max(knee_locator.all_knees_y) < type(self).kneey_threshold:
+                        if len(knee_locator.minima_indices) < 2 or len(knee_locator.maxima_indices) < 1:
                             raise ClusterAutoconfException("No knee could be found: left fringe error")
                         # start new kneedle from the middle between second to last minimum and last maximum on
-                        mi0 = kneel.maxima_indices[-1] - kneel.minima_indices[-2]
-                        trimmedX = knncdf[0][mi0:]
-                        trimmedY = Ds_y[mi0:]
-                        kneel = KneeLocator(trimmedX, trimmedY, S=self.S, curve='concave', direction='increasing')
-                        print(f"Fringe corrected to {trimmedX[0]:.3f} in ECDF for Kneedle."
-                              f" - minima_indices {kneel.minima_indices} - maxima_indices {kneel.maxima_indices}")
+                        trim_start_idx = knee_locator.maxima_indices[-1] - knee_locator.minima_indices[-2]
+                        trimmed_x = knn_ecdf[0][trim_start_idx:]
+                        trimmed_y = smoothed_ecdf_y[trim_start_idx:]
+                        knee_locator = KneeLocator(trimmed_x, trimmed_y, S=self.S, curve='concave', direction='increasing')
+                        print(f"Fringe corrected to {trimmed_x[0]:.3f} in ECDF for Kneedle."
+                              f" - minima_indices {knee_locator.minima_indices} - maxima_indices {knee_locator.maxima_indices}")
                 # finally in case, no knee or no probable knee (y < .3 / norm_knee_y)
-                if kneel.knee is None or max(kneel.all_knees_y) < 0.3 or kneel.norm_knee_y == 0:
+                if knee_locator.knee is None or max(knee_locator.all_knees_y) < 0.3 or knee_locator.norm_knee_y == 0:
                     if recurse:
                         self.k = self._sharpest_knee(min_samples)
                         return self._autoconfigure_ecdf_kneedle(recurse=False, trim=trim)
                     else:
-                        if kneel.knee is None:
-                            excStr = "No knee could be found."
+                        if knee_locator.knee is None:
+                            error_message = "No knee could be found."
                         else:
-                            excStr = "No knee could be found: knee {:.3f} and norm_knee_y {:.3f}".format(
-                                kneel.knee, kneel.norm_knee_y)
+                            error_message = "No knee could be found: knee {:.3f} and norm_knee_y {:.3f}".format(
+                                knee_locator.knee, knee_locator.norm_knee_y)
                         # # # #
                         try:
-                            kneel.plot_knee()
+                            knee_locator.plot_knee()
                             import matplotlib.pyplot as plt
-                            plt.plot(knncdf[0], knncdf[1], label="raw ECDF")
+                            plt.plot(knn_ecdf[0], knn_ecdf[1], label="raw ECDF")
                             plt.savefig(os.path.join(reportFolder, "knee-exception.pdf"))
-                        except (OSError, RuntimeError, ValueError, TypeError) as pe:
-                            logger.warning("Could not save knee exception plot: %s", pe)
+                        except (OSError, RuntimeError, ValueError, TypeError) as plot_error:
+                            logger.warning("Could not save knee exception plot: %s", plot_error)
                         # # # #
-                        raise ClusterAutoconfException(excStr)
-        except ValueError as e:
-            logger.warning("ECDF Kneedle calculation failed: %s", e)
-            raise ClusterAutoconfException("No knee could be found. Original exception was:\n  " + str(e))
+                        raise ClusterAutoconfException(error_message)
+        except ValueError as error:
+            logger.warning("ECDF Kneedle calculation failed: %s", error)
+            raise ClusterAutoconfException("No knee could be found. Original exception was:\n  " + str(error))
         # use the rightmost of multiple knees
-        if len(kneel.all_knees) > 1:
-            epsilon = max(kneel.all_knees)
+        if len(knee_locator.all_knees) > 1:
+            epsilon = max(knee_locator.all_knees)
         else:
-            epsilon = kneel.knee
-        self.kneelocator = kneel
+            epsilon = knee_locator.knee
+        self.kneelocator = knee_locator
 
         print("DBSCANsegmentClusterer: eps {:0.3f} autoconfigured (Kneedle on ECDF with S {}) from k {}".format(epsilon, self.S, self.k))
         return min_samples, epsilon
 
 
-    def autoconfigure_evaluation(self, filename: str, markeps: float = False):
+    def autoconfigure_evaluation(self, filename: str, mark_eps: float = False):
         """
         Auto configure the clustering parameters epsilon and minPts regarding the input data
 
@@ -2378,44 +2376,31 @@ class DBSCANsegmentClusterer(AbstractClusterer):
 
         from nemere.core.baseAlgorithms import ecdf
 
-        sigma = log(len(self.segments))/2
-        # k, min_samples = self._maximumPositiveCurvature()
-        # smoothknearest = dict()
-        # seconddiffMax = dict()
-        # maxD = 0
-        # maxK = 0
-        minD = 1
-        minK = None
-        minX = None
-        # just the first... int(len(self.segments) * 0.7)
-        for curvK in range(0, ceil(log(len(self.segments) ** 2))):
-            neighdists = self._knearestdistance(curvK)
-            knncdf = ecdf(neighdists, True)
-            smoothknn = gaussian_filter1d(knncdf[1], sigma)
-            diff2smooth = numpy.diff(smoothknn, 2) / numpy.diff(knncdf[0])[1:]
-            mX = diff2smooth.argmin()
-            if minD > diff2smooth[mX]:
-                print(curvK, minD)
-                minD = diff2smooth[mX]
-                minK = curvK
-                minX = knncdf[0][mX+1]
+        sigma = log(len(self.segments)) / 2
+        min_curvature = 1
+        min_k = None
+        min_x = None
+        for candidate_k in range(0, ceil(log(len(self.segments) ** 2))):
+            neighbor_distances = self._knearestdistance(candidate_k)
+            knn_ecdf = ecdf(neighbor_distances, True)
+            smoothed_knn = gaussian_filter1d(knn_ecdf[1], sigma)
+            second_derivative = numpy.diff(smoothed_knn, 2) / numpy.diff(knn_ecdf[0])[1:]
+            peak_idx = second_derivative.argmin()
+            if min_curvature > second_derivative[peak_idx]:
+                print(candidate_k, min_curvature)
+                min_curvature = second_derivative[peak_idx]
+                min_k = candidate_k
+                min_x = knn_ecdf[0][peak_idx + 1]
 
-            # seconddiffMax[curvK] = seconddiff.max()
-            # if seconddiffMax[curvK] > maxD:
-            #     maxD = seconddiffMax[curvK]
-            #     maxK = curvK
-
-        k = minK
+        k = min_k
         # noinspection PyStatementEffect
-        minX
-        # epsilon = minX
-        min_samples = sigma*2
+        min_x
+        min_samples = sigma * 2
 
-        neighdists = self._knearestdistance(k)
-        knncdf = ecdf(neighdists, True)
-        # smoothknn = gaussian_filter1d(knncdf[1], sigma)
-        kneel = KneeLocator(knncdf[0], knncdf[1], curve='concave', direction='increasing')
-        epsilon = kneel.knee * 0.8
+        neighbor_distances = self._knearestdistance(k)
+        knn_ecdf = ecdf(neighbor_distances, True)
+        knee_locator = KneeLocator(knn_ecdf[0], knn_ecdf[1], curve='concave', direction='increasing')
+        epsilon = knee_locator.knee * 0.8
 
         print("selected k = {}; epsilon = {:.3f}; min_samples = {:.0f}".format(k, epsilon, min_samples))
 
@@ -2426,75 +2411,59 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         fig = plt.gcf()
         fig.set_size_inches(16, 9)
 
-        numK = 100 # ceil(sigma**2))
-        minK = max(0, k - numK//2)
-        maxK = min( len(self.segments) - 1, k + numK//2)
-        for curvK in range(minK, maxK):
-            alpha = 1 if curvK == k else .4
-            neighdists = self._knearestdistance(curvK)
-            knncdf = ecdf(neighdists, True)
+        num_k = 100
+        min_k = max(0, k - num_k // 2)
+        max_k = min(len(self.segments) - 1, k + num_k // 2)
+        for candidate_k in range(min_k, max_k):
+            alpha = 1 if candidate_k == k else .4
+            neighbor_distances = self._knearestdistance(candidate_k)
+            knn_ecdf = ecdf(neighbor_distances, True)
 
-            if curvK == k:
-                smoothknn = gaussian_filter1d(knncdf[1], sigma)
+            if candidate_k == k:
+                smoothed_knn = gaussian_filter1d(knn_ecdf[1], sigma)
+                second_derivative = numpy.diff(smoothed_knn, 2)
+                first_derivative = numpy.diff(smoothed_knn)
+                peak_idx = first_derivative.argmax()
+                slope_threshold = 0.1 * numpy.diff(knn_ecdf[0]).mean() * sum(first_derivative)
+                left_bound = next(left_idx for left_idx in range(peak_idx, -1, -1) if first_derivative[left_idx] < slope_threshold or left_idx == 0)
+                right_bound = next(
+                    right_idx for right_idx in range(peak_idx, len(knn_ecdf[0]) - 1)
+                    if first_derivative[right_idx] < slope_threshold or right_idx == len(knn_ecdf[0]) - 2
+                )
 
-                # diff1smooth = numpy.gradient(smoothknn)
-                diff2smooth = numpy.diff(smoothknn, 2)
-                # diff3smooth = numpy.gradient(numpy.gradient(numpy.gradient(smoothknn)))
+                derivative_scale = 0.05
 
-                diffknn = numpy.diff(smoothknn)
-                mX = diffknn.argmax()
-                mQ = 0.1 * numpy.diff(knncdf[0]).mean() * sum(diffknn) # diffknn[mX] * 0.15
-                a = next(xA for xA in range(mX, -1, -1) if diffknn[xA] < mQ or xA == 0)
-                b = next(xB for xB in range(mX, len(knncdf[0])-1) if diffknn[xB] < mQ or xB == len(knncdf[0]) - 2)
-                # tozerone = cdist(numpy.array(knncdf).transpose(), numpy.array([[0, 1]])).argmin()
-
-                diffshrink = 0.05
-
-                plt.plot(knncdf[0], knncdf[1], alpha=alpha, label=curvK, color='lime')
-                plt.plot(knncdf[0], smoothknn, label="$g(\\cdot)$", color='red')
-                plt.plot(knncdf[0][1:], diffshrink * diffknn / numpy.diff(knncdf[0]), linestyle="dashed", color='blue',
-                         label="$\\Delta(g(\\cdot))$")
-                plt.plot(knncdf[0][2:], 20 * diff2smooth, linestyle="-.", color='violet', label="$\\Delta^2(g(\\cdot))$")
-                plt.scatter(knncdf[0][a+1], diffshrink * diffknn[a] / (knncdf[0][a+1] - knncdf[0][a]),
-                            label="a = {:.3f}".format(knncdf[0][a+1]))
-                plt.scatter(knncdf[0][b+1], diffshrink * diffknn[b] / (knncdf[0][b+1] - knncdf[0][b]),
-                            label="b = {:.3f}".format(knncdf[0][b+1]) )
-                # plt.plot(knncdf[0], diff3smooth * 100, linestyle="dotted",
-                #             label="$\Delta^3(g(\cdot))$")
-                plt.axvline(knncdf[0][diff2smooth.argmin()], color='indigo', label="$min(\\Delta^2(\\cdot))$")
+                plt.plot(knn_ecdf[0], knn_ecdf[1], alpha=alpha, label=candidate_k, color='lime')
+                plt.plot(knn_ecdf[0], smoothed_knn, label="$g(\\cdot)$", color='red')
+                plt.plot(
+                    knn_ecdf[0][1:],
+                    derivative_scale * first_derivative / numpy.diff(knn_ecdf[0]),
+                    linestyle="dashed",
+                    color='blue',
+                    label="$\\Delta(g(\\cdot))$",
+                )
+                plt.plot(knn_ecdf[0][2:], 20 * second_derivative, linestyle="-.", color='violet', label="$\\Delta^2(g(\\cdot))$")
+                plt.scatter(
+                    knn_ecdf[0][left_bound + 1],
+                    derivative_scale * first_derivative[left_bound] / (knn_ecdf[0][left_bound + 1] - knn_ecdf[0][left_bound]),
+                    label="a = {:.3f}".format(knn_ecdf[0][left_bound + 1]),
+                )
+                plt.scatter(
+                    knn_ecdf[0][right_bound + 1],
+                    derivative_scale * first_derivative[right_bound] / (knn_ecdf[0][right_bound + 1] - knn_ecdf[0][right_bound]),
+                    label="b = {:.3f}".format(knn_ecdf[0][right_bound + 1]),
+                )
+                plt.axvline(knn_ecdf[0][second_derivative.argmin()], color='indigo', label="$min(\\Delta^2(\\cdot))$")
 
             else:
-                plt.plot(knncdf[0], knncdf[1], alpha=alpha)
+                plt.plot(knn_ecdf[0], knn_ecdf[1], alpha=alpha)
         plt.axvline(epsilon, label="alt eps {:.3f}".format(epsilon), linestyle="dashed", color='lawngreen')
-        # plt.axvline(sqrt(epsilon), label="sqrt(neps) {:.3f}".format(sqrt(epsilon)),
-        #             linestyle="dashed", color='green')
-        if markeps:
-            plt.axvline(markeps, label="applied eps {:.3f}".format(markeps), linestyle="-.", color='orchid')
+        if mark_eps:
+            plt.axvline(mark_eps, label="applied eps {:.3f}".format(mark_eps), linestyle="-.", color='orchid')
 
-        plt.tight_layout(rect=[0,0,1,.95])
+        plt.tight_layout(rect=[0, 0, 1, .95])
         plt.legend()
         plt.savefig(filename)
-
-        # fig, ax = plt.subplots(1, 2)
-        # axl, axr = ax.flat
-        #
-        # # farthest
-        # # plt.plot([max([dpn[k] for nid, dpn in npn]) for k in range(0, len(npn)-1)], alpha=.4)
-        # # axl.plot(dpnmln, alpha=.4)
-        # # plt.plot([self._knearestdistance(k) for k in range( round(0.5 * (self.distances.shape[0]-1)) )])
-        # disttril = numpy.tril(self._distances)
-        # alldist = [e for e in disttril.flat if e > 0]
-        # axr.hist(alldist, 50)
-        # # plt.plot(smoothdists, alpha=.8)
-        # # axl.axvline(minpts, linestyle='dashed', color='red', alpha=.4)
-        # axl.axvline(steepslopeK, linestyle='dotted', color='blue', alpha=.4)
-        # left = axl.get_xlim()[0]
-        # bottom = axl.get_ylim()[1]
-        # # axl.text(left, bottom,"mpt={}, eps={:0.3f}".format(minpts, epsilon))
-        # # plt.axhline(neighdists[int(round(kneeX))], alpha=.4)
-        # # plt.plot(range(len(numpy.ediff1d(smoothdists))), numpy.ediff1d(smoothdists), linestyle='dotted')
-        # # plt.plot(range(len(numpy.ediff1d(neighdists))), numpy.ediff1d(neighdists), linestyle='dotted')
-        # axl.legend()
 
         plt.close('all')
         plt.clf()
@@ -2510,85 +2479,79 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         :param k: range of neighbors to be selected
         :return: The mean of the k-nearest neighbors for all the distances of this clusterer instance.
         """
-        neighdistmeans = list()
-        for neighid in range(self._distances.shape[0]):
-            ndmean = numpy.mean(
-                sorted(self._distances[:, neighid])[1:k + 1])  # shift by one: ignore self identity
-            neighdistmeans.append((neighid, ndmean))
-        neighdistmeans = sorted(neighdistmeans, key=lambda x: x[1])
-        return [e[1] for e in neighdistmeans]
+        neighbor_distance_means = list()
+        for segment_idx in range(self._distances.shape[0]):
+            mean_distance = numpy.mean(
+                sorted(self._distances[:, segment_idx])[1:k + 1])  # shift by one: ignore self identity
+            neighbor_distance_means.append((segment_idx, mean_distance))
+        neighbor_distance_means = sorted(neighbor_distance_means, key=lambda entry: entry[1])
+        return [entry[1] for entry in neighbor_distance_means]
 
 
-    def _knearestdistance(self, k: int, onlyUnique=False):
+    def _knearestdistance(self, k: int, only_unique=False):
         """
         :param k: neighbor to be selected
-        :param onlyUnique: if set to true, and dc.segments contains Templates that pool some of the self.segments,
+        :param only_unique: if set to true, and distance_calc.segments contains Templates that pool some of the self.segments,
             use the pooled distances only between unique segments,
         :return: The distances of the k-nearest neighbors for all distances of this clusterer instance.
         """
-        if onlyUnique and isinstance(self.distance_calculator, DelegatingDC):
+        if only_unique and isinstance(self.distance_calculator, DelegatingDC):
             segments = self.distance_calculator.segments
         else:
             segments = self.segments
 
         if not k < len(segments) - 1:
             raise IndexError("k={} exeeds the number of neighbors.".format(k))
-        neighbordistances = [self._dc.neighbors(seg)[k][1] for seg in segments]
-        return sorted(neighbordistances)
+        neighbor_distances = [self._distance_calc.neighbors(segment)[k][1] for segment in segments]
+        return sorted(neighbor_distances)
 
 
     @staticmethod
-    def _kneebyruleofthumb(neighdists):
+    def _kneebyruleofthumb(neighbor_distances):
         """
         according to the paper
         (!? this is the wrong reference ?!) https://www.sciencedirect.com/science/article/pii/S0169023X06000218
 
         result is far (too far) left of the actual knee
 
-        :param neighdists: k-nearest-neighbor distances
-        :return: x coordinate of knee point on the distance distribution of the parameter neighdists
+        :param neighbor_distances: k-nearest-neighbor distances
+        :return: x coordinate of knee point on the distance distribution of the parameter neighbor_distances
         """
         # smooth distances to prevent ambiguities about what a "knee" in the L-curve is
         from scipy.ndimage.filters import gaussian_filter1d
-        smoothdists = gaussian_filter1d(neighdists, numpy.log(len([n for n in neighdists if n > 0.001 * max(neighdists)])))
+        smoothed_distances = gaussian_filter1d(
+            neighbor_distances,
+            numpy.log(len([dist for dist in neighbor_distances if dist > 0.001 * max(neighbor_distances)])),
+        )
 
         # approximate 2nd derivative and get its max
-        # kneeX = numpy.ediff1d(numpy.ediff1d(smoothdists)).argmax()  # alternative for 2nd derivative
-        kneeX = numpy.array(
-                [smoothdists[i+1] + smoothdists[i-1] - 2 * smoothdists[i] for i in range(1, len(smoothdists)-1)]
+        knee_x = numpy.array(
+                [smoothed_distances[i + 1] + smoothed_distances[i - 1] - 2 * smoothed_distances[i]
+                 for i in range(1, len(smoothed_distances) - 1)]
             ).argmax()
-        return int(round(kneeX))
+        return int(round(knee_x))
 
-    # def _selectK(self, maxK) -> int:
-    #     """
-    #     The k (as in in k-NN ECDF) to use.
-    #
-    #     :return: Passes through the maxK parameter unchanged.
-    #     """
-    #     return maxK
+    def _select_k(self, max_k) -> int:
+        """Searching for the sharpest knee in the ks up to max_k."""
+        return self._sharpest_knee(max_k)
 
-    def _select_k(self, maxK) -> int:
-        """Searching for the sharpest knee in the ks up to maxK."""
-        return self._sharpest_knee(maxK)
-
-    def _sharpest_knee(self, maxK) -> int:
+    def _sharpest_knee(self, max_k) -> int:
         """
         Determine the sharpest of the knees for the k-NN ECDFs for ks between 2 and self.k
         We define sharpness by the value of the y_difference at the maximum.
 
         :return: The k (as in in k-NN ECDF) with the sharpest knee.
         """
-        sharpest = (maxK,0)
-        for k in range(2,maxK+1):
-            neighdists = self._knearestdistance(k, True)
-            knncdf = ecdf(neighdists, True)
-            tck = interpolate.splrep(knncdf[0], knncdf[1], s=type(self).spline_smooth)
-            Ds_y = interpolate.splev(knncdf[0], tck, der=0)
-            kneel = KneeLocator(knncdf[0], Ds_y, S=self.S, curve='concave', direction='increasing')
-            ydmax = kneel.y_difference[kneel.maxima_indices[-1]]
-            # print(f"Knee for k={k} has ydmax={ydmax:.5f}")
-            if ydmax > sharpest[1]:
-                sharpest = (k, ydmax)
+        sharpest = (max_k, 0)
+        for k in range(2, max_k + 1):
+            neighbor_distances = self._knearestdistance(k, True)
+            knn_ecdf = ecdf(neighbor_distances, True)
+            tck = interpolate.splrep(knn_ecdf[0], knn_ecdf[1], s=type(self).spline_smooth)
+            smoothed_ecdf_y = interpolate.splev(knn_ecdf[0], tck, der=0)
+            knee_locator = KneeLocator(knn_ecdf[0], smoothed_ecdf_y, S=self.S, curve='concave', direction='increasing')
+            max_y_diff = knee_locator.y_difference[knee_locator.maxima_indices[-1]]
+            if max_y_diff > sharpest[1]:
+                sharpest = (k, max_y_diff)
         return sharpest[0]
 
     def prevent_large_cluster(self):
@@ -2597,18 +2560,18 @@ class DBSCANsegmentClusterer(AbstractClusterer):
             raise ValueError(
                 "preventLargeCluster() requires a knee-autoconfigured clusterer (kneelocator is None)."
             )
-        clusterLabels = self.get_cluster_labels()
+        cluster_labels = self.get_cluster_labels()
         # if one cluster is larger than 60% of all non-noise segments...
-        if type(self).largest_cluster_exceeds(clusterLabels, 0.6):
+        if type(self).largest_cluster_exceeds(cluster_labels, 0.6):
             print("Cluster larger 60% found. Trim the knncdf to the knee.")
             self.min_samples, self.eps = self._autoconfigure_ecdf_kneedle(trim=self.kneelocator.knee)
             # force re-clustering without cache
-            clusterLabels = self.get_cluster_labels(True)
+            cluster_labels = self.get_cluster_labels(True)
 
     @staticmethod
-    def largest_cluster_exceeds(clusterLabels, threshold):
-        clusterSizes = Counter(clusterLabels)
-        return max(clusterSizes.values()) > sum(cs for cl, cs in clusterSizes.items() if cl != -1) * threshold
+    def largest_cluster_exceeds(cluster_labels, threshold):
+        cluster_sizes = Counter(cluster_labels)
+        return max(cluster_sizes.values()) > sum(size for label, size in cluster_sizes.items() if label != -1) * threshold
 
 
 class DBSCANadjepsClusterer(DBSCANsegmentClusterer):
@@ -2622,36 +2585,32 @@ class DBSCANadjepsClusterer(DBSCANsegmentClusterer):
     epsfrac = 3  # done: 5, 4,
     epspivot = 0.15
 
-    def __init__(self, dc: DistanceCalculator, segments: Sequence[MessageSegment] = None, **kwargs):
-        super().__init__(dc, segments, **kwargs)
+    def __init__(self, distance_calc: DistanceCalculator, segments: Sequence[MessageSegment] = None, **kwargs):
+        super().__init__(distance_calc, segments, **kwargs)
 
     def _autoconfigure_ecdf_kneedle(self, **kwargs):
-        min_samples, autoeps = super()._autoconfigure_ecdf_kneedle(**kwargs)
+        min_samples, auto_eps = super()._autoconfigure_ecdf_kneedle(**kwargs)
         if kneed.__version__ < '0.7.0':
             # reduce k if no realistic eps is detected
-            if autoeps < 0.05:
+            if auto_eps < 0.05:
                 self.k //= 2
-                self.min_samples, autoeps = self._autoconfigure(**kwargs)
+                self.min_samples, auto_eps = self._autoconfigure(**kwargs)
             # adjust epsilon
-            adjeps = autoeps + autoeps / type(self).epsfrac * (1 if autoeps < type(self).epspivot else -1)
+            adjusted_eps = auto_eps + auto_eps / type(self).epsfrac * (1 if auto_eps < type(self).epspivot else -1)
         else:
             # adjust epsilon, depending on the sharpness of the knee:
-            # the sharper (higher ydmax), the farther to the "right"
-            ydmax = self.kneelocator.y_difference[self.kneelocator.maxima_indices[-1]]
-            assert ydmax in self.kneelocator.y_difference_maxima
-            # epsfact = 7*ydmax**2 + -3*ydmax + 0.8
-            # epsfact = 17 * ydmax**2 + -12 * ydmax + 2.5
-            # epsfact = 21 * ydmax ** 2 + -14.7 * ydmax + 2.7  # (instead of 3, just to improve ntp-1000)
-            #
+            # the sharper (higher max_y_diff), the farther to the "right"
+            max_y_diff = self.kneelocator.y_difference[self.kneelocator.maxima_indices[-1]]
+            assert max_y_diff in self.kneelocator.y_difference_maxima
             # polyfit after iterated best epsilon
-            epsfact = 16 * ydmax**2 - 10 * ydmax + 1.8
-            adjeps = epsfact * autoeps
-            print(f"DBSCANadjepsClusterer: eps adjusted to {adjeps:.3f} by {epsfact:.2f} based on y_dmax {ydmax:.2f}")
-        return min_samples, adjeps
+            eps_factor = 16 * max_y_diff ** 2 - 10 * max_y_diff + 1.8
+            adjusted_eps = eps_factor * auto_eps
+            print(f"DBSCANadjepsClusterer: eps adjusted to {adjusted_eps:.3f} by {eps_factor:.2f} based on y_dmax {max_y_diff:.2f}")
+        return min_samples, adjusted_eps
 
-    def _select_k(self, maxK) -> int:
-        """Searching sharpest knee in the ks up to maxK."""
-        return self._sharpest_knee(maxK)
+    def _select_k(self, max_k) -> int:
+        """Searching sharpest knee in the ks up to max_k."""
+        return self._sharpest_knee(max_k)
 
 
 
@@ -2663,30 +2622,30 @@ class DBSCANadjepsClusterer(DBSCANsegmentClusterer):
 
 
 """
-Methods/properties (including super's) 
+Methods/properties (including super's)
 
 * working on/returning raw segment indices:
-    * rawSegments@ / _rawSegments
+    * raw_segments@ / _raw_segments
 
 * working on/returning representative's indices:
     * segments@ / _segments
-    * _quicksegments
+    * _quick_segments
     * _offsets / offsets@
-    * _seg2idx
-    * distanceMatrix@ / distances
-    * similarityMatrix()
-    * groupByLength()
+    * _segment_to_index
+    * distance_matrix@ / _distances
+    * similarity_matrix()
+    * group_by_length()
 
 * returning translation from segment to representative's indices:
-  * segments2index()
-  * internally: pairDistance() / distancesSubset()
+  * segments_to_index()
+  * internally: pair_distance() / distances_subset()
   * internally: neighbors
-  * internally: findMedoid
+  * internally: find_medoid
 """
 class DelegatingDC(DistanceCalculator):
     """
-    Subclass to encapsulate (and redirect if necessary) segemnt lookups to representatives.
-    This reduces the size of the matrix (considerable) by the amount of duplicate feature values
+    Subclass to encapsulate (and redirect if necessary) segment lookups to representatives.
+    This reduces the size of the matrix (considerably) by the amount of duplicate feature values
     and other segment types for which hypothesis-driven distance values are more appropriate (like textual fields).
     """
 
@@ -2698,11 +2657,11 @@ class DelegatingDC(DistanceCalculator):
         >>> from tabulate import tabulate
         >>> segments = __testing_generate_test_segments_with_duplicates()
         >>> DistanceCalculator.debug = False
-        >>> dc = DistanceCalculator(segments)
+        >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 45 segment pairs in ... seconds.
-        >>> ddc = DelegatingDC(segments)
+        >>> delegating_dc = DelegatingDC(segments)
         Calculated distances for 23 segment pairs in ... seconds.
-        >>> print(tabulate(enumerate(ddc.segments)))
+        >>> print(tabulate(enumerate(delegating_dc.segments)))
         -  ----------------------------------------------------------------
         0  MessageSegment 4 bytes at (0, 4): 01020304 | values: (1, 2, 3...
         1  MessageSegment 3 bytes at (0, 3): 020304 | values: (2, 3, 4)
@@ -2712,7 +2671,7 @@ class DelegatingDC(DistanceCalculator):
         5  Template 2 bytes: (2, 4) | #base 2
         6  Template 7 bytes: (20, 30, 37... | #base 3
         -  ----------------------------------------------------------------
-        >>> print(tabulate(enumerate(dc.segments)))
+        >>> print(tabulate(enumerate(distance_calc.segments)))
         -  -------------------------------------------------------------------------
         0  MessageSegment 4 bytes at (0, 4): 01020304 | values: (1, 2, 3...
         1  MessageSegment 3 bytes at (0, 3): 020304 | values: (2, 3, 4)
@@ -2729,24 +2688,24 @@ class DelegatingDC(DistanceCalculator):
         :param segments: List of segments to calculate pairwise distances from.
         :param reliefFactor: Increase the non-linearity of the dimensionality penalty for mismatching segment lengths.
         """
-        self._rawSegments = segments
+        self._raw_segments = segments
 
         # prior to insert entries into the matrix, filter segments
         # for special treatment and generate templates for them
-        uniqueSegments, deduplicatingTemplates, self.repr_map = DelegatingDC._templates_for_duplicates(segments)
+        unique_segments, deduplicating_templates, self.representative_map = DelegatingDC._templates_for_duplicates(segments)
         """
-        :var self.reprMap: Mapping from each segment to its representative's index in (the later) self._segments
+        :var self.representative_map: Mapping from each segment to its representative's index in (the later) self._segments
         """
 
-        filteredSegments = uniqueSegments + deduplicatingTemplates
-        super().__init__(filteredSegments, reliefFactor=reliefFactor, manipulateChars=manipulateChars)
+        filtered_segments = unique_segments + deduplicating_templates
+        super().__init__(filtered_segments, reliefFactor=reliefFactor, manipulateChars=manipulateChars)
 
         # assert symmetric matrix
-        for i in range(self.distance_matrix.shape[0]):
-            for j in range(self.distance_matrix.shape[1]):
-                if self.distance_matrix[i, j] != self.distance_matrix[j, i]:
-                    print("NOK", i, j)
-                assert self.distance_matrix[i, j] == self.distance_matrix[j, i]
+        for row_idx in range(self.distance_matrix.shape[0]):
+            for col_idx in range(self.distance_matrix.shape[1]):
+                if self.distance_matrix[row_idx, col_idx] != self.distance_matrix[col_idx, row_idx]:
+                    print("NOK", row_idx, col_idx)
+                assert self.distance_matrix[row_idx, col_idx] == self.distance_matrix[col_idx, row_idx]
 
 
 
@@ -2759,16 +2718,16 @@ class DelegatingDC(DistanceCalculator):
 
         >>> from pprint import pprint
         >>> segments = __testing_generate_test_segments_with_duplicates()
-        >>> t4d = DelegatingDC._templates_for_duplicates(segments)
-        >>> pprint(t4d[0])
+        >>> dedup_result = DelegatingDC._templates_for_duplicates(segments)
+        >>> pprint(dedup_result[0])
         [MessageSegment 4 bytes at (0, 4): 01020304 | values: (1, 2, 3...,
          MessageSegment 3 bytes at (0, 3): 020304 | values: (2, 3, 4),
          MessageSegment 3 bytes at (0, 3): 250545 | values: (37, 5, 69),
          MessageSegment 4 bytes at (0, 4): 00000000 | values: (0, 0, 0...,
          MessageSegment 4 bytes at (0, 4): 03020304 | values: (3, 2, 3...]
-        >>> pprint(t4d[1])
+        >>> pprint(dedup_result[1])
         [Template 2 bytes: (2, 4) | #base 2, Template 7 bytes: (20, 30, 37... | #base 3]
-        >>> pprint([sorted(((k, t4d[2][k]) for k in t4d[2].keys()), key=lambda x: x[1])])
+        >>> pprint([sorted(((k, dedup_result[2][k]) for k in dedup_result[2].keys()), key=lambda x: x[1])])
         [[(MessageSegment 2 bytes at (0, 2): 0204 | values: (2, 4), 5),
           (MessageSegment 2 bytes at (0, 2): 0204 | values: (2, 4), 5),
           (MessageSegment 7 bytes at (0, 7): 141e253245021e | values: (20, 30, 37...,
@@ -2784,57 +2743,59 @@ class DelegatingDC(DistanceCalculator):
             1. The segments found to be unique according to their feature vectors
             2. The representatives of the segments that are duplicates according to their feature vectors
             3. The mapping of each duplicate segment to its representative's index
-                in self.segments and self.distanceMatrix
+                in self.segments and self.distance_matrix
         """
         # filter out identical segments
-        uniqueFeatures = dict()
-        for s in segments:
-            svt = tuple(s.values)
-            if svt not in uniqueFeatures:
-                uniqueFeatures[svt] = list()
-            uniqueFeatures[svt].append(s)
-        filteredSegments = [s[0] for f, s in uniqueFeatures.items() if len(s) == 1]
-        duplicates = {f: s for f, s in uniqueFeatures.items() if len(s) > 1}
+        unique_features = dict()
+        for segment in segments:
+            feature_values = tuple(segment.values)
+            if feature_values not in unique_features:
+                unique_features[feature_values] = list()
+            unique_features[feature_values].append(segment)
+        filtered_segments = [group[0] for _feature, group in unique_features.items() if len(group) == 1]
+        duplicates = {feature: group for feature, group in unique_features.items() if len(group) > 1}
 
         # generate template for each duplicate list
-        typedSegs = False
-        for seg in segments:
-            if isinstance(seg, TypedSegment):
-                typedSegs = True
-        if typedSegs:
-            templates = [TypedTemplate(f, s) for f, s in duplicates.items()]
+        has_typed_segments = False
+        for segment in segments:
+            if isinstance(segment, TypedSegment):
+                has_typed_segments = True
+        if has_typed_segments:
+            templates = [TypedTemplate(feature, group) for feature, group in duplicates.items()]
         else:
-            templates = [Template(f, s) for f, s in duplicates.items()]
+            templates = [Template(feature, group) for feature, group in duplicates.items()]
 
-        # # we need this here already to improve performance,
-        # # although it is generated in the super-constructor also afterwards
-        # seg2idx = {seg: idx for idx, seg in enumerate(segments)}
-
-        uniqCount = len(filteredSegments)
-        mapping = {s: tidx+uniqCount for tidx, t in enumerate(templates) for s in t.base_segments}  # type: Dict[MessageSegment, int]
+        unique_count = len(filtered_segments)
+        mapping = {
+            segment: template_idx + unique_count
+            for template_idx, template in enumerate(templates)
+            for segment in template.base_segments
+        }  # type: Dict[MessageSegment, int]
         """
-        Mapping from each segment to (index in templates) + len(filteredSegments)
+        Mapping from each segment to (index in templates) + len(filtered_segments)
         """
 
-        return filteredSegments, templates, mapping
+        return filtered_segments, templates, mapping
 
     @staticmethod
     def _templates_for_all_zeros(segments: Iterable[MessageSegment]):
         # filter out segments that contain no relevant byte data, i. e., all-zero byte sequences
-        filteredSegments = [t for t in segments if t.bytes.count(b'\x00') != len(t.bytes)]
+        filtered_segments = [segment for segment in segments if segment.bytes.count(b'\x00') != len(segment.bytes)]
 
         # filter out segments that resulted in no relevant feature data, i. e.,
         # (0, .., 0) | (nan, .., nan) | or a mixture of both
         # noinspection PyUnusedLocal
-        filteredSegments = [s for s in filteredSegments if
-                            numpy.count_nonzero(s.values) - numpy.count_nonzero(numpy.isnan(s.values)) > 0]
+        filtered_segments = [
+            segment for segment in filtered_segments
+            if numpy.count_nonzero(segment.values) - numpy.count_nonzero(numpy.isnan(segment.values)) > 0
+        ]
         raise NotImplementedError()
 
     @staticmethod
     def _templates_for_paddings(segments: Iterable[MessageSegment]):
         raise NotImplementedError()
 
-    def segments_to_index(self, segmentList: Iterable[AbstractSegment]):
+    def segments_to_index(self, segment_list: Iterable[AbstractSegment]):
         # noinspection PyUnresolvedReferences
         """
         Look up the indices of the given segments.
@@ -2843,30 +2804,36 @@ class DelegatingDC(DistanceCalculator):
 
         >>> from tabulate import tabulate
         >>> segments = __testing_generate_test_segments_with_duplicates()
-        >>> dc, ddc = __testing_generate_test_dc_and_ddc(segments)
-        >>> # segments and their representatives resolved by segments2index()
-        >>> reprSegs = [(seg, ddc.segments[idx]) for idx, seg in zip(ddc.segments_to_index(segments), segments)]
-        >>> # validates that each segment is referenced in its representative's Template's baseSegments
-        >>> all([se in re.base_segments for se, re in reprSegs if isinstance(re, Template)])
+        >>> distance_calc, delegating_dc = __testing_generate_test_dc_and_ddc(segments)
+        >>> # segments and their representatives resolved by segments_to_index()
+        >>> resolved_pairs = [
+        ...     (seg, delegating_dc.segments[idx])
+        ...     for idx, seg in zip(delegating_dc.segments_to_index(segments), segments)
+        ... ]
+        >>> # validates that each segment is referenced in its representative's Template's base_segments
+        >>> all([seg in rep.base_segments for seg, rep in resolved_pairs if isinstance(rep, Template)])
         True
         >>> # validates that each segment that is directly contained in the DelegatingDC is correctly resolved
-        >>> all([se == re for se, re in reprSegs if not isinstance(re, Template)])
+        >>> all([seg == rep for seg, rep in resolved_pairs if not isinstance(rep, Template)])
         True
 
-        :param segmentList: List of segments
+        :param segment_list: List of segments
         :return: List of indices for the given segments
         """
-        return [self._seg2idx[seg] if seg in self._seg2idx else self.repr_map[seg] for seg in segmentList]
+        return [
+            self._segment_to_index[segment] if segment in self._segment_to_index else self.representative_map[segment]
+            for segment in segment_list
+        ]
 
     @property
     def segments(self):
         """
         >>> from tabulate import tabulate
         >>> segments = __testing_generate_test_segments_with_duplicates()
-        >>> dc, ddc = __testing_generate_test_dc_and_ddc(segments)
-        >>> print("ddc:", len(ddc.segments), "dc:", len(dc.segments))
+        >>> distance_calc, delegating_dc = __testing_generate_test_dc_and_ddc(segments)
+        >>> print("ddc:", len(delegating_dc.segments), "dc:", len(distance_calc.segments))
         ddc: 7 dc: 10
-        >>> print(tabulate(enumerate(ddc.segments[-1].base_segments)))
+        >>> print(tabulate(enumerate(delegating_dc.segments[-1].base_segments)))
         -  -------------------------------------------------------------------------
         0  MessageSegment 7 bytes at (0, 7): 141e253245021e | values: (20, 30, 37...
         1  MessageSegment 7 bytes at (0, 7): 141e253245021e | values: (20, 30, 37...
@@ -2886,63 +2853,71 @@ class DelegatingDC(DistanceCalculator):
 
         >>> from tabulate import tabulate
         >>> segments = __testing_generate_test_segments_with_duplicates()
-        >>> dc, ddc = __testing_generate_test_dc_and_ddc(segments)
-        >>> ddc.raw_segments == segments
+        >>> distance_calc, delegating_dc = __testing_generate_test_dc_and_ddc(segments)
+        >>> delegating_dc.raw_segments == segments
         True
 
         :return: All raw segments in this object.
         """
-        return self._rawSegments
+        return self._raw_segments
 
-    def pair_distance(self, A: MessageSegment, B: MessageSegment) -> numpy.float64:
+    def pair_distance(self, segment_a: MessageSegment, segment_b: MessageSegment) -> numpy.float64:
         """
         Retrieve the distance between two segments, resolving representatives internally if necessary.
 
         >>> from tabulate import tabulate
         >>> segments = __testing_generate_test_segments_with_duplicates()
-        >>> dc, ddc = __testing_generate_test_dc_and_ddc(segments)
-        >>> ddc.pair_distance(segments[0], segments[9])
+        >>> distance_calc, delegating_dc = __testing_generate_test_dc_and_ddc(segments)
+        >>> delegating_dc.pair_distance(segments[0], segments[9])
         np.float16(0.125)
-        >>> dc.pair_distance(segments[0], segments[9])
+        >>> distance_calc.pair_distance(segments[0], segments[9])
         np.float16(0.125)
 
-        :param A: Segment A
-        :param B: Segment B
-        :return: Distance between A and B
+        :param segment_a: First segment
+        :param segment_b: Second segment
+        :return: Distance between segment_a and segment_b
         """
-        a = self._seg2idx[A] if A in self._seg2idx else self.repr_map[A]
-        b = self._seg2idx[B] if B in self._seg2idx else self.repr_map[B]
-        return self._distances[a, b]
+        index_a = (
+            self._segment_to_index[segment_a]
+            if segment_a in self._segment_to_index
+            else self.representative_map[segment_a]
+        )
+        index_b = (
+            self._segment_to_index[segment_b]
+            if segment_b in self._segment_to_index
+            else self.representative_map[segment_b]
+        )
+        return self._distances[index_a, index_b]
 
-    def distances_subset(self, As: Sequence[AbstractSegment], Bs: Sequence[AbstractSegment] = None) \
+    def distances_subset(self, segments_a: Sequence[AbstractSegment], segments_b: Sequence[AbstractSegment] = None) \
             -> numpy.ndarray:
         """
         Retrieve a matrix of pairwise distances for two lists of segments, resolving representatives internally if necessary.
 
         >>> from tabulate import tabulate
         >>> segments = __testing_generate_test_segments_with_duplicates()
-        >>> dc, ddc = __testing_generate_test_dc_and_ddc(segments)
-        >>> (ddc.distances_subset(segments) == dc.distance_matrix).all()
+        >>> distance_calc, delegating_dc = __testing_generate_test_dc_and_ddc(segments)
+        >>> (delegating_dc.distances_subset(segments) == distance_calc.distance_matrix).all()
         np.True_
 
-        :param As: List of segments
-        :param Bs: List of segments
-        :return: Matrix of distances: As are rows, Bs are columns.
+        :param segments_a: List of row segments
+        :param segments_b: List of column segments
+        :return: Matrix of distances: segments_a are rows, segments_b are columns.
         """
-        clusterI = As
-        clusterJ = As if Bs is None else Bs
-        idx_i = list(self.segments_to_index(clusterI))
-        if Bs is not None:
-            idx_j = list(self.segments_to_index(clusterJ))
+        row_segments = segments_a
+        col_segments = segments_a if segments_b is None else segments_b
+        row_indices = list(self.segments_to_index(row_segments))
+        if segments_b is not None:
+            col_indices = list(self.segments_to_index(col_segments))
         else:
-            idx_j = idx_i
+            col_indices = row_indices
 
-        if len(idx_i) == 0 or len(idx_j) == 0:
-            return MemmapDC.large_filled((len(idx_i), len(idx_j)))
+        if len(row_indices) == 0 or len(col_indices) == 0:
+            return MemmapDC.large_filled((len(row_indices), len(col_indices)))
 
-        return numpy.ascontiguousarray(self._distances[numpy.ix_(idx_i, idx_j)])
+        return numpy.ascontiguousarray(self._distances[numpy.ix_(row_indices, col_indices)])
 
-    def representatives_subset(self, As: Sequence[MessageSegment], Bs: Sequence[MessageSegment] = None) \
+    def representatives_subset(self, segments_a: Sequence[MessageSegment], segments_b: Sequence[MessageSegment] = None) \
             -> Tuple[numpy.ndarray, List[AbstractSegment], List[AbstractSegment]]:
         # noinspection PyUnresolvedReferences
         """
@@ -2952,74 +2927,87 @@ class DelegatingDC(DistanceCalculator):
         >>> from itertools import combinations
         >>> # generate toy values
         >>> segments = __testing_generate_test_segments_with_duplicates()
-        >>> dc, ddc = __testing_generate_test_dc_and_ddc(segments)
-        >>> segHalf = ddc.raw_segments[5:]
+        >>> distance_calc, delegating_dc = __testing_generate_test_dc_and_ddc(segments)
+        >>> segment_half = delegating_dc.raw_segments[5:]
         >>> # retrieve a subset with unresolved representatives
-        >>> reprMatrix, reprSegsA, reprSegsB = ddc.representatives_subset(segHalf)
-        >>> reprSegsB is None
+        >>> repr_matrix, repr_segments_a, repr_segments_b = delegating_dc.representatives_subset(segment_half)
+        >>> repr_segments_b is None
         True
-        >>> # generate all possible combinations of toy subset "segHalf" and retrieve baseline distances for validation
-        >>> combis = list(combinations(segHalf, 2))
-        >>> baselineDists = [dc.pair_distance(a,b) for a,b in combis]
-        >>> # map of toy segment list to indices of segments or representatives in reprMatrix/reprSegsA
-        >>> subsetIndicesMap = {i: reprSegsA.index(i) if i in reprSegsA else
-        ...    [a for a, j in enumerate(reprSegsA) if isinstance(j, Template) and i in j.base_segments][0]
-        ...     for i in segHalf}
-        >>> reprDistances = [reprMatrix[subsetIndicesMap[a], subsetIndicesMap[b]] for a,b in combis]
-        >>> reprDistances == baselineDists
+        >>> # generate all possible combinations of toy subset "segment_half" and retrieve baseline distances for validation
+        >>> combis = list(combinations(segment_half, 2))
+        >>> baseline_dists = [distance_calc.pair_distance(a, b) for a, b in combis]
+        >>> # map of toy segment list to indices of segments or representatives in repr_matrix/repr_segments_a
+        >>> subset_indices_map = {seg: repr_segments_a.index(seg) if seg in repr_segments_a else
+        ...    [idx for idx, rep in enumerate(repr_segments_a) if isinstance(rep, Template) and seg in rep.base_segments][0]
+        ...     for seg in segment_half}
+        >>> repr_distances = [repr_matrix[subset_indices_map[a], subset_indices_map[b]] for a, b in combis]
+        >>> repr_distances == baseline_dists
         True
 
-        :param As: List of segments
-        :param Bs: List of segments
-        :return: Matrix of distances: As are rows, Bs are columns.
+        :param segments_a: List of row segments
+        :param segments_b: List of column segments
+        :return: Matrix of distances: segments_a are rows, segments_b are columns.
         """
-        transformatorK, clusterI = self.__gen_transformator(As)
-        if Bs is None:
-            clusterJ = clusterI
-            transformatorL = transformatorK
+        row_index_map, row_representatives = self.__gen_transformator(segments_a)
+        if segments_b is None:
+            col_representatives = row_representatives
+            col_index_map = row_index_map
         else:
-            transformatorL, clusterJ = self.__gen_transformator(Bs)
+            col_index_map, col_representatives = self.__gen_transformator(segments_b)
 
-        inv_k = [None] * len(clusterI)
-        for k, i in transformatorK.items():
-            inv_k[i] = k
+        row_source_indices = [None] * len(row_representatives)
+        for source_idx, target_idx in row_index_map.items():
+            row_source_indices[target_idx] = source_idx
 
-        if Bs is None:
-            inv_l = inv_k
+        if segments_b is None:
+            col_source_indices = row_source_indices
         else:
-            inv_l = [None] * len(clusterJ)
-            for l, j in transformatorL.items():
-                inv_l[j] = l
+            col_source_indices = [None] * len(col_representatives)
+            for source_idx, target_idx in col_index_map.items():
+                col_source_indices[target_idx] = source_idx
 
-        if len(inv_k) == 0 or len(inv_l) == 0:
-            simtrx = MemmapDC.large_filled((len(clusterI), len(clusterJ)))
+        if len(row_source_indices) == 0 or len(col_source_indices) == 0:
+            distance_submatrix = MemmapDC.large_filled((len(row_representatives), len(col_representatives)))
         else:
-            simtrx = numpy.ascontiguousarray(self._distances[numpy.ix_(inv_k, inv_l)])
+            distance_submatrix = numpy.ascontiguousarray(
+                self._distances[numpy.ix_(row_source_indices, col_source_indices)]
+            )
 
-        return simtrx, clusterI, (clusterJ if Bs is not None else None)
+        return distance_submatrix, row_representatives, (col_representatives if segments_b is not None else None)
 
-    def __gen_transformator(self, As: Sequence[MessageSegment]):
+    def __gen_transformator(self, segments_subset: Sequence[MessageSegment]):
         """
         Generate a dictionary that points from the indices in self.segments to new indices in a list compressed to only
-        hold the segments from As. This is aware of representatives.
+        hold the segments from segments_subset. This is aware of representatives.
 
-        :param As: Input list of segments
-        :return: For self.segments and As as inputs, the method returns:
-            0. transformator, i. e. (index from self.segments) -> (index from cluster)
-            1. cluster, with segments resolved to representatives/templates if applicable.
+        :param segments_subset: Input list of segments
+        :return: For self.segments and segments_subset as inputs, the method returns:
+            0. index_transform, i. e. (index from self.segments) -> (index from resolved_segments)
+            1. resolved_segments, with segments resolved to representatives/templates if applicable.
         """
-        direct4I = {segi: self._seg2idx[segi] for segi in As if segi in self._seg2idx}  # As segments -> direct ID
-        repres4I = {segi: self.repr_map[segi] for segi in As if segi in self.repr_map}  # As segments -> representative's ID
-        unqreprI = list(set(repres4I.values()))  # unique representatives
-        drctSegI = list(direct4I.values())  # remaining direct segments
-        clusterI = [self.segments[idx] for idx in
-                    drctSegI + unqreprI]  # resulting list of direct and represented segments from As
-        transformatorKrepr = {orI: trI for trI, orI in enumerate(unqreprI, start=len(
-            drctSegI))} # original index -> new index for represented
-        transformatorK = {self._seg2idx[self.segments[a]]: i for i, a in
-                          enumerate(drctSegI)}  # original index -> new index for direct segments
-        transformatorK.update(transformatorKrepr)  # maps indices i from clusterI to matrix rows k
-        return transformatorK, clusterI
+        direct_segment_indices = {
+            segment: self._segment_to_index[segment]
+            for segment in segments_subset
+            if segment in self._segment_to_index
+        }
+        representative_indices = {
+            segment: self.representative_map[segment]
+            for segment in segments_subset
+            if segment in self.representative_map
+        }
+        unique_representative_indices = list(set(representative_indices.values()))
+        direct_indices = list(direct_segment_indices.values())
+        resolved_segments = [self.segments[idx] for idx in direct_indices + unique_representative_indices]
+        representative_transform = {
+            orig_idx: new_idx
+            for new_idx, orig_idx in enumerate(unique_representative_indices, start=len(direct_indices))
+        }
+        index_transform = {
+            self._segment_to_index[self.segments[orig_idx]]: new_idx
+            for new_idx, orig_idx in enumerate(direct_indices)
+        }
+        index_transform.update(representative_transform)
+        return index_transform, resolved_segments
 
 
 # noinspection PyAbstractClass
@@ -3029,7 +3017,7 @@ class MemmapDC(DelegatingDC):
         max_mem_matrix /= cpu_count()
 
     @staticmethod
-    def _get_distance_matrix(distances: Iterable[Tuple[int, int, float]], segmentCount: int) -> numpy.ndarray:
+    def _get_distance_matrix(distances: Iterable[Tuple[int, int, float]], segment_count: int) -> numpy.ndarray:
         # noinspection PyProtectedMember
         """
         Arrange the representation of the pairwise similarities of the input parameter in an symmetric array.
@@ -3059,8 +3047,8 @@ class MemmapDC(DelegatingDC):
         ...              (2, 1, 0.2974074074074074),
         ...              (2, 4, 0.70049738841405507),
         ...              (2, 2, 0.0)]
-        >>> dm = DistanceCalculator._get_distance_matrix(testdata, 7)
-        >>> print(tabulate(dm, floatfmt=".2f"))
+        >>> distance_matrix = DistanceCalculator._get_distance_matrix(testdata, 7)
+        >>> print(tabulate(distance_matrix, floatfmt=".2f"))
         -----  -----  -----  -----  -----  -----  -----
          0.00   0.21   0.40   0.81   0.75   1.00  -1.00
          0.21   0.00   0.30   0.79   0.68   1.00  -1.00
@@ -3079,28 +3067,28 @@ class MemmapDC(DelegatingDC):
         from nemere.inference.segmentHandler import matrix_from_tpairs
 
         tempfile = NamedTemporaryFile()
-        distancesSwap = numpy.memmap(tempfile.name, dtype=numpy.float16, mode="w+", shape=(segmentCount,segmentCount))
+        distances_swap = numpy.memmap(tempfile.name, dtype=numpy.float16, mode="w+", shape=(segment_count, segment_count))
 
-        simtrx = matrix_from_tpairs(distances, range(segmentCount),
-                                  incomparable=-1, simtrx=distancesSwap)  # TODO handle incomparable values (resolve and replace the negative value)
-        return simtrx
+        distance_matrix = matrix_from_tpairs(distances, range(segment_count),
+                                  incomparable=-1, simtrx=distances_swap)  # TODO handle incomparable values (resolve and replace the negative value)
+        return distance_matrix
 
 
     @staticmethod
-    def large_filled(shape: Tuple[int,int], filler=1):
+    def large_filled(shape: Tuple[int, int], filler=1):
         if shape[0] * shape[1] > MemmapDC.max_mem_matrix:
             from tempfile import NamedTemporaryFile
             tempfile = NamedTemporaryFile()
-            simtrx = numpy.memmap(tempfile.name, dtype=numpy.float16, mode="w+", shape=shape)
-            simtrx.fill(filler)
+            matrix = numpy.memmap(tempfile.name, dtype=numpy.float16, mode="w+", shape=shape)
+            matrix.fill(filler)
         elif filler == 1:
-            simtrx = numpy.ones(shape, dtype=numpy.float16)
+            matrix = numpy.ones(shape, dtype=numpy.float16)
         elif filler == 0:
-            simtrx = numpy.zeros(shape, dtype=numpy.float16)
+            matrix = numpy.zeros(shape, dtype=numpy.float16)
         else:
-            simtrx = numpy.empty(shape, dtype=numpy.float16)
-            simtrx.fill(filler)
-        return simtrx
+            matrix = numpy.empty(shape, dtype=numpy.float16)
+            matrix.fill(filler)
+        return matrix
 
 
 def __testing_generate_test_segments_with_duplicates():
@@ -3138,12 +3126,12 @@ def __testing_generate_test_dc_and_ddc(segments: List[MessageSegment]):
     import os
     import sys
     stdout = sys.stdout
-    f = open(os.devnull, 'w')
-    sys.stdout = f
+    devnull = open(os.devnull, 'w')
+    sys.stdout = devnull
 
     DistanceCalculator.debug = False
-    dc = DistanceCalculator(segments)
-    ddc = DelegatingDC(segments)
+    distance_calc = DistanceCalculator(segments)
+    delegating_dc = DelegatingDC(segments)
 
     sys.stdout = stdout
-    return dc, ddc
+    return distance_calc, delegating_dc
