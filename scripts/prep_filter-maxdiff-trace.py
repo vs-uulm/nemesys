@@ -25,6 +25,7 @@ from nemere.validation.dissectorMatcher import MessageComparator
 from nemere.validation import DissectionInvalidError
 from nemere.inference.segments import MessageSegment
 from nemere.inference.analyzers import Value
+from nemere.inference.formatRefinement import InvalidSegmentSequenceError
 from nemere.inference.segmentHandler import bc_delta_gauss_message_segmentation, base_refinements
 from nemere.inference.templates import DelegatingDC, Template
 
@@ -57,7 +58,7 @@ class MessageValueCommonality:
 
     def __gt__(self, other):
         self.__typecheck(other)
-        return self.commonality <= other.commonality
+        return self.commonality > other.commonality
 
 
 # noinspection PyShadowingNames
@@ -97,10 +98,14 @@ def cosine_commonality_filter(refinedPerMsg: List[List[MessageSegment]], packetc
 
     # represent global counts of values in a feature matrix
     vectors = numpy.zeros((len(refinedPerMsg), len(valCounter)))
-    for mid,msg in enumerate(refinedPerMsg):
+    for mid, msg in enumerate(refinedPerMsg):
+        if len(msg) < 1:
+            raise InvalidSegmentSequenceError(
+                "Encountered empty segment partition in refined messages."
+            )
         for seg in msg:
-            sid,cnt = valIdx[seg.bytes]
-            vectors[mid,sid] = cnt
+            sid, cnt = valIdx[seg.bytes]
+            vectors[mid, sid] = cnt
 
     cosim = cosine_similarity(vectors)
 
@@ -136,8 +141,9 @@ def value_commonality_filter(refinedPerMsg: List[List[MessageSegment]], packetco
     valueCommonalityPerMsg = list()  # type: List[MessageValueCommonality]
     for msg in refinedPerMsg:
         if len(msg) < 1:
-            print("Message ignored, since empty?!")  # TODO investigate cause of error
-            continue
+            raise InvalidSegmentSequenceError(
+                "Encountered empty segment partition in refined messages."
+            )
         valCom = float(numpy.median([valCounter[seg.bytes] for seg in msg]))
         mvc = MessageValueCommonality(valCom, msg[0].message)
         bisect.insort(valueCommonalityPerMsg, mvc)

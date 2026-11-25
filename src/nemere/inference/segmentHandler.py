@@ -476,9 +476,21 @@ def base_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List
 
     refinedPerMsg = list()
     for msg in segmentsPerMsg:
+        if len(msg) < 1:
+            raise refine.InvalidSegmentSequenceError(
+                "Encountered empty segment partition in base_refinements input."
+            )
         # merge consecutive segments of printable-char values (\t, \n, \r, >= 0x20 and <= 0x7e) into one text field.
         charsMerged = refine.MergeConsecutiveChars(msg).merge()
         charSplited = refine.ResplitConsecutiveChars(charsMerged).split()
+        if (
+            len(charSplited) < 1
+            or msg[0].offset != charSplited[0].offset
+            or msg[-1].next_offset != charSplited[-1].next_offset
+        ):
+            raise refine.InvalidSegmentSequenceError(
+                "Character refinement produced an empty or truncated segment partition."
+            )
         refinedPerMsg.append(charSplited)
 
     moco = refine.CropDistinct.count_common_values(refinedPerMsg)
@@ -486,6 +498,14 @@ def base_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List
     for msg in refinedPerMsg:
         croppedMsg = refine.CropDistinct(msg, moco).split()
         charmerged = refine.CumulativeCharMerger(croppedMsg).merge()
+        if (
+            len(charmerged) < 1
+            or msg[0].offset != charmerged[0].offset
+            or msg[-1].next_offset != charmerged[-1].next_offset
+        ):
+            raise refine.InvalidSegmentSequenceError(
+                "CropDistinct/CumulativeCharMerger produced an empty or truncated segment partition."
+            )
         newstuff.append(charmerged)
 
     return newstuff
