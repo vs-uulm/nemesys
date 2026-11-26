@@ -56,7 +56,7 @@ class BaseNemesysTest(unittest.TestCase):
         output = out.getvalue().strip()
 
         # remove this variable line from the test output
-        pattern = re.compile(r"Calculated distances for \d+ segment pairs in \d+\.\d+ seconds\.")
+        pattern = re.compile(r"Calculated distances for \d+ segment pairs in \d+\.\d+ seconds\.\n?")
         output_static = pattern.sub("", output)
         # obtain the desired output
         # with open(self.output_filename, "w") as outfile:
