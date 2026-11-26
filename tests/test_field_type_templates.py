@@ -151,6 +151,33 @@ class TestFieldTypeTemplates(unittest.TestCase):
         self.assertAlmostEqual(float(dist_offs_short[1][0]), float(dist_offs_long[0][0]))
         self.assertEqual(float(dist_offs_short[0][0]), 0.0)
 
+    def test_identical_length_negative_one_offset_truncation(self):
+        """
+        FieldTypeTemplate and FieldTypeContext detect a -1 overlapping offset truncation
+        even when all base segments have identical length.
+        """
+        raw_msgs = [
+            RawMessage(bytes([10, 50, 100, 150])),
+            RawMessage(bytes([10, 50, 100, 152])),
+            RawMessage(bytes([99, 10, 50, 100, 151])),
+        ]
+        segs = [
+            MessageSegment(Value(raw_msgs[0]), 0, 4),
+            MessageSegment(Value(raw_msgs[1]), 0, 4),
+            MessageSegment(Value(raw_msgs[2]), 0, 4),
+        ]
+
+        ftt = FieldTypeTemplate(segs)
+        self.assertEqual(ftt.base_offset_counts[-1], 1)
+        self.assertEqual(ftt.padded_position(segs[2]), (1, 5))
+        self.assertEqual(ftt.padded_values(segs[2])[:3], [10, 50, 100])
+        self.assertTrue(np.isnan(ftt.padded_values(segs[2])[3]))
+
+        ftc = FieldTypeContext(segs)
+        self.assertEqual(ftc.base_offset(segs[2]), -1)
+        self.assertEqual(ftc.padded_position(segs[2]), (1, 5))
+        self.assertEqual(ftc.padded_values(segs[2]), [10, 50, 100, 151])
+
 
 if __name__ == '__main__':
     unittest.main()

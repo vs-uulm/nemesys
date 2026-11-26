@@ -1543,12 +1543,7 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
         relevant_segments = [segment for segment in self.base_segments if set(segment.values) != {0}]
         segment_lengths = {segment.length for segment in relevant_segments}
 
-        if len(segment_lengths) == 1:
-            # all segments have equal length, so we simply can create an array from all of them
-            segment_values_array = numpy.array([segment.values for segment in relevant_segments])
-            # TODO overlapping offset from -1
-            self._max_length = next(iter(segment_lengths))
-        elif len(segment_lengths) > 1:
+        if len(segment_lengths) >= 1:
             # find the optimal shift/offset of each shorter segment to match the longest ones
             #   with shortest distance according to the method
             self._max_length = max(segment_lengths)
@@ -1664,7 +1659,6 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
             segment_values_array = numpy.array(aligned_segments)
         else:
             # handle situation when no base segment is relevant (all are zeros)
-            # TODO overlapping offset from -1
             self._mean = self._stdev = self._cov = None
             self._max_length = max({segment.length for segment in self.base_segments}) if len(self.base_segments) > 0 else 0
             for base_segment in self.base_segments:
@@ -1751,7 +1745,6 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
             The values may be before the message start or after the message end!
         """
         offset = segment.offset - self._base_offsets.get(segment, 0)
-        # TODO overlapping offset from -1
         next_offset = offset + self._max_length
         return offset, next_offset
 
