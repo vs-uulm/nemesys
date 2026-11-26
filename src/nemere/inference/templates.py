@@ -600,6 +600,47 @@ class DistanceCalculator(object):
 
         return float((valid_count * valid_dist + mismatched_nan_count * 1.0) / compared_len)
 
+    @staticmethod
+    def _calc_canberra_distance_with_nan(
+        values_a: Sequence[float], values_b: Sequence[float]
+    ) -> float:
+        """
+        Calculate Canberra distance between two value sequences when at least one contains NaN values.
+        Valid overlapping components are compared via Canberra distance, and mismatched NaN positions
+        (where one sequence has a value and the other has NaN) contribute the maximum 1D Canberra
+        term (1.0), scaled to the vector dimensionality so norm_factor('canberra', dimensions)
+        normalizes the distance to [0, 1].
+        """
+        len_a, len_b = len(values_a), len(values_b)
+        max_len = max(len_a, len_b)
+        if len_a == len_b:
+            vec_a = numpy.asarray(values_a, dtype=float)
+            vec_b = numpy.asarray(values_b, dtype=float)
+        else:
+            vec_a = numpy.full(max_len, numpy.nan, dtype=float)
+            vec_b = numpy.full(max_len, numpy.nan, dtype=float)
+            vec_a[:len_a] = values_a
+            vec_b[:len_b] = values_b
+
+        nan_a = numpy.isnan(vec_a)
+        nan_b = numpy.isnan(vec_b)
+        if values_a == values_b or (nan_a.all() and nan_b.all()) or numpy.array_equal(vec_a, vec_b, equal_nan=True):
+            return 0.0
+
+        valid_mask = ~(nan_a | nan_b)
+        valid_count = int(numpy.sum(valid_mask))
+        mismatched_nan_count = int(numpy.sum(nan_a ^ nan_b))
+        compared_len = valid_count + mismatched_nan_count
+        if compared_len == 0:
+            return 0.0
+        if valid_count == 0:
+            return float(max_len)
+
+        sub_a = vec_a[valid_mask]
+        sub_b = vec_b[valid_mask]
+        valid_dist = float(scipy.spatial.distance.canberra(sub_a, sub_b))
+        return float((valid_dist + mismatched_nan_count * 1.0) * (max_len / compared_len))
+
 
     @staticmethod
     def calc_distances(segments: List[Tuple[int, int, Tuple[float]]], method='canberra') -> List[
@@ -654,6 +695,8 @@ class DistanceCalculator(object):
             if numpy.isnan(raw_distance):
                 if method == 'cosine':
                     segment_distance = DistanceCalculator._calc_cosine_distance_with_nan(segment_a[2], segment_b[2])
+                elif method == 'canberra':
+                    segment_distance = DistanceCalculator._calc_canberra_distance_with_nan(segment_a[2], segment_b[2])
                 elif method == 'correlation':
                     # TODO validate this assumption about the interpretation of uncorrelatable segments.
                     if segment_a[2] == segment_b[2]:
@@ -778,12 +821,15 @@ class DistanceCalculator(object):
         _, short_values_matrix = DistanceCalculator.__prepare_values_matrix([short_segment], method)
 
         subset_distances = scipy.spatial.distance.cdist(segment_values_matrix, short_values_matrix, method)
-        if method == 'cosine' and numpy.isnan(subset_distances).any():
+        if method in ('cosine', 'canberra') and numpy.isnan(subset_distances).any():
+            nan_handler = (
+                DistanceCalculator._calc_cosine_distance_with_nan
+                if method == 'cosine'
+                else DistanceCalculator._calc_canberra_distance_with_nan
+            )
             for idx, subset_segment in enumerate(subsets):
                 if numpy.isnan(subset_distances[idx, 0]):
-                    subset_distances[idx, 0] = DistanceCalculator._calc_cosine_distance_with_nan(
-                        subset_segment[2], short_segment[2]
-                    )
+                    subset_distances[idx, 0] = nan_handler(subset_segment[2], short_segment[2])
         shift = subset_distances.argmin() # for debugging and evaluation
         # noinspection PyArgumentList
         distance = subset_distances.min()
@@ -816,10 +862,13 @@ class DistanceCalculator(object):
                 raw_trunc_dist = scipy.spatial.distance.cdist(
                     long_trunc_matrix, short_trunc_matrix, trunc_method
                 )[0, 0]
-                if trunc_method == 'cosine' and numpy.isnan(raw_trunc_dist):
-                    raw_trunc_dist = DistanceCalculator._calc_cosine_distance_with_nan(
-                        long_truncated, short_truncated
+                if trunc_method in ('cosine', 'canberra') and numpy.isnan(raw_trunc_dist):
+                    nan_handler = (
+                        DistanceCalculator._calc_cosine_distance_with_nan
+                        if trunc_method == 'cosine'
+                        else DistanceCalculator._calc_canberra_distance_with_nan
                     )
+                    raw_trunc_dist = nan_handler(long_truncated, short_truncated)
                 truncated_distance = raw_trunc_dist + penalty
 
             if truncated_distance < distance:

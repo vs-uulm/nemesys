@@ -235,9 +235,63 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
         self.assertEqual(shift, 0)
         self.assertAlmostEqual(dist, 1.0 / 3.0)
 
-        # 10. Verify canberra still raises NotImplementedError on NaN
+        # 10. Unsupported methods still raise NotImplementedError on NaN
         with self.assertRaises(NotImplementedError):
-            DistanceCalculator.calc_distances(segs_one_nan, method='canberra')
+            DistanceCalculator.calc_distances(segs_one_nan, method='euclidean')
+
+    def test_canberra_nan_parts_handling(self):
+        nan = float('nan')
+
+        # 1. Identical NaN and non-NaN values -> 0.0
+        segs_identical = [
+            (0, 3, (nan, 1.0, 2.0)),
+            (1, 3, (nan, 1.0, 2.0)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_identical, method='canberra')
+        self.assertEqual(len(res), 1)
+        self.assertAlmostEqual(res[0][2], 0.0)
+
+        # 2. Shared NaN margin, different valid values -> scaled to vector length
+        # Valid positions (indices 1, 2): |1-3|/(1+3) + |2-2|/(2+2) = 0.5 + 0 = 0.5 over 2 compared positions.
+        # Scaled to max_len=3: 0.5 * (3 / 2) = 0.75 (normalized by 1/3 -> 0.25)
+        segs_shared_nan = [
+            (0, 3, (nan, 1.0, 2.0)),
+            (1, 3, (nan, 3.0, 2.0)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_shared_nan, method='canberra')
+        self.assertAlmostEqual(res[0][2], 0.75)
+
+        # 3. One mismatched NaN position, identical valid positions -> penalty 1.0 (unnormalized)
+        segs_one_nan = [
+            (0, 3, (nan, 1.0, 2.0)),
+            (1, 3, (5.0, 1.0, 2.0)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_one_nan, method='canberra')
+        self.assertAlmostEqual(res[0][2], 1.0)
+
+        # 4. Disjoint valid positions (no overlapping non-NaNs) -> max_len (3.0)
+        segs_disjoint = [
+            (0, 3, (nan, nan, 1.0)),
+            (1, 3, (1.0, 2.0, nan)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_disjoint, method='canberra')
+        self.assertAlmostEqual(res[0][2], 3.0)
+
+        # 5. All-NaN segments -> 0.0
+        segs_all_nan = [
+            (0, 2, (nan, nan)),
+            (1, 2, (nan, nan)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_all_nan, method='canberra')
+        self.assertAlmostEqual(res[0][2], 0.0)
+
+        # 6. embed_segment with canberra and NaN parts
+        short_seg = (0, 3, (nan, 2.0, 3.0))
+        long_seg = (1, 4, (1.0, 2.0, 3.0, 4.0))
+        method, shift, (_, _, dist) = DistanceCalculator.embed_segment(short_seg, long_seg, method='canberra')
+        self.assertEqual(method, 'canberra')
+        self.assertEqual(shift, 0)
+        self.assertAlmostEqual(dist, 1.0)
 
 
 if __name__ == '__main__':
