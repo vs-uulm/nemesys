@@ -11,7 +11,7 @@ from nemere.core.symbol import Symbol, Field
 from nemere.core.loader import BaseLoader
 from nemere.inference.segments import MessageSegment, HelperSegment, TypedSegment, AbstractSegment
 from nemere.inference.analyzers import MessageAnalyzer, Value
-from nemere.inference.templates import AbstractClusterer, TypedTemplate, DelegatingDC, MemmapDC
+from nemere.inference.templates import TypedTemplate, DelegatingDC, MemmapDC
 
 
 def segment_means(segmentsPerMsg: List[List[MessageSegment]]):
@@ -853,93 +853,6 @@ def matrix_from_tpairs(distances: Iterable[Tuple[T,T,float]], segmentOrder: Sequ
         if row == col and intseg[2] != identity:
             print("Warning: Identity value at {},{} was overwritten by {}".format(row, col, intseg[2]))
     return simtrx
-
-
-def segments_to_clustered_types(clusterer: AbstractClusterer, analysisTitle: str,
-                            singularTemplates=True, charSegments:List[AbstractSegment]=None) \
-        -> List[Tuple[str, List[Tuple[str, List[Tuple[str, TypedSegment]]]]]]:
-    """
-    Cluster segments according to the distance of their feature vectors.
-    Keep and label segments classified as noise.
-
-    :param clusterer: Clusterer object that contains all the segments to be clustered
-    :param analysisTitle: the string to be used as label for the result
-    :param singularTemplates: Flag to separate singular values into their own templates.
-    :param charSegments: list of char segments if they should not be clustered regularly.
-    :return: List/Tuple structure of annotated analyses, clusters, and segments.
-        List [ of
-            Tuples (
-                 "analysis label",
-                 List [ of cluster
-                    Tuples (
-                        "cluster label",
-                        List [ of segment
-                            Tuples (
-                                "segment label (e. g. field type)",
-                                MessageSegment object
-                            )
-                        ]
-                    )
-                ]
-            )
-        ]
-    """
-    from math import log
-    from .templates import Template
-    print("Clustering segments...")
-    noise, *clusters = clusterer.cluster_similar_segments(False)
-
-    if charSegments is not None and len(charSegments) > 0:
-        clusters.append(charSegments)
-
-    # TODO handle separately
-    if singularTemplates:
-        # extract "large" templates from noise that should rather be its own cluster
-        for idx, seg in reversed(list(enumerate(noise.copy()))):  # type: int, MessageSegment
-            freqThresh = log(len(clusterer.segments))
-            if isinstance(seg, Template):
-                if len(seg.base_segments) > freqThresh:
-                    clusters.append([noise.pop(idx)])  # .baseSegments
-
-    print("{} clusters generated from {} segments".format(len(clusters), len(clusterer.segments)))
-
-    segmentClusters = list()
-    segLengths = set()
-    numNoise = len(noise)
-    if numNoise > 0:
-        noiseSegLengths = {seg.length for seg in noise}
-        outputLengths = [str(slen) for slen in noiseSegLengths]
-        if len(outputLengths) > 5:
-            outputLengths = outputLengths[:2] + ["..."] + outputLengths[-2:]
-        segLengths.update(noiseSegLengths)
-        noisetypes = {t: len(s) for t, s in segments_to_types(noise).items()}
-        segmentClusters.append(('{} ({} bytes), Noise: {} Seg.s'.format(
-            analysisTitle, " ".join(outputLengths), numNoise),
-                                   [("{}: {} Seg.s".format(cseg.fieldtype, noisetypes[cseg.fieldtype]), cseg)
-                                    for cseg in noise] )) # ''
-    for cnum, segs in enumerate(clusters):
-        clusterDists = clusterer.distance_calculator.distances_subset(segs)
-        typegroups = segments_to_types(segs)
-        clusterSegLengths = {seg.length for seg in segs}
-        outputLengths = [str(slen) for slen in clusterSegLengths]
-        if len(outputLengths) > 5:
-            outputLengths = outputLengths[:2] + ["..."] + outputLengths[-2:]
-        segLengths.update(clusterSegLengths)
-
-        mostFrequentTypes = sorted(((ftype, len(tsegs)) for ftype, tsegs in typegroups.items()), key=lambda x: -x[1])
-
-        segmentGroups = ('{} ({} bytes), Cluster #{} ({:.2f} {}): {} Seg.s ($d_{{max}}$={:.3f})'.format(
-            analysisTitle, " ".join(outputLengths),
-            cnum, mostFrequentTypes[0][1]/sum(s for t, s in mostFrequentTypes), mostFrequentTypes[0][0], len(segs), clusterDists.max()), list())
-        for ftype, tsegs in typegroups.items():  # [label, segment]
-            segmentGroups[1].extend([("{}: {} Seg.s".format(ftype, len(tsegs)), tseg) for tseg in tsegs])
-        segmentClusters.append(segmentGroups)
-
-    segmentClusters = [ ( '{} ({} bytes) {}'.format(analysisTitle,
-                                                    next(iter(segLengths)) if len(segLengths) == 1 else 'mixedamount',
-                                                    clusterer if clusterer else 'n/a'),
-                          segmentClusters) ]
-    return segmentClusters
 
 
 def filter_segments(segments: Iterable[MessageSegment]) -> List[MessageSegment]:

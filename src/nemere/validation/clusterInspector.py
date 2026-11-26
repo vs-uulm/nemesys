@@ -192,9 +192,9 @@ class SegmentClusterCauldron(object):
         Consolidate cluster contents so that the same value in different segments is only represented once per cluster.
         The clusters are also stored in the instance as property `self.unisegClusters`
 
-        :return: structure of `segments2clusteredTypes`
+        :return: structure of `TypedSegmentClusterCauldron.segments_to_clustered_types`
         """
-        segmentClusters = [   # identical to the second iteration of segments2clusteredTypes()
+        segmentClusters = [   # identical to the second iteration of TypedSegmentClusterCauldron.segments_to_clustered_types()
             ( self._cluster_label(segs), type(self)._segments_labels(segs) )
             for segs in self.clusters
         ]

@@ -149,9 +149,9 @@ def label_for_segment(segGrpHier: List[Tuple[str, List[Tuple[str, List[Tuple[str
 
     A more advanced variant of `numpy.array([seg.fieldtype for seg in tg.segments])`
 
-    see #segments2clusteredTypes()
+    see TypedSegmentClusterCauldron.segments_to_clustered_types()
 
-    deprecated see cauldron.label4Segment
+    deprecated see cauldron.label4segment
 
     :param segGrpHier: Hierarchy of segment groups
     :param seg: The segment to label
