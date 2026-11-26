@@ -347,6 +347,48 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
         self.assertEqual(len(ctx_dc.raw_segments), len(ctx_segs))
         self.assertFalse(numpy.isnan(ctx_dc.distance_matrix).any())
 
+    def test_correlation_nan_and_constant_segments_handling(self):
+        nan = float('nan')
+
+        # 1. Identical constant segments -> 0.0
+        segs_identical_const = [
+            (0, 4, (5.0, 5.0, 5.0, 5.0)),
+            (1, 4, (5.0, 5.0, 5.0, 5.0)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_identical_const, method='correlation')
+        self.assertAlmostEqual(res[0][2], 0.0)
+
+        # 2. Different constant segments (zero variance) -> 2.0 (normalizes to 1.0 via norm_factor=0.5)
+        segs_diff_const = [
+            (0, 4, (0.0, 0.0, 0.0, 0.0)),
+            (1, 4, (1.0, 2.0, 3.0, 4.0)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_diff_const, method='correlation')
+        self.assertAlmostEqual(res[0][2], 2.0)
+
+        # 3. Shared NaN margin, perfectly correlated non-NaN parts -> 0.0
+        segs_corr_nan = [
+            (0, 4, (nan, 1.0, 2.0, 3.0)),
+            (1, 4, (nan, 10.0, 20.0, 30.0)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_corr_nan, method='correlation')
+        self.assertAlmostEqual(res[0][2], 0.0)
+
+        # 4. One mismatched NaN position, perfectly correlated valid positions -> penalty 2.0 / 4 = 0.5
+        segs_mismatched_nan = [
+            (0, 4, (nan, 1.0, 2.0, 3.0)),
+            (1, 4, (5.0, 1.0, 2.0, 3.0)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_mismatched_nan, method='correlation')
+        self.assertAlmostEqual(res[0][2], 0.5)
+
+        # 5. embed_segment with correlation on constant / NaN segments
+        short_const = (0, 3, (0.0, 0.0, 0.0))
+        long_seg = (1, 5, (1.0, 2.0, 3.0, 4.0, 5.0))
+        method, _shift, (_, _, dist) = DistanceCalculator.embed_segment(short_const, long_seg, method='correlation')
+        self.assertEqual(method, 'correlation')
+        self.assertAlmostEqual(dist, 2.0)
+
 
 if __name__ == '__main__':
     unittest.main()
