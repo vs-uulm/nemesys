@@ -2617,17 +2617,6 @@ class BlendZeroSlices(MessageModifier):
                 # next zero bound
                 nzb = zBCopy[zi + 1]
 
-                # TODO should that be done after the char `if`?
-                # if the next bound (nzb) is only one byte ahead and we should ignore single zeros, remove both bounds.
-                if ignoreSingleZeros and zb + 1 == nzb:
-                    # if the current bound is not the message start
-                    if zb > 0:
-                        zeroBounds.remove(zb)
-                    # if the next bound is not the message end
-                    if nzb < len(mdata):
-                        zeroBounds.remove(nzb)
-                    continue
-
                 # ... there are only one or two zeros in a row ...
                 if zb + 2 >= nzb:
                     # if chars are preceding or its little endian, add zero to previous
@@ -2636,6 +2625,14 @@ class BlendZeroSlices(MessageModifier):
                             # # or the least significant nibble of the preceding byte is zero
                         if zb in zeroBounds:
                             zeroBounds.remove(zb)
+                    # if the next bound (nzb) is only one byte ahead and we should ignore single zeros, remove both bounds.
+                    elif ignoreSingleZeros and zb + 1 == nzb:
+                        # if the current bound is not the message start
+                        if zb > 0 and zb in zeroBounds:
+                            zeroBounds.remove(zb)
+                        # if the next bound is not the message end
+                        if nzb < len(mdata) and nzb in zeroBounds:
+                            zeroBounds.remove(nzb)
                     # otherwise to next
                     elif nzb < len(mdata):
                         if nzb in zeroBounds:
