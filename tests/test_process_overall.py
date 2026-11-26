@@ -9,8 +9,8 @@ from nemere.core.loader import SpecimenLoader, BaseLoader
 from nemere.core.message import RawMessage
 from nemere.core.pcapImporter import TOP_LAYER
 from nemere.core.symbol import Symbol
-from nemere.inference.segmentHandler import bc_delta_gauss_message_segmentation, refinements, symbols_from_segments, \
-    zerochar_pca_moco_sf_refinements
+from nemere.inference.segmentHandler import bc_delta_gauss_message_segmentation, original_refinements, \
+    symbols_from_segments, zerochar_pca_moco_sf_refinements
 import nemere.visualization.simplePrint as sP
 
 
@@ -84,7 +84,7 @@ class NemesysPcapTest(BaseNemesysTest):
         self.output_filename = "tests/resources/nemesys_default_pcap_test_output.txt"
         with open(self.output_filename, "r") as outfile:
             self.nemesys_output = outfile.read()
-        self.run_nemesys(refinements)  # originalRefinements
+        self.run_nemesys(original_refinements)
 
 
 class NemesysShortMessageTest(BaseNemesysTest):
@@ -114,7 +114,7 @@ class NemesysShortMessageTest(BaseNemesysTest):
         self.output_filename = "tests/resources/nemesys_default_shortmessage_test_output.txt"
         with open(self.output_filename, "r") as outfile:
             self.nemesys_output = outfile.read()
-        self.run_nemesys(refinements)  # originalRefinements
+        self.run_nemesys(original_refinements)
 
 
 if __name__ == '__main__':

@@ -32,8 +32,8 @@ from nemere.inference.analyzers import (
     Entropy,
 )
 from nemere.inference.formatRefinement import is_overlapping, BlendZeroSlices, CropChars
-from nemere.inference.segmentHandler import segments_from_labels, bc_delta_gauss_message_segmentation, refinements, \
-    fixed_length_segmenter, bc_delta_gauss_message_segmentation_le
+from nemere.inference.segmentHandler import segments_from_labels, bc_delta_gauss_message_segmentation, \
+    original_refinements, fixed_length_segmenter, bc_delta_gauss_message_segmentation_le
 from nemere.inference.segments import MessageAnalyzer, TypedSegment, MessageSegment, AbstractSegment
 from nemere.inference.templates import DistanceCalculator, DelegatingDC, Template, MemmapDC, TypedTemplate
 
@@ -401,7 +401,7 @@ class CachedDistances(object):
         self.tokenizer = tokenizer
         self.filter = filtering
 
-    def configure_refinement(self, refinementCallback:Union[Callable, None] = refinements, forwardComparator=False,
+    def configure_refinement(self, refinementCallback:Union[Callable, None] = original_refinements, forwardComparator=False,
                             **refinementArgs):
         """
         optional
@@ -571,7 +571,7 @@ class CachedDistances(object):
 
 def cache_and_load_dc(pcapfilename: str, analysisTitle: str, tokenizer: str, debug: bool,
                    analyzerType: type, analysisArgs: Tuple=None, sigma: float=None, filtering=False,
-                   refinementCallback: Union[Callable, None] = refinements,
+                   refinementCallback: Union[Callable, None] = original_refinements,
                    disableCache=False, layer=TOP_LAYER, dissectGroundtruth: bool = True) \
         -> Tuple[SpecimenLoader, BaseComparator, List[Tuple[MessageSegment]], DistanceCalculator, Optional[float],
                  Optional[float]]:

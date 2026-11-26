@@ -293,22 +293,6 @@ def bc_delta_gauss_message_segmentation_le(specimens, sigma=0.6) -> List[List[Me
 # # # # # # # # # # # # # #  Start: Refinements # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 
-# noinspection PyUnusedLocal
-def refinements(segmentsPerMsg: List[List[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
-    """
-    Refine the segmentation using specific improvements for the feature:
-    Inflections of gauss-filtered bit-congruence deltas.
-
-    TODO reevaluate all usages!
-
-    :param segmentsPerMsg: a list of one list of segments per message.
-    :return: refined segments in list per message
-    """
-    # for compatibility with different refinment methods with and without kwargs, remove dummy argument
-    if list(kwargs.keys()) == ["unused"]:
-        kwargs = {}
-    return original_refinements(segmentsPerMsg, **kwargs)
-
 
 def pca_moco_refinements(segmentsPerMsg: List[List[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
     """
