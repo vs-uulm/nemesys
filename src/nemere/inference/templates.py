@@ -500,37 +500,40 @@ class DistanceCalculator(object):
 
 
 
-        # TODO if this should become is a performance killer, drop support for cosine and correlation
-            of unsuitable segments altogether
-
         :param segments: List of the indices and length and values in format of self._quick_segments
         :param method: The distance method to use
         :return: A tuple of the method-str (may have been adjusted) and the values matrix as numpy array.
         """
         # fallback for vectors of length 1
         if segments[0][1] == 1:
-            # there is no simple fallback solution for 'correlate'
-            # factor = 2 if method == 'correlate' else 1
-            if method == 'cosine':
+            # there is no simple fallback solution for 'correlation'
+            # factor = 2 if method == 'correlation' else 1
+            if method in ('correlation', 'correlate'):
                 raise NotImplementedError("There is no simple fallback solution to correlate segments of length 1!")
             if method == 'cosine':
                 method = 'canberra'
 
-        max_len = max(len(segment[2]) for segment in segments)
-        # Create a NumPy array with NaN values
-        segment_values_matrix = numpy.full((len(segments), max_len), numpy.nan)
-        if method == 'cosine':
-            # comparing to zero vectors is undefined in cosine.
-            # Its semantically equivalent to a (small) horizontal vector
-
-            for row_idx, segment in enumerate(segments):
-                cosine_segment = (
-                    segment[2] if numpy.any(numpy.array(segment[2]) != 0) else numpy.full(len(segment[2]), 1e-16)
-                )
-                segment_values_matrix[row_idx, :len(cosine_segment)] = cosine_segment
+        first_len = len(segments[0][2])
+        if all(len(segment[2]) == first_len for segment in segments):
+            segment_values_matrix = numpy.array([segment[2] for segment in segments], dtype=float)
+            if method == 'cosine':
+                # comparing to zero vectors is undefined in cosine.
+                # Its semantically equivalent to a (small) horizontal vector
+                zero_rows = ~numpy.any(segment_values_matrix != 0, axis=1)
+                if numpy.any(zero_rows):
+                    segment_values_matrix[zero_rows] = 1e-16
         else:
-            for row_idx, segment in enumerate(segments):
-                segment_values_matrix[row_idx, :len(segment[2])] = segment[2]
+            max_len = max(len(segment[2]) for segment in segments)
+            # Create a NumPy array with NaN values
+            segment_values_matrix = numpy.full((len(segments), max_len), numpy.nan)
+            if method == 'cosine':
+                for row_idx, segment in enumerate(segments):
+                    vals = numpy.asarray(segment[2], dtype=float)
+                    cosine_segment = vals if numpy.any(vals != 0) else numpy.full(len(vals), 1e-16)
+                    segment_values_matrix[row_idx, :len(cosine_segment)] = cosine_segment
+            else:
+                for row_idx, segment in enumerate(segments):
+                    segment_values_matrix[row_idx, :len(segment[2])] = segment[2]
 
         return method, segment_values_matrix
 
@@ -575,6 +578,13 @@ class DistanceCalculator(object):
             return [(segments[0][0], segments[0][0], 0)]
         # This is the poodle's core
         segment_pair_distances = scipy.spatial.distance.pdist(segment_values_matrix, method)
+
+        if not numpy.isnan(segment_pair_distances).any():
+            indices = [segment[0] for segment in segments]
+            return [
+                (idx_a, idx_b, raw_distance)
+                for (idx_a, idx_b), raw_distance in zip(itertools.combinations(indices, 2), segment_pair_distances)
+            ]
 
         segment_pairs = list()
         for (segment_a, segment_b), raw_distance in zip(itertools.combinations(segments, 2), segment_pair_distances):
@@ -710,8 +720,9 @@ class DistanceCalculator(object):
             offset_segment = long_segment[2][offset:offset + short_segment[1]]
             subsets.append((-1, short_segment[1], offset_segment))
         method, segment_values_matrix = DistanceCalculator.__prepare_values_matrix(subsets, method)
+        _, short_values_matrix = DistanceCalculator.__prepare_values_matrix([short_segment], method)
 
-        subset_distances = scipy.spatial.distance.cdist(segment_values_matrix, numpy.array([short_segment[2]]), method)
+        subset_distances = scipy.spatial.distance.cdist(segment_values_matrix, short_values_matrix, method)
         shift = subset_distances.argmin() # for debugging and evaluation
         # noinspection PyArgumentList
         distance = subset_distances.min()
@@ -731,9 +742,19 @@ class DistanceCalculator(object):
             else:
                 penalty = 1.0
 
-            truncated_distance = scipy.spatial.distance.cdist(
-                numpy.array([long_truncated]), numpy.array([short_truncated]), method
-            )[0, 0] + penalty
+            trunc_len = short_segment[1] - 1
+            if trunc_len == 1 and method in ('correlation', 'correlate'):
+                truncated_distance = numpy.inf
+            else:
+                trunc_method, long_trunc_matrix = DistanceCalculator.__prepare_values_matrix(
+                    [(-1, trunc_len, long_truncated)], method
+                )
+                _, short_trunc_matrix = DistanceCalculator.__prepare_values_matrix(
+                    [(-1, trunc_len, short_truncated)], method
+                )
+                truncated_distance = scipy.spatial.distance.cdist(
+                    long_trunc_matrix, short_trunc_matrix, trunc_method
+                )[0, 0] + penalty
 
             if truncated_distance < distance:
                 shift = numpy.int64(-1)

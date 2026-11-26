@@ -638,7 +638,7 @@ class CorrelatedSegment(AbstractSegment):
         from nemere.inference.analyzers import NoneAnalysis
 
         # TODO There could be more than one close match...
-        # and multiple segments/field candidates of the same type, therefore matching the same feature
+        #  and multiple segments/field candidates of the same type, therefore matching the same feature
         return MessageSegment(NoneAnalysis(self.haystack.message), self.best_match(), len(self.feature.values))
 
     @property
