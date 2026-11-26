@@ -937,22 +937,26 @@ def filter_chars(segments: Iterable[AbstractSegment], meanCorridor=(50, 115), mi
     return filtered
 
 
-def wobble_segment_in_message(segment: MessageSegment):
+def wobble_segment_in_message(segment: MessageSegment) -> List[MessageSegment]:
     """
-    "Wobbles" segment byte values against its own start offsets.
-
-    TODO Instead of the start offsets, for the end if would be, e. g.:
-        if segment.nextOffset < len(segment.message.data):  segment.nextOffset + 1
+    "Wobbles" segment byte values against its own start and end offsets.
 
     :param segment: Segment to wobble
     :return: Wobbled segments
     """
     wobbles = [segment]
 
+    # Wobble start offset
     if segment.offset > 0:
         wobbles.append(MessageSegment(segment.analyzer, segment.offset - 1, segment.length + 1))
     if segment.length > 1:
         wobbles.append(MessageSegment(segment.analyzer, segment.offset + 1, segment.length - 1))
+
+    # Wobble end offset
+    if segment.next_offset < len(segment.message.data):
+        wobbles.append(MessageSegment(segment.analyzer, segment.offset, segment.length + 1))
+    if segment.length > 1:
+        wobbles.append(MessageSegment(segment.analyzer, segment.offset, segment.length - 1))
 
     return wobbles
 
