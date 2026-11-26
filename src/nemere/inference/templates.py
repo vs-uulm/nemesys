@@ -759,7 +759,7 @@ class DistanceCalculator(object):
         """
         from nemere.inference.segmentHandler import matrix_from_tpairs
         distance_matrix = matrix_from_tpairs(distances, range(segment_count),
-                                  incomparable=-1)  # TODO handle incomparable values (resolve and replace the negative value)
+                                  incomparable=-1)
         return distance_matrix
 
 
@@ -3201,7 +3201,7 @@ class MemmapDC(DelegatingDC):
         distances_swap = numpy.memmap(tempfile.name, dtype=numpy.float16, mode="w+", shape=(segment_count, segment_count))
 
         distance_matrix = matrix_from_tpairs(distances, range(segment_count),
-                                  incomparable=-1, simtrx=distances_swap)  # TODO handle incomparable values (resolve and replace the negative value)
+                                  incomparable=-1, simtrx=distances_swap)
         return distance_matrix
 
 
