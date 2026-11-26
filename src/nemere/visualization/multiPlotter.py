@@ -256,30 +256,35 @@ class MultiMessagePlotter(MessagePlotter):
 
         :param correlations: List of segment correlations.
         """
-        import humanhash
-        from nemere.inference.segments import CorrelatedSegment
+        def _humanize_id(sid: str) -> str:
+            try:
+                import humanhash
+                return humanhash.humanize(sid)
+            except (ImportError, TypeError, ValueError):
+                return str(sid)
 
         self.plot_in_each_ax([series.values for series in correlations],
-                          MessagePlotter.STYLE_CORRELATION + dict(label='Correlation'))
+                          {**MessagePlotter.STYLE_CORRELATION, 'label': 'Correlation'})
 
         # (segment, haystraw), conv = next(iter(convolutions.items()))
         #   type: Tuple[MessageSegment, Union[MessageSegment, AbstractMessage]]
         # plt.gca().twinx()
         for ax, series in zip(self._axes.flat, correlations):  # type: plt.Axes, CorrelatedSegment
-            humanid = humanhash.humanize(series.id)
-            shift = series.best_match()  # TODO multiple ones
+            humanid = _humanize_id(series.id)
+            shifts = series.best_matches() if hasattr(series, 'best_matches') else [series.best_match()]
 
             MessagePlotter.color_y_axis(ax, 'green')
-            ax.set_title("{} {:.3E}".format(humanid, series.values[shift]), fontdict={'fontsize': 'x-small'})
+            ax.set_title("{} {:.3E}".format(humanid, series.values[shifts[0]]), fontdict={'fontsize': 'x-small'})
 
             bvax = ax.twinx()
-            # original position: range(segment.offset, segment.offset + len(segment.values))
-            segX = range(shift, shift+len(series.feature.values))
-            bvax.fill_between(segX, series.haystack.values[shift : shift+len(series.feature.values)],
-                              series.feature.values, facecolor='red', alpha=.3)
-            bvax.plot(segX, series.feature.values,
-                      linewidth=.6, alpha=1, c='red',
-                      label='Segment')
+            for idx, shift in enumerate(shifts):
+                # original position: range(segment.offset, segment.offset + len(segment.values))
+                segX = range(shift, shift + len(series.feature.values))
+                bvax.fill_between(segX, series.haystack.values[shift : shift + len(series.feature.values)],
+                                  series.feature.values, facecolor='red', alpha=.3)
+                bvax.plot(segX, series.feature.values,
+                          linewidth=.6, alpha=1, c='red',
+                          label='Segment' if idx == 0 else '_nolegend_')
 
             MessagePlotter.color_y_axis(bvax, 'blue')
             if isinstance(series.haystack, MessageSegment):

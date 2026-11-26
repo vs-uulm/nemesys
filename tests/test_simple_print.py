@@ -441,9 +441,26 @@ class TestFieldtypeComparingPrinter(unittest.TestCase):
 
         self.printer = FieldtypeComparingPrinter(self.comparator, [self.ftt1, self.ftt2])
 
-    def test_to_console_raises_not_implemented(self):
-        with self.assertRaises(NotImplementedError):
-            self.printer.to_console([self.msg1])
+    def test_to_console_field_type_colors_and_bold_adjacent(self):
+        import io
+        from contextlib import redirect_stdout
+        import nemere.visualization.bcolors as bc
+
+        # Add a third consecutive segment on msg1 with the same fieldtype as seg1_1 ("NTP_PEER_STRATUM")
+        seg1_2 = MessageSegment(self.ana1, 4, 2)
+        ftt2_extended = FieldTypeTemplate([self.seg1_1, seg1_2, self.seg2_1])
+        ftt2_extended.fieldtype = "NTP_PEER_STRATUM"
+        printer = FieldtypeComparingPrinter(self.comparator, [self.ftt1, ftt2_extended])
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            printer.to_console([self.msg1])
+        out = buf.getvalue()
+
+        # Verify ANSI color escape codes and BOLD toggle on adjacent same-type segments
+        self.assertIn("\033[38:5:", out)
+        self.assertIn(bc.BOLD, out)
+        self.assertIn(bc.ENDC, out)
 
     def test_offset_and_label_methods(self):
         colorlab = self.printer._offset_to_color_label(self.msg1)

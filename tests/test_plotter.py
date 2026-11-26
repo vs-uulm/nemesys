@@ -118,5 +118,84 @@ class TestDistancesPlotterMarkerCounts(unittest.TestCase):
         self.assertEqual(mock_text.call_args[0][2], "flags: 4")
 
 
+class TestPlotSegmentDistanceDistributionAndCorrelations(unittest.TestCase):
+    def setUp(self):
+        self.mock_specimens = MagicMock()
+        self.mock_specimens.pcap_file_name = "test_traffic.pcap"
+
+    def tearDown(self):
+        import matplotlib.pyplot as plt
+        plt.close("all")
+
+    @patch("matplotlib.pyplot.show")
+    def test_plot_segment_distance_distribution_non_interactive_and_interactive(self, mock_show):
+        from nemere.inference.templates import DistanceCalculator
+
+        msgs = [RawMessage(bytes([i, (i + 1) % 256, (i + 2) % 256, (i + 3) % 256])) for i in range(6)]
+        segs = [MessageSegment(Value(m), 0, 4) for m in msgs]
+        dc = DistanceCalculator(segs)
+
+        fig = DistancesPlotter.plot_segment_distance_distribution(dc, isInteractive=False)
+        self.assertIsNotNone(fig)
+        mock_show.assert_not_called()
+
+        fig2 = DistancesPlotter.plot_segment_distance_distribution(dc, isInteractive=True)
+        self.assertIsNotNone(fig2)
+        mock_show.assert_called_once()
+
+    def test_plot_correlations_multiple_best_matches(self):
+        from nemere.inference.segments import CorrelatedSegment
+        from nemere.visualization.multiPlotter import MultiMessagePlotter
+
+        msg_feat = RawMessage(bytes([10, 20]))
+        msg_hay = RawMessage(bytes([10, 20, 99, 10, 20]))
+        feat_seg = MessageSegment(Value(msg_feat), 0, 2)
+        hay_seg = MessageSegment(Value(msg_hay), 0, 5)
+
+        # Correlation values with two equal optimal matches at indices 0 and 2
+        corr_seg = CorrelatedSegment(
+            (1.0, -0.5, 1.0, 0.2),
+            feat_seg,
+            hay_seg,
+            measure=CorrelatedSegment.MEASURE_SIMILARITY,
+        )
+        self.assertEqual(corr_seg.best_matches(), [0, 2])
+        self.assertEqual([c.offset for c in corr_seg.field_candidates()], [0, 2])
+
+        mmp = MultiMessagePlotter(self.mock_specimens, "test_corr", nrows=1, ncols=1, isInteractive=False)
+        mmp.plot_correlations([corr_seg])
+
+    def test_heat_map_field_comparison_multiple_messages_in_symbol(self):
+        from nemere.core.symbol import Symbol, Field, Raw
+        from nemere.visualization.singlePlotter import SingleMessagePlotter
+
+        msg1 = RawMessage(b"\x01\x02\x03\x04\x05\x06")
+        msg2 = RawMessage(b"\x11\x22\x33\x44\x55\x66")
+        fields = [Field(Raw(nbBytes=2), name="F0"), Field(Raw(nbBytes=4), name="F1")]
+        sym = Symbol(fields=fields, messages=[msg1, msg2], name="TestSym")
+
+        mock_comparator = MagicMock()
+        mock_comparator.messages = {msg1: msg1, msg2: msg2}
+        mock_comparator.dissections = {
+            msg1: (("int", 2), ("bytes", 4)),
+            msg2: (("int", 2), ("bytes", 4)),
+        }
+
+        smp = SingleMessagePlotter(self.mock_specimens, "test_heatmap", isInteractive=False)
+        with patch("nemere.visualization.singlePlotter.DissectorMatcher", wraps=None) as mock_dm_cls:
+            def make_dm(comp, s, m):
+                dm_inst = MagicMock()
+                dm_inst.inferred_fields = [2, 6]
+                dm_inst.dissection_fields = [2, 6]
+                dm_inst.distances_from_dissector_field_ends.return_value = {2: [0]}
+                return dm_inst
+
+            mock_dm_cls.side_effect = make_dm
+            smp.heat_map_field_comparison(mock_comparator, [sym])
+            self.assertEqual(mock_dm_cls.call_count, 2)
+            mock_dm_cls.assert_any_call(mock_comparator, sym, msg1)
+            mock_dm_cls.assert_any_call(mock_comparator, sym, msg2)
+
+
 if __name__ == "__main__":
     unittest.main()

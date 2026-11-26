@@ -405,21 +405,20 @@ class DistancesPlotter(MessagePlotter):
 
 
     @staticmethod
-    def plot_segment_distance_distribution(dc: DistanceCalculator):
+    def plot_segment_distance_distribution(dc: DistanceCalculator, isInteractive: bool = False):
         """
         Plot distribution of distances to identify density boundaries for clusters.
 
-        TODO test
-
-        :param dc:
-        :return:
+        :param dc: DistanceCalculator containing the segments and their distance matrix.
+        :param isInteractive: Whether to display the figure interactively via plt.show().
+        :return: The generated matplotlib Figure.
         """
         from nemere.core.baseAlgorithms import tril
         statistics = list()
         cltrs = [[dc.segments[idx] for idx, *rest in cluster] for cluster in dc.group_by_length().values()]
         for cluster in cltrs:
             similarities = tril(dc.distances_subset(cluster))
-            statistics.append(tril(similarities))
+            statistics.append(similarities)
 
         plt.rc('xtick', labelsize=6)  # fontsize of the tick labels
         plt.rc('ytick', labelsize=6)  # fontsize of the tick labels
@@ -435,7 +434,9 @@ class DistancesPlotter(MessagePlotter):
             ax.axvline(x=float(numpy.mean(stat)+numpy.std(stat)*2.5), c='tab:orange')
             ax.set_title(str(len(stat)))
         plt.tight_layout()
-        plt.show()
+        if isInteractive:
+            plt.show()
+        return fig
 
 
 class SegmentTopology(object):

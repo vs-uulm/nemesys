@@ -607,9 +607,88 @@ class FieldtypeComparingPrinter(ComparingPrinter):
     def to_console(self, selectMessages: Iterable[AbstractMessage] = None,
                   mark: Union[Tuple[int, int], MessageSegment] = None,
                   messageSlice: Tuple[Union[int, None], Union[int, None]] = None):
-        # TODO make this a subclass of SegmentPrinter (toConsole needs to be adjusted to use colors for type marking
-        #   and a way to discern two subsequent inferred segments of the same type/color on the terminal.
-        raise NotImplementedError()
+        """
+        Print the byte hex values of selected messages to the console, coloring each inferred segment by its
+        field type and toggling bold text (`bc.BOLD`) on adjacent inferred segments that share the same field type.
+
+        :param selectMessages: The messages from which to print the byte hex values. Also used to look up the
+            true field boundaries, if any, to mark by spaces between in the printed byte hex values.
+        :param mark: Start and end indices of a range to mark by underlining.
+        :param messageSlice: Tuple used as parameters of the slice builtin to select a subset of all messages to print.
+            Use None to create an open slice (up to the beginning or end of the message).
+        """
+        import hashlib
+        import nemere.visualization.bcolors as bc
+
+        def _color_for_type(label: Optional[str], fallback_offset: int) -> int:
+            if label is None:
+                return fallback_offset % 231 + 1
+            digest = int.from_bytes(hashlib.md5(label.encode('utf-8')).digest()[:4], 'big')
+            return digest % 231 + 1
+
+        for msg in selectMessages if selectMessages is not None else self._segmentedMessages.keys():
+            dataSnip, absSlice = SegmentPrinter._slice_message_data(msg, messageSlice)
+            mark = SegmentPrinter._prepare_mark(mark, absSlice)
+
+            tfe = self._true_field_ends(msg)
+            ifs = self._inferred_field_starts(msg)
+            ife = self._inferred_field_ends(msg)
+            offset_labels = self._offset_to_color_label(msg)
+
+            hexdata = list()  # type: List[str]
+            lastcolor = None
+            last_label = None
+            last_seg_end = None
+            use_bold = False
+
+            for po, by in enumerate(dataSnip, absSlice[0]):
+                # end mark
+                if mark is not None and po == mark[1]:
+                    hexdata.append(bc.ENDC)
+                    # restart color (and bold if active) after mark end
+                    if lastcolor is not None and po not in ifs and po not in ife:
+                        if use_bold:
+                            hexdata.append(bc.BOLD)
+                        hexdata.append(bc.eight_bit_color(lastcolor))
+
+                # have a space in place of each true field end in the hex data.
+                if po in tfe:
+                    hexdata.append(' ')
+
+                # clear color at segment end
+                if po in ife:
+                    lastcolor = None
+                    last_seg_end = po
+                    hexdata.append(bc.ENDC)
+                    # restart mark after color change
+                    if mark is not None and mark[0] < po < mark[1]:
+                        hexdata.append(bc.UNDERLINE)
+
+                # color each inferred field by its field type, toggling BOLD on adjacent same-type segments
+                if po in ifs:
+                    assert lastcolor is None, "Some segment overlap prevented unambiguous coloring."
+                    if po < absSlice[1]:
+                        curr_label = offset_labels[po] if po < len(offset_labels) else None
+                        curr_color = _color_for_type(curr_label, po)
+                        if last_seg_end == po and curr_label is not None and curr_label == last_label:
+                            use_bold = not use_bold
+                        else:
+                            use_bold = False
+                        lastcolor = curr_color
+                        last_label = curr_label
+                        if use_bold:
+                            hexdata.append(bc.BOLD)
+                        hexdata.append(bc.eight_bit_color(curr_color))
+
+                # start mark
+                if mark is not None and po == mark[0]:
+                    hexdata.append(bc.UNDERLINE)
+
+                # add the actual value
+                hexdata.append('{:02x}'.format(by))
+            hexdata.append(bc.ENDC)
+
+            print(''.join(hexdata).strip())
 
     def fieldtypes(self, selectMessages: List[AbstractMessage]):
         """

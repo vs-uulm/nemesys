@@ -137,17 +137,19 @@ class SingleMessagePlotter(MessagePlotter):
         :param symbols: List of inferred symbols to compare against ground truth.
         """
         self._autoLegend = False
-        matchers: OrderedDict[Symbol, Tuple[List[int], List[int], DissectorMatcher]] = OrderedDict()
-        for ctr, symbol in enumerate(symbols):
-            if ctr % 100 == 0:
-                print(". ", end="", flush=True)
-            # TODO retrieve for all messages in symbol (dict key?)
-            dm = DissectorMatcher(comparator, symbol)
-            matchers[symbol] = (
-                dm.inferred_fields,
-                dm.dissection_fields,
-                dm,
-            )
+        matchers: OrderedDict[Tuple[Symbol, AbstractMessage], Tuple[List[int], List[int], DissectorMatcher]] = OrderedDict()
+        ctr = 0
+        for symbol in symbols:
+            for msg in symbol.messages:
+                if ctr % 100 == 0:
+                    print(". ", end="", flush=True)
+                ctr += 1
+                dm = DissectorMatcher(comparator, symbol, msg)
+                matchers[(symbol, msg)] = (
+                    dm.inferred_fields,
+                    dm.dissection_fields,
+                    dm,
+                )
 
         #########################################
 
@@ -155,7 +157,7 @@ class SingleMessagePlotter(MessagePlotter):
         # an abstracted field end is one that is at the same sequential position of all messages regardless of the
         # particular byte position.
         distancesPerGeneralTrueFE: List[List[Union[int, float]]] = list()
-        for _symbol, (_inferredFEs, trueFEs, dm) in matchers.items():
+        for (_symbol, _msg), (_inferredFEs, trueFEs, dm) in matchers.items():
             # dict(true field ends: List[signed inferred distances])
             distancesToTrueFEs: Dict[int, List[int]] = dm.distances_from_dissector_field_ends()
 
