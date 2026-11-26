@@ -1242,13 +1242,13 @@ class Template(AbstractSegment):
     def bytes(self):
         if isinstance(self._values, numpy.ndarray):
             if any(numpy.isnan(self._values)):
-                return None  # TODO relevant for #10
+                return None
             byte_ints = self._values.astype(int).tolist()
             # noinspection PyTypeChecker
             return bytes(byte_ints)
         if isinstance(self._values, Iterable):
             if any(numpy.isnan(self._values)):
-                return None  # TODO relevant for #10
+                return None
             return bytes(self._values)
         return None
 

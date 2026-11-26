@@ -178,6 +178,37 @@ class TestFieldTypeTemplates(unittest.TestCase):
         self.assertEqual(ftc.padded_position(segs[2]), (1, 5))
         self.assertEqual(ftc.padded_values(segs[2]), [10, 50, 100, 151])
 
+    def test_template_bytes_with_nan_and_filter_chars(self):
+        """
+        Template.bytes returns None when values contain NaNs, and filter_chars / DelegatingDC
+        (with manipulateChars=True) gracefully handles None bytes without raising TypeError.
+        """
+        from nemere.inference.analyzers import BitCongruenceDeltaGauss
+        from nemere.inference.segmentHandler import filter_chars, is_extended_char_seq
+        from nemere.inference.templates import DelegatingDC
+
+        self.assertFalse(is_extended_char_seq(None))
+        self.assertFalse(is_extended_char_seq(b""))
+
+        raw_msgs = [
+            RawMessage(bytes([10, 20, 30, 40, 50, 60, 70])),
+            RawMessage(bytes([10, 20, 30, 40, 50, 60, 70])),
+        ]
+        segs = []
+        for m in raw_msgs:
+            ana = BitCongruenceDeltaGauss(m)
+            ana.set_analysis_params(0.6)
+            ana.analyze()
+            segs.append(MessageSegment(ana, 0, 7))
+
+        # DelegatingDC groups duplicate segments with leading NaNs into a Template
+        # and runs _manipulate_chars() -> filter_chars() -> is_extended_char_seq(seg.bytes)
+        ddc = DelegatingDC(segs, manipulateChars=True)
+        self.assertEqual(len(ddc.segments), 1)
+        self.assertIsInstance(ddc.segments[0], Template)
+        self.assertIsNone(ddc.segments[0].bytes)
+        self.assertEqual(filter_chars(ddc.segments), [])
+
 
 if __name__ == '__main__':
     unittest.main()

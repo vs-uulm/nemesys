@@ -903,6 +903,8 @@ def is_extended_char_seq(values: bytes, meanCorridor=(50, 115), minLen=6):
     :param minLen: Minimum length of the byte string to be considered as a character sequence.
     :return: The given bytes string is likely a character sequence.
     """
+    if not values:
+        return False
     vallen = len(values)
     nonzeros = [v for v in values if v > 0x00]
     return (vallen >= minLen
