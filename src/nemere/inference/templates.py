@@ -519,9 +519,14 @@ class DistanceCalculator(object):
             if method == 'cosine':
                 # comparing to zero vectors is undefined in cosine.
                 # Its semantically equivalent to a (small) horizontal vector
-                zero_rows = ~numpy.any(segment_values_matrix != 0, axis=1)
+                nan_mask = numpy.isnan(segment_values_matrix)
+                has_valid = ~numpy.all(nan_mask, axis=1)
+                has_nonzero = numpy.any((segment_values_matrix != 0) & ~nan_mask, axis=1)
+                zero_rows = has_valid & ~has_nonzero
                 if numpy.any(zero_rows):
-                    segment_values_matrix[zero_rows] = 1e-16
+                    segment_values_matrix[zero_rows] = numpy.where(
+                        nan_mask[zero_rows], numpy.nan, 1e-16
+                    )
         else:
             max_len = max(len(segment[2]) for segment in segments)
             # Create a NumPy array with NaN values
@@ -529,13 +534,71 @@ class DistanceCalculator(object):
             if method == 'cosine':
                 for row_idx, segment in enumerate(segments):
                     vals = numpy.asarray(segment[2], dtype=float)
-                    cosine_segment = vals if numpy.any(vals != 0) else numpy.full(len(vals), 1e-16)
+                    nan_mask = numpy.isnan(vals)
+                    has_valid = not numpy.all(nan_mask)
+                    has_nonzero = numpy.any((vals != 0) & ~nan_mask)
+                    cosine_segment = (
+                        vals if (not has_valid or has_nonzero)
+                        else numpy.where(nan_mask, numpy.nan, 1e-16)
+                    )
                     segment_values_matrix[row_idx, :len(cosine_segment)] = cosine_segment
             else:
                 for row_idx, segment in enumerate(segments):
                     segment_values_matrix[row_idx, :len(segment[2])] = segment[2]
 
         return method, segment_values_matrix
+
+    @staticmethod
+    def _calc_cosine_distance_with_nan(
+        values_a: Sequence[float], values_b: Sequence[float]
+    ) -> float:
+        """
+        Calculate cosine distance between two value sequences when at least one contains NaN values.
+        Valid overlapping components are compared via cosine distance (or 1D Canberra fallback for a single
+        overlapping component), and mismatched NaN positions (where one sequence has a value and the other
+        has NaN) contribute maximum cosine distance (1.0) weighted by the number of compared positions.
+        """
+        len_a, len_b = len(values_a), len(values_b)
+        max_len = max(len_a, len_b)
+        if len_a == len_b:
+            vec_a = numpy.asarray(values_a, dtype=float)
+            vec_b = numpy.asarray(values_b, dtype=float)
+        else:
+            vec_a = numpy.full(max_len, numpy.nan, dtype=float)
+            vec_b = numpy.full(max_len, numpy.nan, dtype=float)
+            vec_a[:len_a] = values_a
+            vec_b[:len_b] = values_b
+
+        nan_a = numpy.isnan(vec_a)
+        nan_b = numpy.isnan(vec_b)
+        if values_a == values_b or (nan_a.all() and nan_b.all()) or numpy.array_equal(vec_a, vec_b, equal_nan=True):
+            return 0.0
+        if not (nan_a.any() or nan_b.any()):
+            raise ValueError(
+                'An unresolved zero-values vector could not be handled by method cosine'
+                ' the segment values are: {}\nand {}'.format(values_a, values_b)
+            )
+
+        valid_mask = ~(nan_a | nan_b)
+        valid_count = int(numpy.sum(valid_mask))
+        mismatched_nan_count = int(numpy.sum(nan_a ^ nan_b))
+        compared_len = valid_count + mismatched_nan_count
+        if valid_count == 0 or compared_len == 0:
+            return 1.0
+
+        sub_a = vec_a[valid_mask]
+        sub_b = vec_b[valid_mask]
+        if valid_count == 1:
+            denom = abs(sub_a[0]) + abs(sub_b[0])
+            valid_dist = 0.0 if denom == 0 else float(abs(sub_a[0] - sub_b[0]) / denom)
+        else:
+            if not numpy.any(sub_a != 0):
+                sub_a = numpy.full_like(sub_a, 1e-16)
+            if not numpy.any(sub_b != 0):
+                sub_b = numpy.full_like(sub_b, 1e-16)
+            valid_dist = float(scipy.spatial.distance.cosine(sub_a, sub_b))
+
+        return float((valid_count * valid_dist + mismatched_nan_count * 1.0) / compared_len)
 
 
     @staticmethod
@@ -590,15 +653,7 @@ class DistanceCalculator(object):
         for (segment_a, segment_b), raw_distance in zip(itertools.combinations(segments, 2), segment_pair_distances):
             if numpy.isnan(raw_distance):
                 if method == 'cosine':
-                    if segment_a[2] == segment_b[2] \
-                            or numpy.isnan(segment_a[2]).all() and numpy.isnan(segment_b[2]).all():
-                        segment_distance = 0
-                    elif numpy.isnan(segment_a[2]).any() or numpy.isnan(segment_b[2]).any():
-                        segment_distance = 1
-                        # TODO better handling of segments with NaN parts.
-                    else:
-                        raise ValueError('An unresolved zero-values vector could not be handled by method ' + method +
-                                         ' the segment values are: {}\nand {}'.format(segment_a[2], segment_b[2]))
+                    segment_distance = DistanceCalculator._calc_cosine_distance_with_nan(segment_a[2], segment_b[2])
                 elif method == 'correlation':
                     # TODO validate this assumption about the interpretation of uncorrelatable segments.
                     if segment_a[2] == segment_b[2]:
@@ -723,6 +778,12 @@ class DistanceCalculator(object):
         _, short_values_matrix = DistanceCalculator.__prepare_values_matrix([short_segment], method)
 
         subset_distances = scipy.spatial.distance.cdist(segment_values_matrix, short_values_matrix, method)
+        if method == 'cosine' and numpy.isnan(subset_distances).any():
+            for idx, subset_segment in enumerate(subsets):
+                if numpy.isnan(subset_distances[idx, 0]):
+                    subset_distances[idx, 0] = DistanceCalculator._calc_cosine_distance_with_nan(
+                        subset_segment[2], short_segment[2]
+                    )
         shift = subset_distances.argmin() # for debugging and evaluation
         # noinspection PyArgumentList
         distance = subset_distances.min()
@@ -752,9 +813,14 @@ class DistanceCalculator(object):
                 _, short_trunc_matrix = DistanceCalculator.__prepare_values_matrix(
                     [(-1, trunc_len, short_truncated)], method
                 )
-                truncated_distance = scipy.spatial.distance.cdist(
+                raw_trunc_dist = scipy.spatial.distance.cdist(
                     long_trunc_matrix, short_trunc_matrix, trunc_method
-                )[0, 0] + penalty
+                )[0, 0]
+                if trunc_method == 'cosine' and numpy.isnan(raw_trunc_dist):
+                    raw_trunc_dist = DistanceCalculator._calc_cosine_distance_with_nan(
+                        long_truncated, short_truncated
+                    )
+                truncated_distance = raw_trunc_dist + penalty
 
             if truncated_distance < distance:
                 shift = numpy.int64(-1)

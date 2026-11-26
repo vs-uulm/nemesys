@@ -155,6 +155,90 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
         self.assertAlmostEqual(float(res_matrix[0, 2]), 0.8, places=2)
         self.assertAlmostEqual(float(res_matrix[1, 2]), 0.2, places=2)
 
+    def test_cosine_nan_parts_handling(self):
+        nan = float('nan')
+
+        # 1. Identical NaN and non-NaN values -> 0.0
+        segs_identical = [
+            (0, 3, (nan, 1.0, 2.0)),
+            (1, 3, (nan, 1.0, 2.0)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_identical, method='cosine')
+        self.assertEqual(len(res), 1)
+        self.assertAlmostEqual(res[0][2], 0.0)
+
+        # 2. Shared NaN margin, collinear non-NaN parts -> 0.0
+        segs_collinear = [
+            (0, 3, (nan, 1.0, 2.0)),
+            (1, 3, (nan, 2.0, 4.0)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_collinear, method='cosine')
+        self.assertAlmostEqual(res[0][2], 0.0)
+
+        # 3. Shared NaN margin, orthogonal non-NaN parts -> 1.0
+        segs_orthogonal = [
+            (0, 3, (nan, 1.0, 0.0)),
+            (1, 3, (nan, 0.0, 1.0)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_orthogonal, method='cosine')
+        self.assertAlmostEqual(res[0][2], 1.0)
+
+        # 4. One mismatched NaN position, identical valid positions -> penalty 1/3
+        segs_one_nan = [
+            (0, 3, (nan, 1.0, 2.0)),
+            (1, 3, (5.0, 1.0, 2.0)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_one_nan, method='cosine')
+        self.assertAlmostEqual(res[0][2], 1.0 / 3.0)
+
+        # 5. Single overlapping valid position -> 1D Canberra fallback weighted with mismatched NaNs
+        # Valid at index 2: |2 - 6| / (2 + 6) = 0.5; mismatched NaNs at indices 0 and 1 (count=2)
+        # Expected: (1 * 0.5 + 2 * 1.0) / 3 = 2.5 / 3
+        segs_single_overlap = [
+            (0, 3, (nan, 1.0, 2.0)),
+            (1, 3, (5.0, nan, 6.0)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_single_overlap, method='cosine')
+        self.assertAlmostEqual(res[0][2], 2.5 / 3.0)
+
+        # 6. Zero non-NaN components with NaN margin -> handled like horizontal 1e-16 vector
+        segs_zero_with_nan = [
+            (0, 3, (nan, 0.0, 0.0)),
+            (1, 3, (nan, 0.0, 0.0)),
+            (2, 3, (nan, 1.0, 1.0)),
+        ]
+        res = dict(((a, b), d) for a, b, d in DistanceCalculator.calc_distances(segs_zero_with_nan, method='cosine'))
+        self.assertAlmostEqual(res[(0, 1)], 0.0)
+        self.assertAlmostEqual(res[(0, 2)], 0.0)
+
+        # 7. Disjoint valid positions (no overlapping non-NaNs) -> 1.0
+        segs_disjoint = [
+            (0, 2, (nan, 1.0)),
+            (1, 2, (1.0, nan)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_disjoint, method='cosine')
+        self.assertAlmostEqual(res[0][2], 1.0)
+
+        # 8. All-NaN segments -> 0.0
+        segs_all_nan = [
+            (0, 2, (nan, nan)),
+            (1, 2, (nan, nan)),
+        ]
+        res = DistanceCalculator.calc_distances(segs_all_nan, method='cosine')
+        self.assertAlmostEqual(res[0][2], 0.0)
+
+        # 9. embed_segment with cosine and NaN parts
+        short_seg = (0, 3, (nan, 2.0, 3.0))
+        long_seg = (1, 4, (1.0, 2.0, 3.0, 4.0))
+        method, shift, (_, _, dist) = DistanceCalculator.embed_segment(short_seg, long_seg, method='cosine')
+        self.assertEqual(method, 'cosine')
+        self.assertEqual(shift, 0)
+        self.assertAlmostEqual(dist, 1.0 / 3.0)
+
+        # 10. Verify canberra still raises NotImplementedError on NaN
+        with self.assertRaises(NotImplementedError):
+            DistanceCalculator.calc_distances(segs_one_nan, method='canberra')
+
 
 if __name__ == '__main__':
     unittest.main()
