@@ -1340,8 +1340,59 @@ class RelocatePCA(object):
 
         return not tooManyPCs and not tooHighLenDiff and not tooManyChars
 
+    # Sub-clustering distance mode:
+    # When True, get_subclusters computes pairwise distances in the aligned FieldTypeContext vector space
+    # (padded_values of equal length max_len, with NaN for out-of-bounds positions) rather than looking up
+    # unaligned variable-length segment distances in the global DistanceCalculator.
+    use_context_subclustering = True
+
+    def _build_context_distance_calculator(self, method: str = 'canberra') -> DistanceCalculator:
+        """
+        Build a DelegatingDC over HelperSegments representing the aligned FieldTypeContext.padded_values()
+        for each base segment in self._similarSegments, and return a DistanceCalculator wrapper whose
+        segments map back to the original MessageSegments.
+        """
+        from nemere.inference.segments import HelperSegment
+        from nemere.inference.templates import DelegatingDC
+
+        base_segments = list(self._similarSegments.base_segments)
+        max_len = self._similarSegments.max_len
+        helper_segments = list()
+        helper_to_orig = dict()
+        for idx, seg in enumerate(base_segments):
+            padded = tuple(float(v) for v in self._similarSegments.padded_values(seg))
+            helper = HelperSegment(seg.analyzer, seg.offset, seg.length)
+            helper.length = max_len
+            helper.values = padded
+            helper_segments.append(helper)
+            helper_to_orig[helper] = seg
+
+        # Compute distances using DelegatingDC in the aligned equal-length space (without char manipulation on helpers)
+        context_dc = DelegatingDC(helper_segments, manipulateChars=False)
+
+        # Remap representative references from HelperSegments back to the original MessageSegments
+        remapped_segments = list()
+        for rep in context_dc.segments:
+            if isinstance(rep, Template):
+                orig_base = [helper_to_orig[bs] for bs in rep.base_segments]
+                new_rep = Template(rep.values, orig_base, method=method)
+                remapped_segments.append(new_rep)
+            else:
+                remapped_segments.append(helper_to_orig[rep])
+
+        context_dc._raw_segments = base_segments
+        context_dc._segments = remapped_segments
+        context_dc._segment_to_index = {
+            seg: idx for idx, seg in enumerate(remapped_segments)
+        }
+        context_dc.representative_map = {
+            helper_to_orig[h]: rep_idx for h, rep_idx in context_dc.representative_map.items()
+        }
+        return context_dc
+
     def get_subclusters(self, dc: DistanceCalculator = None, S: float = None,
-                       reportFolder: str = None, trace: str = None) -> List[Union['RelocatePCA', FieldTypeContext]]:
+                       reportFolder: str = None, trace: str = None,
+                       useContextSubclustering: Optional[bool] = None) -> List[Union['RelocatePCA', FieldTypeContext]]:
         """
         Recursive sub-cluster.
 
@@ -1349,6 +1400,9 @@ class RelocatePCA(object):
         :param S: Kneedle sensitivity parameter for autodetection of DBSCAN clustering parameter.
         :param reportFolder:
         :param trace:
+        :param useContextSubclustering: If True, compute distances for sub-clustering in the aligned
+            FieldTypeContext vector space (padded_values, handling boundary NaNs) rather than global unaligned dc.
+            Defaults to RelocatePCA.use_context_subclustering.
         :return: A flat list of subclusters. If no subclustering was necessary or possible, returns itself.
         """
         # # # # # # # # # # # # # # # # # # # # # # # #
@@ -1357,14 +1411,25 @@ class RelocatePCA(object):
             return [self]
         # # # # # # # # # # # # # # # # # # # # # # # #
 
+        use_ctx = (
+            RelocatePCA.use_context_subclustering
+            if useContextSubclustering is None
+            else bool(useContextSubclustering)
+        )
+
         # no DC available for clustering
-        if dc is None:
+        if dc is None and not use_ctx:
             print("No dissimilarities available. Ignoring cluster {}.".format(self._similarSegments.fieldtype))
             return []
 
         # Sub-Cluster
         try:
-            clusterer = DBSCANadjepsClusterer(dc, segments=self._similarSegments.base_segments, S=S)
+            active_dc = (
+                self._build_context_distance_calculator(method=dc._method if dc is not None else 'canberra')
+                if use_ctx
+                else dc
+            )
+            clusterer = DBSCANadjepsClusterer(active_dc, segments=self._similarSegments.base_segments, S=S)
             noise, *clusters = clusterer.cluster_similar_segments(False)
             print(self._similarSegments.fieldtype,
                   clusterer, "- cluster sizes:", [len(s) for s in clusters], "- noise:", len(noise))
@@ -1424,7 +1489,9 @@ class RelocatePCA(object):
                     subcluster = RelocatePCA(ftContext, littleEndian=self._littleEndian)
                     # # # # # # # # # # # # # # # # # # # # # # # #
                     # descend into recursion
-                    subclusters.extend(subcluster.get_subclusters(dc, S, reportFolder, trace))
+                    subclusters.extend(
+                        subcluster.get_subclusters(dc, S, reportFolder, trace, useContextSubclustering=use_ctx)
+                    )
                     # # # # # # # # # # # # # # # # # # # # # # # #
                 except numpy.linalg.LinAlgError:
                     print("Ignore subcluster due to eigenvalues did not converge")
@@ -2463,7 +2530,8 @@ class RelocatePCA(object):
                        initialKneedleSensitivity: float=10.0, subclusterKneedleSensitivity: float=5.0,
                        comparator: MessageComparator = None, reportFolder: str = None,
                        collectEvaluationData: Union[List['RelocatePCA'], bool]=False, retClusterer=False,
-                       littleEndian=False, trace: str=None) \
+                       littleEndian=False, trace: str=None,
+                       useContextSubclustering: Optional[bool]=None) \
             -> Iterable[Sequence[MessageSegment]]:
         """
         Main method to conduct PCA refinement for a set of segments.
@@ -2478,6 +2546,8 @@ class RelocatePCA(object):
         :param collectEvaluationData: For evaluation: Collect the intermediate (sub-)clusters generated during
             the analysis of the segments.
         :param retClusterer: For evaluation: If a list is provided, any used clusterer instances are appended to it.
+        :param useContextSubclustering: If True, compute distances for sub-clustering in the aligned
+            FieldTypeContext vector space (padded_values, handling boundary NaNs).
 
         :return: List of segments grouped by the message they are from.
         :raise ClusterAutoconfException: In case no clustering can be performed due to failed parameter autodetection.
@@ -2522,7 +2592,10 @@ class RelocatePCA(object):
                 cluster = RelocatePCA(ftContext, littleEndian=littleEndian)
                 # # # # # # # # # # # # # # # # # # # # # # # #
                 # start recursion
-                collectedSubclusters = cluster.get_subclusters(dc, subclusterKneedleSensitivity, reportFolder, trace)
+                collectedSubclusters = cluster.get_subclusters(
+                    dc, subclusterKneedleSensitivity, reportFolder, trace,
+                    useContextSubclustering=useContextSubclustering
+                )
                 # # # # # # # # # # # # # # # # # # # # # # # #
             except numpy.linalg.LinAlgError:
                 print("Ignore cluster due to eigenvalues did not converge")

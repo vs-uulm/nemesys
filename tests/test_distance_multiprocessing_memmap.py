@@ -293,6 +293,60 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
         self.assertEqual(shift, 0)
         self.assertAlmostEqual(dist, 1.0)
 
+    def test_proposals_fieldtype_template_delegating_dc_and_context_subclustering(self):
+        from nemere.inference.templates import DelegatingDC, FieldTypeTemplate, FieldTypeContext, Template
+        from nemere.inference.segments import HelperSegment
+        from nemere.inference.formatRefinement import RelocatePCA
+
+        nan = float('nan')
+
+        # Proposal 3: DelegatingDC deduplicates segments containing separate float('nan') instances
+        msg = RawMessage(bytes([1, 2, 3, 4]))
+        ana = Value(msg)
+        h1 = HelperSegment(ana, 0, 3)
+        h1.values = (float('nan'), 10.0, 20.0)
+        h2 = HelperSegment(ana, 0, 3)
+        h2.values = (float('nan'), 10.0, 20.0)
+        h3 = HelperSegment(ana, 0, 3)
+        h3.values = (5.0, 10.0, 20.0)
+
+        unique_segs, templates, rep_map = DelegatingDC._templates_for_duplicates([h1, h2, h3])
+        self.assertEqual(len(unique_segs), 1)
+        self.assertEqual(len(templates), 1)
+        self.assertEqual(len(templates[0].base_segments), 2)
+        self.assertIn(h1, rep_map)
+        self.assertIn(h2, rep_map)
+
+        # Proposal 4: Template.distances_to_mixed_length works with float/NaN prototype centers
+        proto_template = Template((nan, 2.0, 3.0, 4.0), self.segments[:3], method='canberra')
+        dists_and_offs = proto_template.distances_to_mixed_length()
+        self.assertEqual(len(dists_and_offs), 3)
+        for dist, _off in dists_and_offs:
+            self.assertFalse(numpy.isnan(dist))
+            self.assertGreaterEqual(float(dist), 0.0)
+
+        # Proposal 1: FieldTypeTemplate alignment works with both 'canberra' and 'cosine'
+        ft_canberra = FieldTypeTemplate(self.segments[:5], method='canberra')
+        ft_cosine = FieldTypeTemplate(self.segments[:5], method='cosine')
+        self.assertEqual(ft_canberra.max_len, 4)
+        self.assertEqual(ft_cosine.max_len, 4)
+
+        # Proposal 2: RelocatePCA._build_context_distance_calculator builds aligned context DC with boundary NaNs
+        ctx_msgs = [RawMessage(bytes([i, i + 1, 10, 20, 30, 40])) for i in range(1, 9)]
+        ctx_anas = [Value(m) for m in ctx_msgs]
+        # First two segments start at offset 0 (so negative shift padding produces leading NaNs)
+        ctx_segs = [
+            MessageSegment(ctx_anas[0], 0, 3),
+            MessageSegment(ctx_anas[1], 0, 3),
+        ] + [
+            MessageSegment(ctx_anas[i], 1, 4) for i in range(2, 8)
+        ]
+        ft_ctx = FieldTypeContext(ctx_segs)
+        rel_pca = RelocatePCA(ft_ctx)
+        ctx_dc = rel_pca._build_context_distance_calculator()
+        self.assertEqual(len(ctx_dc.raw_segments), len(ctx_segs))
+        self.assertFalse(numpy.isnan(ctx_dc.distance_matrix).any())
+
 
 if __name__ == '__main__':
     unittest.main()

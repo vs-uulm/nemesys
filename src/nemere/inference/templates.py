@@ -1392,9 +1392,9 @@ class Template(AbstractSegment):
             length_groups[base_segment.length].append(idx)
         if not (self.medoid and distance_calc):
             # calculate distance to given template center values
-            center_analysis = Value(AbstractMessage(bytes(self.values)))
-            center = HelperSegment(center_analysis, 0, len(self.values))
-            center.values = self.values
+            base_analyzer = self.base_segments[0].analyzer if len(self.base_segments) > 0 else Value(AbstractMessage(b""))
+            center = HelperSegment(base_analyzer, 0, len(self.values))
+            center.values = tuple(float(v) for v in self.values)
             distance_calc = DistanceCalculator(self.base_segments + [center], self._method)
         else:
             center = self.medoid
@@ -1430,12 +1430,24 @@ class Template(AbstractSegment):
         # noinspection PyArgumentList
         return distance_calc.distances_subset(segments, self.base_segments).min()
 
+    @staticmethod
+    def _canonical_feature_key(values: Iterable[Union[float, int]]) -> Tuple[Union[float, int], ...]:
+        """
+        Return a tuple of feature values where any NaN float/numpy.floating instance is normalized
+        to the single math.nan singleton so tuple equality and dictionary hashing treat NaN positions
+        as identical.
+        """
+        return tuple(
+            math.nan if (isinstance(v, (float, numpy.floating)) and math.isnan(v)) else v
+            for v in values
+        )
+
     def __hash__(self):
         """
         :return: Hash-representation of the template based on the values of it.
             (Templates are considered equal if their values are equal!)
         """
-        return hash(tuple(self.values))
+        return hash(Template._canonical_feature_key(self.values))
 
 
     def to_color(self):
@@ -1539,11 +1551,9 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
         elif len(segment_lengths) > 1:
             # find the optimal shift/offset of each shorter segment to match the longest ones
             #   with shortest distance according to the method
-            # TODO overlapping offset from -1
             self._max_length = max(segment_lengths)
             # Better than the longest would be the most common length, but that would increase complexity a lot and
             #   we assume that for most use cases the longest segments will be the most frequent length.
-            # TODO -1 shift could also be necessary for comparing two max-long segments
 
             # tuples of indices, lengths, and values of the segments that all are the longest in the input
             max_length_segments = [
@@ -1558,37 +1568,12 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
                     continue
                 short_segment = (0, segment.length, tuple(segment.values))
 
-                straight_embeddings = [
+                # embed_segment natively evaluates shifts in [0..max_offset] as well as the -1 overlapping truncation
+                embeddings = [
                     DistanceCalculator.embed_segment(short_segment, long_segment, method)
                     for long_segment in max_length_segments
                 ]
-                if segment.length > 2:
-                    truncated_segment = (0, segment.length - 1, tuple(segment.values[1:]))
-                    truncated_embeddings = [
-                        DistanceCalculator.embed_segment(truncated_segment, long_segment, method)
-                        for long_segment in max_length_segments
-                    ]
-                    # method, shift, (short_segment[0], long_segment[0], distance)
-                    straight_dist_by_long_idx = {
-                        embedding[2][1]: embedding[2][2] for embedding in straight_embeddings
-                    }
-                    truncated_dist_by_long_idx = {
-                        embedding[2][1]: embedding[2][2] for embedding in truncated_embeddings
-                    }
-                    truncated_vs_straight_dists = [
-                        (
-                            truncated_dist_by_long_idx[embedding[2][1]],
-                            straight_dist_by_long_idx[embedding[2][1]],
-                        )
-                        for embedding in straight_embeddings
-                    ]
-                    if all(list(map(lambda pair: pair[0] < pair[1] - 1, truncated_vs_straight_dists))) \
-                            and all([embedding[1] == 0 for embedding in truncated_embeddings]):
-                        offsets = [-1] * len(straight_embeddings)
-                    else:
-                        offsets = [embedding[1] for embedding in straight_embeddings]
-                else:
-                    offsets = [embedding[1] for embedding in straight_embeddings]
+                offsets = [int(embedding[1]) for embedding in embeddings]
 
                 # count and select which of the offsets for segment is most common amongst max_length_segments when
                 # using the dissimilarity as criterion for the best-match shift of the shorter segment within the set
@@ -1601,13 +1586,23 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
                     print(tabulate((max_length_segments[0][2], padded_vals)))
                 aligned_segments.append(padded_vals)
 
-            # for all short segments that can be truncated by one byte and still have at least a length of 2:
+            # for all max_length_segments that can be truncated by one byte and still have at least a length of 2:
             if len(max_length_segments) > 1 and self._max_length > 2:
-                straight_distances = DistanceCalculator.calc_distances(max_length_segments)
+                straight_distances = DistanceCalculator.calc_distances(max_length_segments, method=method)
                 straight_dist_by_pair = {(entry[0], entry[1]): entry[2] for entry in straight_distances}
+                if method == 'canberra':
+                    trunc_penalty = 1.0
+                elif method == 'euclidean':
+                    trunc_penalty = 255.0
+                elif method == 'sqeuclidean':
+                    trunc_penalty = 255.0 ** 2
+                elif method in ('cosine', 'correlation'):
+                    trunc_penalty = 1.0 / self._max_length
+                else:
+                    trunc_penalty = 1.0
 
-                # iterate the longest segments and determine if truncating the shorter segments further reduces the
-                # dissimilarity for any shift of the shorter within the longest segments.
+                # iterate the longest segments and determine if truncating by 1 byte at offset -1 further reduces the
+                # dissimilarity against all other max_length_segments.
                 for segment_idx, segment_length, segment_values in max_length_segments:
 
                     segment = relevant_segments[segment_idx - 1]
@@ -1634,15 +1629,10 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
                         for embedding in truncated_embeddings
                     ]
 
-                    if method != 'canberra':
-                        # TODO this "-1" is canberra specific. Other methods need different values.
-                        raise NotImplementedError("Threshold for non-caberra dissimilarity improvement is not yet"
-                                                  "defined.")
-
                     # DEBUG
                     if debug:
                         for truncated_distance, straight_distance, long_idx in truncated_vs_straight_dists:
-                            if truncated_distance < straight_distance - 1:
+                            if truncated_distance < straight_distance - trunc_penalty:
                                 long_segment = next(
                                     max_len_segment for max_len_segment in max_length_segments
                                     if max_len_segment[0] == long_idx
@@ -1659,7 +1649,7 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
                                 print("Offset", offset, "- truncated_distance", truncated_distance, "- straight_distance", straight_distance)
                                 print(tabulate(comparison))
 
-                    if all(map(lambda pair: pair[0] < pair[1] - 1, truncated_vs_straight_dists)) \
+                    if all(map(lambda pair: pair[0] < pair[1] - trunc_penalty, truncated_vs_straight_dists)) \
                             and all([embedding[1] == 0 for embedding in truncated_embeddings]):
                         self._base_offsets[segment] = -1
                         padded_vals = self.padded_values(segment)
@@ -2680,12 +2670,17 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         """
         sharpest = (max_k, 0)
         for k in range(2, max_k + 1):
-            neighbor_distances = self._knearestdistance(k, True)
-            knn_ecdf = ecdf(neighbor_distances, True)
-            tck = interpolate.splrep(knn_ecdf[0], knn_ecdf[1], s=type(self).spline_smooth)
-            smoothed_ecdf_y = interpolate.splev(knn_ecdf[0], tck, der=0)
-            knee_locator = KneeLocator(knn_ecdf[0], smoothed_ecdf_y, S=self.S, curve='concave', direction='increasing')
-            max_y_diff = knee_locator.y_difference[knee_locator.maxima_indices[-1]]
+            try:
+                neighbor_distances = self._knearestdistance(k, True)
+                knn_ecdf = ecdf(neighbor_distances, True)
+                tck = interpolate.splrep(knn_ecdf[0], knn_ecdf[1], s=type(self).spline_smooth)
+                smoothed_ecdf_y = interpolate.splev(knn_ecdf[0], tck, der=0)
+                knee_locator = KneeLocator(knn_ecdf[0], smoothed_ecdf_y, S=self.S, curve='concave', direction='increasing')
+                max_y_diff = knee_locator.y_difference[knee_locator.maxima_indices[-1]]
+            except (TypeError, IndexError, ValueError) as e:
+                raise ClusterAutoconfException(
+                    f"No knee could be found: too few unique elements in input ({len(self.segments)})."
+                ) from e
             if max_y_diff > sharpest[1]:
                 sharpest = (k, max_y_diff)
         return sharpest[0]
@@ -2884,7 +2879,7 @@ class DelegatingDC(DistanceCalculator):
         # filter out identical segments
         unique_features = dict()
         for segment in segments:
-            feature_values = tuple(segment.values)
+            feature_values = Template._canonical_feature_key(segment.values)
             if feature_values not in unique_features:
                 unique_features[feature_values] = list()
             unique_features[feature_values].append(segment)
