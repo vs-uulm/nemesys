@@ -18,8 +18,6 @@ class MessageAnalyzer(ABC):
     U_BYTE = 0
     U_NIBBLE = 1
 
-    # TODO per analysis method that does not generate one value per one byte: margins (head, tail) and skip
-
     def __init__(self, message: AbstractMessage, unit=U_BYTE):
         """
         Create object and set the message and the unit-size.
@@ -33,6 +31,7 @@ class MessageAnalyzer(ABC):
         self._analysisArgs = tuple()
         self._values = None
         self._startskip = 0
+        self._endskip = 0
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, MessageAnalyzer):
@@ -52,6 +51,13 @@ class MessageAnalyzer(ABC):
         return self._unit
 
     @property
+    def unit_factor(self) -> int:
+        """
+        :return: Number of analysis values generated per message byte (1 for U_BYTE, 2 for U_NIBBLE).
+        """
+        return 2 if self._unit == MessageAnalyzer.U_NIBBLE else 1
+
+    @property
     @abstractmethod
     def domain(self) -> Tuple[int, int]:
         """
@@ -63,28 +69,44 @@ class MessageAnalyzer(ABC):
     def values(self):
         """
         :return: The analysis values for this message, possibly prepended by NaN values
-            in the amount of startskip (see there),
+            in the amount of startskip and appended by NaN values in the amount of endskip,
             after analyze() was called. None otherwise.
         """
         if self._values is None:
             return None
-        return [numpy.nan] * self.startskip + self._values
+        return [numpy.nan] * self.startskip + self._values + [numpy.nan] * self.endskip
 
     @property
     def values_raw(self):
         """
-        :return: the values of this analysis without adding a startskip
+        :return: the values of this analysis without adding a startskip or endskip
         """
         return self._values
 
     @property
-    def startskip(self):
+    def startskip(self) -> int:
         """
-        :return: The number of bytes to skip to align the analysis result to actual bytes.
+        :return: The number of leading units (bytes/nibbles) to skip (head margin) to align
+            the analysis result to actual message tokens.
             Is relevant for calculations that need to accumulate some bytes before able to calculate something.
             E. g. mean, bit congruence
         """
         return self._startskip
+
+    @property
+    def endskip(self) -> int:
+        """
+        :return: The number of trailing units (bytes/nibbles) to skip (tail margin) to align
+            the analysis result to actual message tokens.
+        """
+        return self._endskip
+
+    @property
+    def margins(self) -> Tuple[int, int]:
+        """
+        :return: Tuple of (head, tail) margins in analysis units (startskip, endskip).
+        """
+        return self._startskip, self._endskip
 
 
     @property
@@ -691,15 +713,23 @@ class MessageSegment(AbstractSegment):
             return super().values
         if isinstance(self.analyzer, SegmentAnalyzer):
             return tuple(self.analyzer.values(self.offset, self.offset+self.length))
-        return tuple(self.analyzer.values[self.offset:self.offset+self.length])
+        factor = self.analyzer.unit_factor
+        start = self.offset * factor
+        end = (self.offset + self.length) * factor
+        return tuple(self.analyzer.values[start:end])
 
 
     def valueat(self, absoluteBytePosition: int):
         """
         :param absoluteBytePosition: byte position from the start of the message
         :return: analysis value for the given absolute byte position in the message
+            (for U_NIBBLE, returns a tuple of the two nibble values for that byte)
         """
-        return self.analyzer.values[absoluteBytePosition]
+        factor = self.analyzer.unit_factor
+        if factor == 1:
+            return self.analyzer.values[absoluteBytePosition]
+        start = absoluteBytePosition * factor
+        return tuple(self.analyzer.values[start:start + factor])
 
 
     @property

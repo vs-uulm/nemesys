@@ -229,8 +229,9 @@ class BitCongruenceDelta(BitCongruence):
         super().analyze()
         self._bcvalues = self._values
         self._values = MessageAnalyzer.token_delta(self._values)
-        assert self._startskip + len(self._values) == len(self._message.data), \
-            "{} + {} != {}".format(self._startskip, len(self._values), len(self._message.data))
+        if type(self) in (BitCongruenceDelta, BitCongruenceDeltaLE):
+            assert self._startskip + self._endskip + len(self._values) == len(self._message.data), \
+                "{} + {} + {} != {}".format(self._startskip, self._endskip, len(self._values), len(self._message.data))
 
     @property
     def bitcongruences(self):
@@ -264,8 +265,8 @@ class BitCongruenceDeltaGauss(BitCongruenceDelta):
         assert not numpy.isnan(bcv).any()
         # bcv could be filtered by: [~numpy.isnan(bcv)]
         self._values = list(gaussian_filter1d(bcv, sigma)) # + [numpy.nan]
-        assert self._startskip + len(self._values) == len(self._message.data), \
-            "{} + {} != {}".format(self._startskip, len(self._values), len(self._message.data))
+        assert self._startskip + self._endskip + len(self._values) == len(self._message.data), \
+            "{} + {} + {} != {}".format(self._startskip, self._endskip, len(self._values), len(self._message.data))
 
     @property
     def bcdeltas(self):
@@ -372,16 +373,21 @@ class BitCongruenceLE(BitCongruence):
 
     not unit-dependant, always byte-wise
     """
+    def __init__(self, message: AbstractMessage, unit=MessageAnalyzer.U_BYTE):
+        super().__init__(message, unit)
+        self._endskip, self._startskip = self._startskip, 0
+
     @property
     def values(self):
         """
-        :return: The analysis values for this message, possibly prepended by NaN values
-            in the amount of startskip (see there),
+        :return: The analysis values for this message, possibly appended by NaN values
+            in the amount of endskip (or startskip if mutated directly),
             after analyze() was called. None otherwise.
         """
         if self._values is None:
             return None
-        return self._values[::-1] + [numpy.nan] * self.startskip
+        tail_margin = self.endskip if self.endskip else self.startskip
+        return self._values[::-1] + [numpy.nan] * tail_margin
 
     def analyze(self):
         """
@@ -395,6 +401,12 @@ class BitCongruenceLE(BitCongruence):
         super().analyze()
 
 class BitCongruenceDeltaLE(BitCongruenceLE, BitCongruenceDelta):
+    def __init__(self, message: AbstractMessage, unit=MessageAnalyzer.U_BYTE):
+        super().__init__(message, unit)
+        if self._startskip:
+            self._endskip += self._startskip
+            self._startskip = 0
+
     @property
     def bitcongruences(self):
         """
@@ -402,7 +414,7 @@ class BitCongruenceDeltaLE(BitCongruenceLE, BitCongruenceDelta):
         """
         if self._bcvalues is None:
             return None
-        return self._bcvalues[::-1] + [numpy.nan] * super().startskip
+        return self._bcvalues[::-1] + [numpy.nan] * 1
 
 class BitCongruenceDeltaGaussLE(BitCongruenceDeltaLE, BitCongruenceDeltaGauss):
     @property
@@ -412,7 +424,8 @@ class BitCongruenceDeltaGaussLE(BitCongruenceDeltaLE, BitCongruenceDeltaGauss):
         """
         if self._bcdvalues is None:
             return None
-        return self._bcdvalues[::-1] + [numpy.nan] * self.startskip
+        tail_margin = self.endskip if self.endskip else self.startskip
+        return self._bcdvalues[::-1] + [numpy.nan] * tail_margin
 
     def message_segmentation(self) -> List[MessageSegment]:
         """
@@ -509,7 +522,7 @@ class BitCongruenceDeltaGaussLE(BitCongruenceDeltaLE, BitCongruenceDeltaGauss):
 class BitCongruence2ndDelta(BitCongruenceDelta):
     def __init__(self, message: AbstractMessage, unit=MessageAnalyzer.U_BYTE):
         super().__init__(message, unit)
-        # self._startskip += 1
+        self._startskip += 1
 
     def analyze(self):
         """
@@ -532,8 +545,9 @@ class BitCongruenceBetweenNgrams(BitCongruence):
         self._n = None
 
     def set_analysis_params(self, n: Union[int, Tuple[int]]):
-        self._n = n if not isinstance(n, tuple) else n[0]
-        self._startskip = self._n
+        self._n = int(n if not isinstance(n, tuple) else n[0])
+        self._startskip = (self._n + 1) // 2
+        self._endskip = self._n // 2
 
     def analyze(self):
         """
@@ -559,7 +573,8 @@ class BitCongruenceNgramMean(BitCongruence):
 
     def set_analysis_params(self, n: Union[int, Tuple[int]]):
         self._n = int(n) if not isinstance(n, tuple) else int(n[0])
-        self._startskip = self._n
+        self._startskip = (self._n + 1) // 2
+        self._endskip = self._n // 2
 
     def analyze(self):
         """
@@ -575,12 +590,7 @@ class BitCongruenceNgramMean(BitCongruence):
 
         super().analyze()
         self._ngramMean = [float(numpy.mean(bcn)) for bcn in ngrams(self._values, self._n)]
-
-    @property
-    def values(self):
-        if self._values is None:
-            return None
-        return [0.0] * self.startskip + self._ngramMean
+        self._values = self._ngramMean
 
 
 class BitCongruenceNgramStd(BitCongruence):
@@ -592,7 +602,8 @@ class BitCongruenceNgramStd(BitCongruence):
 
     def set_analysis_params(self, n: Union[int, Tuple[int]]):
         self._n = int(n) if not isinstance(n, tuple) else int(n[0])
-        self._startskip = self._n
+        self._startskip = (self._n + 1) // 2
+        self._endskip = self._n // 2
 
 
     def analyze(self):
@@ -609,13 +620,7 @@ class BitCongruenceNgramStd(BitCongruence):
 
         super().analyze()
         self._ngramVar = [float(numpy.std(bcn)) for bcn in ngrams(self._values, self._n)]
-
-
-    @property
-    def values(self):
-        if self._ngramVar is None:
-            return None
-        return [0.0] * self.startskip + self._ngramVar
+        self._values = self._ngramVar
 
 
     def message_segmentation(self):
@@ -885,7 +890,9 @@ class SlidingNmeanBitCongruence(BitCongruence):
             self._analysisArgs = (halfWindow,)
         else:
             self._analysisArgs = halfWindow
-        self._startskip = halfWindow - 1
+        hw = self._analysisArgs[0]
+        self._startskip = 1
+        self._endskip = 0
 
     def analyze(self):
         if not self._analysisArgs:
@@ -926,7 +933,13 @@ class SlidingNbcDelta(SlidingNmeanBitCongruence):
     """
     def __init__(self, message: AbstractMessage, unit=MessageAnalyzer.U_BYTE):
         super().__init__(message, unit)
-        self._startskip += 1
+        self._endskip = 2
+
+    def set_analysis_params(self, halfWindow = (2,)):
+        super().set_analysis_params(halfWindow)
+        hw = self._analysisArgs[0]
+        self._startskip = 1
+        self._endskip = hw
 
     @property
     def domain(self):
@@ -935,13 +948,10 @@ class SlidingNbcDelta(SlidingNmeanBitCongruence):
     def analyze(self):
         super().analyze()
         halfWindow = self._analysisArgs[0]
-        self._values = [r-l for l,r in zip(self._values[:-halfWindow], self._values[halfWindow:])] + [numpy.nan]
+        self._values = [r-l for l,r in zip(self._values[:-halfWindow], self._values[halfWindow:])]
         # self._values = numpy.ediff1d(self._values).tolist() + [numpy.nan]
         # self._values = numpy.divide(numpy.diff(self._values, n=8), 8).tolist()
 
-    @property
-    def values(self):
-        return super().values + [numpy.nan]
 
 class SlidingNbcDeltaGauss(SlidingNbcDelta):
     """
@@ -952,20 +962,28 @@ class SlidingNbcDeltaGauss(SlidingNbcDelta):
         self._bcvalues = None
         self._sensitivity = 0.5
         """Sensitivity threshold for the smoothed extrema."""
-        self._startskip += 1
 
     def set_analysis_params(self, horizon=2, sigma=1.5):
+        if isinstance(horizon, (tuple, list)):
+            if len(horizon) == 2:
+                horizon, sigma = horizon
+            else:
+                horizon = horizon[0]
         self._analysisArgs = (horizon, sigma)
+        self._startskip = horizon
+        self._endskip = horizon
 
     def analyze(self):
         from collections.abc import Sequence
         if not self._analysisArgs or not isinstance(self._analysisArgs, Sequence):
             raise ParametersNotSet('Analysis parameter missing: horizon and sigma.')
         horizon, sigma = self._analysisArgs
+        self._startskip = horizon
+        self._endskip = horizon
         super().analyze()
         self._bcvalues = self._values
         bcv = numpy.array(self._values)
-        self._values = list(gaussian_filter1d(bcv[~numpy.isnan(bcv)], sigma)) + [numpy.nan]
+        self._values = list(gaussian_filter1d(bcv[~numpy.isnan(bcv)], sigma))
 
     @property
     def bitcongruences(self):
@@ -974,7 +992,7 @@ class SlidingNbcDeltaGauss(SlidingNbcDelta):
         """
         if self._bcvalues is None:
             return None
-        return [numpy.nan] * (self.startskip - 1) + self._bcvalues
+        return [numpy.nan] * 1 + self._bcvalues + [numpy.nan] * self.endskip
 
     def message_segmentation(self) -> List[MessageSegment]:
         """
@@ -1077,6 +1095,12 @@ class SlidingNbc2ndDelta(SlidingNmeanBitCongruence):
     def __init__(self, message: AbstractMessage, unit=MessageAnalyzer.U_BYTE):
         super().__init__(message, unit)
         self._startskip += 1
+        self._endskip = 1
+
+    def set_analysis_params(self, halfWindow = (2,)):
+        super().set_analysis_params(halfWindow)
+        self._startskip = 2
+        self._endskip = 1
 
     @property
     def domain(self):
@@ -1111,7 +1135,7 @@ class HorizonBitcongruence(BitCongruence):
             self._analysisArgs = horizon
         else:
             self._analysisArgs = (int(horizon),)
-        self._startskip += self._analysisArgs[0]
+        self._startskip = 1 + self._analysisArgs[0]
 
     @property
     def domain(self):
@@ -1150,13 +1174,20 @@ class HorizonBitcongruenceGauss(HorizonBitcongruence):
         self._bcvalues = None
 
     def set_analysis_params(self, horizon=2, sigma=1.5):
+        if isinstance(horizon, (tuple, list)):
+            if len(horizon) == 2:
+                horizon, sigma = horizon
+            else:
+                horizon = horizon[0]
         self._analysisArgs = (horizon, sigma)
+        self._startskip = 1 + horizon
 
     def analyze(self):
         from collections.abc import Sequence
         if not self._analysisArgs or not isinstance(self._analysisArgs, Sequence):
             raise ParametersNotSet('Analysis parameter missing: horizon and sigma.')
         horizon, sigma = self._analysisArgs
+        self._startskip = 1 + horizon
         super().analyze()
         self._bcvalues = self._values
         self._values = list(gaussian_filter1d(self._values, sigma))
@@ -1250,6 +1281,10 @@ class HorizonBitcongruenceDelta(HorizonBitcongruence):
         super().__init__(message, unit)
         self._startskip += 1
 
+    def set_analysis_params(self, horizon):
+        super().set_analysis_params(horizon)
+        self._startskip += 1
+
     def analyze(self):
         super().analyze()
         self._values = numpy.ediff1d(self._values).tolist()
@@ -1267,6 +1302,12 @@ class HorizonBitcongruence2ndDelta(HorizonBitcongruence):
     def __init__(self, message: AbstractMessage, unit=MessageAnalyzer.U_BYTE):
         super().__init__(message, unit)
         self._startskip += 1
+        self._endskip = 1
+
+    def set_analysis_params(self, horizon):
+        super().set_analysis_params(horizon)
+        self._startskip += 1
+        self._endskip = 1
 
     def analyze(self):
         super().analyze()
@@ -1328,7 +1369,7 @@ class CumulatedValueProgression(MessageAnalyzer):
         return 0, (255 if self.unit == MessageAnalyzer.U_BYTE else 128) * len(self.message)
 
     def analyze(self):
-        valuecumulation = [0]  # initial value
+        valuecumulation = []
         if self._unit == MessageAnalyzer.U_NIBBLE:
             tokens = self.nibbles_from_bytes(self._message.data)
         else:
@@ -1370,7 +1411,8 @@ class EntropyWithinNgrams(MessageAnalyzer):
 
     def set_analysis_params(self, n: Union[int, Tuple[int]]):
         self._n = int(n if not isinstance(n, tuple) else n[0])
-        self._startskip = self._n
+        self._startskip = self._n // 2
+        self._endskip = (self._n - 1) // 2
 
     def analyze(self):
         ngramEntropies = list()
