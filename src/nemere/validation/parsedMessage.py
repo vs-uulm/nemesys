@@ -210,28 +210,6 @@ class ParsedMessage(ABC):
         if isinstance(ParsedMessage._tshark, TsharkConnector):
             ParsedMessage._tshark.terminate(2)
 
-    def __getstate__(self):
-        """
-        Include required class attribute in pickling.
-
-        :return: The dict of this object for use in pickle.dump()
-        """
-        statecopy = self.__dict__.copy()
-        statecopy["_ParsedMessage_CLASS__tshark"] = ParsedMessage._tshark
-        return statecopy
-
-    def __setstate__(self, state):
-        """
-        Include required class attribute in pickling.
-
-        :param state: The dict of this object got from pickle.load()
-        """
-        # TODO This could be made more efficient by just referencing the class variable once for all instances
-        #  by some external wrapper method/class managed by utils.evaluationHelpers.cacheAndLoadDC for pickling
-        ParsedMessage._tshark = state["_ParsedMessage_CLASS__tshark"]
-        del state["_ParsedMessage_CLASS__tshark"]
-        self.__dict__.update(state)
-
     # noinspection PyMethodParameters
     @restricted_classmethod
     def get_compatible_constants(cls) -> ParsingConstants:
