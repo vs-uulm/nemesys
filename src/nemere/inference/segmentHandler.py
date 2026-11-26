@@ -4,7 +4,6 @@ Batch handling of multiple segments.
 from itertools import chain
 
 import numpy
-import copy
 from typing import List, Dict, Tuple, Union, Sequence, TypeVar, Iterable
 
 from nemere.core.symbol import Symbol, Field
@@ -148,7 +147,7 @@ def segments_from_symbols(symbols: List[Symbol]):
 
 
 def fixed_length_segmenter(length: int, specimens: BaseLoader,
-                         analyzerType: type, analysisArgs: Union[Tuple, None], unit=MessageAnalyzer.U_BYTE, padded=False) \
+                         analyzerType: type, analysisArgs: Union[Tuple, None], unit=MessageAnalyzer.U_BYTE) \
         -> List[Tuple[MessageSegment]]:
     """
     Segment messages into fixed size chunks.
@@ -168,15 +167,13 @@ def fixed_length_segmenter(length: int, specimens: BaseLoader,
     >>> print(areIdentical)
     True
 
-    :param length: Fixed length for all segments. Overhanging segments at the end that are shorter than length
-        will be padded with NANs.
+    :param length: Fixed length for segments. A trailing segment at the end of a message may be shorter than length
+        if the message length is not an exact multiple of the segment length.
     :param specimens: Loader utility class that contains the payload messages.
     :param analyzerType: Type of the analysis. Subclass of inference.analyzers.MessageAnalyzer.
     :param analysisArgs: Arguments for the analysis method.
     :param unit: Base unit for the analysis. Either MessageAnalyzer.U_BYTE or MessageAnalyzer.U_NIBBLE.
-    :param padded: Toggle to pad the last segment to the requested fixed length or leave the last segment to be
-        shorter than length if the message length is not an exact multiple of the segment length.
-    :return: Segments of the analyzer's message according to the true format.
+    :return: Segments of the analyzer's message according to the fixed length.
     """
     segments = list()
     for l4msg, rmsg in specimens.message_pool.items():
@@ -191,24 +188,8 @@ def fixed_length_segmenter(length: int, specimens: BaseLoader,
         ]
 
         if len(l4msg.data) > lastOffset:  # append the overlap
-            if padded:
-                # here are nasty hacks!
-                # TODO Better define a new subclass of MessageSegment that internally pads values
-                #  (and bytes? what are the guarantees?) to a given length that exceeds the message length
-                residuepadd = lastOffset + length - len(l4msg.data)
-                newMessage = copy.copy(originalAnalyzer.message)
-                newMessage.data = newMessage.data + b'\x00' * residuepadd
-                newAnalyzer = type(originalAnalyzer)(newMessage, originalAnalyzer.unit)  # type: MessageAnalyzer
-                newAnalyzer.set_analysis_params(*originalAnalyzer.analysis_params)
-                padd = [numpy.nan] * residuepadd
-                newAnalyzer._values = originalAnalyzer.values + padd
-                newSegment = MessageSegment(newAnalyzer, lastOffset, length)
-                for seg in sequence:  # replace all previous analyzers to make the sequence homogeneous for this message
-                    seg.analyzer = newAnalyzer
-                sequence.append(newSegment)
-            else:
-                newSegment = MessageSegment(originalAnalyzer, lastOffset, len(l4msg.data) - lastOffset)
-                sequence.append(newSegment)
+            newSegment = MessageSegment(originalAnalyzer, lastOffset, len(l4msg.data) - lastOffset)
+            sequence.append(newSegment)
 
         segments.append(tuple(sequence))
 
