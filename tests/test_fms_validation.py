@@ -77,7 +77,7 @@ def segmentFixedOffsets(message: AbstractMessage, offsets: List[int]) -> List[Me
 class TestFMSValidation(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        pcap_path = DATA_DIR / "dns.pcap"
+        pcap_path = DATA_DIR / "deduped-orig" / "dns_ictf2010_deduped-100.pcap"
         if not pcap_path.exists():
             raise unittest.SkipTest(f"Test trace {pcap_path} not found.")
         cls.specimens = SpecimenLoader(str(pcap_path), layer=TOP_LAYER)
@@ -122,7 +122,7 @@ class TestFMSValidation(unittest.TestCase):
 
             # Introduce a 1-byte offset shift on one boundary
             offsets = [s.next_offset for s in tsegs[:-1]]
-            shifted_offsets = [offsets[0] + 1] + offsets[1:]
+            shifted_offsets = [offsets[0], offsets[1] - 1] + offsets[2:]
             segs = segmentFixedOffsets(msg, shifted_offsets)
 
             dm = BaseDissectorMatcher(self.comparator, segs)
