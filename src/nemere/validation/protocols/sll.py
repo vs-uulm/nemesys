@@ -35,7 +35,17 @@ class SLL(ParsingConstants):
     IGNORENONCOVERED = []
 
     # mapping of field names to general value types.
-    TYPELOOKUP: Dict[str, str] = dict()
+    TYPELOOKUP: Dict[str, str] = {
+        'sll.pkttype': 'enum',
+        'sll.hatype': 'enum',
+        'sll.halen': 'len',
+        'sll.src.eth': 'macaddr',
+        'sll.src.other': 'bytes',
+        'sll.addr': 'bytes',
+        'sll.protocol': 'enum',
+        'sll.etype': 'enum',
+        'sll.unused': 'pad',
+    }
 
     prehooks = dict()
     posthooks = dict()
@@ -50,15 +60,3 @@ class SLL422(SLL362):
     Compatibility for tshark 4.2.2
     """
     COMPATIBLE_TO = Version('4.2.2')
-
-    TYPELOOKUP: Dict[str, str] = {
-        'sll.pkttype': 'enum',
-        'sll.hatype': 'enum',
-        'sll.halen': 'len',
-        'sll.src.eth': 'macaddr',
-        'sll.src.other': 'bytes',
-        'sll.addr': 'bytes',
-        'sll.protocol': 'enum',
-        'sll.etype': 'enum',
-        'sll.unused': 'pad',
-    }

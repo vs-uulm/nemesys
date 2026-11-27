@@ -336,6 +336,8 @@ class MessageComparator(BaseComparator):
 
     def segment_to_typed(self, segment: MessageSegment) -> Tuple[float, Union[TypedSegment, MessageSegment]]:
         overlapRatio, overlapIndex, overlapStart, overlapEnd = self.field_overlap(segment)
+        if overlapIndex is None:
+            return 0.0, segment
         messagetype, fieldname, fieldtype = self.lookup_field(segment)
 
         # return a typed version of the segment and the ratio of overlapping bytes to the segment length
@@ -374,11 +376,12 @@ class MessageComparator(BaseComparator):
             if overlapEnd - overlapStart < end - start:
                 overlapStart, overlapEnd = start, end
 
-        # if more than half of the longest overlap is outside of the inferred segment, there is no type match
-        if overlapStart == segment.offset and (overlapEnd - beforeOff)/(overlapEnd - overlapStart) <= .5 \
-                or overlapEnd == segment.next_offset and (afterOff - overlapStart)/(overlapEnd - overlapStart) <= .5:
+        # if more than half of the true field with the longest overlap is outside of the inferred segment, there is no type match
+        overlapLen = overlapEnd - overlapStart
+        if (overlapStart == segment.offset and overlapEnd > beforeOff and overlapLen / (overlapEnd - beforeOff) <= .5) \
+                or (overlapEnd == segment.next_offset and afterOff > overlapStart and overlapLen / (afterOff - overlapStart) <= .5):
             # no true field with sufficient overlap exists
-            return 0.0, segment
+            return 0.0, None, overlapStart, overlapEnd
 
         overlapRatio = (overlapEnd - overlapStart) / segment.length
 
@@ -411,6 +414,8 @@ class MessageComparator(BaseComparator):
         """
         parsedMessage = self.parsed_messages[self.messages[segment.message]]
         overlapRatio, overlapIndex, overlapStart, overlapEnd = self.field_overlap(segment)
+        if overlapIndex is None:
+            return parsedMessage.messagetype, "unknown", "unknown"
 
         return parsedMessage.messagetype, \
                parsedMessage.get_field_sequence()[overlapIndex][0], parsedMessage.get_type_sequence()[overlapIndex][0]
@@ -602,7 +607,7 @@ class AbstractDissectorMatcher(ABC):
     def calc_fms(self):
         exactmatches = self.exact_matches()
         nearmatches = self.near_matches()
-        nearestdistances = {tfe: min(dists) for tfe, dists
+        nearestdistances = {tfe: min(dists, key=abs) for tfe, dists
                             in self.distances_from_dissector_field_ends().items()
                             if tfe in nearmatches}
         # fieldendscopes = dm.dissectorFieldEndScopes()

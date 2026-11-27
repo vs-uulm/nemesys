@@ -5,11 +5,19 @@ SMTP Protocol Parsing Constants.
 from typing import Dict
 from packaging.version import Version
 
-from ..parsingConstants import ParsingConstants
+from ..parsingConstants import MessageTypeIdentifiers, ParsingConstants
+
+
+class MTID_SMTP(MessageTypeIdentifiers):
+    FOR_PROTCOL = {
+        'smtp': ['smtp.req.command', 'smtp.response.code']
+    }
+    NAMED_TYPES = {}
 
 
 class SMTP(ParsingConstants):
     COMPATIBLE_TO = Version('2.2.6')
+    MESSAGE_TYPE_IDS = MTID_SMTP
 
     IGNORE_FIELDS = [
         'smtp.command_line_raw', 'smtp.response_raw',

@@ -4,15 +4,15 @@ from packaging.version import Version
 from ..parsingConstants import MessageTypeIdentifiers, ParsingConstants
 
 
-class MTID_IP(MessageTypeIdentifiers):
+class MTID_IPv6(MessageTypeIdentifiers):
     FOR_PROTCOL = {
         'ipv6': ['ipv6.version']
     }
     NAMED_TYPES = {}
 
-class IP(ParsingConstants):
+class IPv6(ParsingConstants):
     COMPATIBLE_TO = Version('3.2.5')
-    MESSAGE_TYPE_IDS = MTID_IP
+    MESSAGE_TYPE_IDS = MTID_IPv6
 
     # This means the full name including the '_raw' suffix, if desired
     IGNORE_FIELDS = [
@@ -30,13 +30,22 @@ class IP(ParsingConstants):
     IGNORENONCOVERED = []
 
     # mapping of field names to general value types.
-    TYPELOOKUP: Dict[str, str] = dict()
+    TYPELOOKUP: Dict[str, str] = {
+        'ipv6.version': 'enum',
+        'ipv6.tclass': 'flags',
+        'ipv6.flow': 'bytes',
+        'ipv6.plen': 'int',
+        'ipv6.nxt': 'enum',
+        'ipv6.hlim': 'int',
+        'ipv6.src': 'ip6addr',
+        'ipv6.dst': 'ip6addr',
+    }
 
     prehooks = dict()
     posthooks = dict()
 
 
-class IP362(IP):
+class IPv6362(IPv6):
     COMPATIBLE_TO = Version('3.6.2')
 
     PSEUDOFIELDS = [ 'ipv6.opt.unknown_data.expert', 'ipv6.hopopts.not_first',
@@ -45,7 +54,7 @@ class IP362(IP):
                      'ipv6.opt.header_mismatch', 'ipv6.opt.invalid_len', ]
 
 
-class IP422(IP362):
+class IPv6422(IPv6362):
     COMPATIBLE_TO = Version('4.2.2')
 
     # PSEUDOFIELDS = [  ]

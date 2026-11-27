@@ -88,13 +88,13 @@ class ICMP(ParsingConstants):
     TYPELOOKUP['icmp.seq'] = 'int_le'  # has value: 2300
     TYPELOOKUP['data'] = 'bytes'  # has value: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
     TYPELOOKUP['icmp.unused'] = 'pad'  # has value: 00000000
-    TYPELOOKUP['icmp.ext.res'] = '???'  # has value: 2000
-    TYPELOOKUP['icmp.ext.checksum'] = '???'  # has value: 4a8e
-    TYPELOOKUP['icmp.ext.length'] = '???'  # has value: 0008
-    TYPELOOKUP['icmp.ext.class'] = '???'  # has value: 01
-    TYPELOOKUP['icmp.ext.ctype'] = '???'  # has value: 01
-    TYPELOOKUP['icmp.mpls.label'] = '???'  # has value: 936701
-    TYPELOOKUP['icmp.mpls.ttl'] = '???'  # has value: 01
+    TYPELOOKUP['icmp.ext.res'] = 'flags'  # has value: 2000
+    TYPELOOKUP['icmp.ext.checksum'] = 'checksum'  # has value: 4a8e
+    TYPELOOKUP['icmp.ext.length'] = 'int'  # has value: 0008
+    TYPELOOKUP['icmp.ext.class'] = 'enum'  # has value: 01
+    TYPELOOKUP['icmp.ext.ctype'] = 'enum'  # has value: 01
+    TYPELOOKUP['icmp.mpls.label'] = 'int'  # has value: 936701
+    TYPELOOKUP['icmp.mpls.ttl'] = 'int'  # has value: 01
 
     hooks = {
         'icmp.mpls.exp': ParsingConstants._hook_remove_field,

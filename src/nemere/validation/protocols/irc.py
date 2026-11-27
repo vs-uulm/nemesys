@@ -5,7 +5,14 @@ IRC Protocol Parsing Constants.
 from typing import Dict, List, Tuple, Union
 from packaging.version import Version
 
-from ..parsingConstants import ParsingConstants
+from ..parsingConstants import MessageTypeIdentifiers, ParsingConstants
+
+
+class MTID_IRC(MessageTypeIdentifiers):
+    FOR_PROTCOL = {
+        'irc': ['irc.request.command', 'irc.response.command', 'irc.response.num_command']
+    }
+    NAMED_TYPES = {}
 
 
 def _hook_append_colon(value, siblings: List[Tuple[str, str]]) -> List[Tuple[str, str]]:
@@ -30,6 +37,7 @@ def _hook_irc_empty_trailer(value: str, siblings) -> Union[List[Tuple[str, str]]
 
 class IRC(ParsingConstants):
     COMPATIBLE_TO = Version('2.2.6')
+    MESSAGE_TYPE_IDS = MTID_IRC
 
     IGNORE_FIELDS = [
         'irc.response_raw', 'irc.request_raw', 'irc.response.num_command_raw', 'irc.ctcp_raw',
