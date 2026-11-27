@@ -88,8 +88,8 @@ elif [ -z "${refines+x}" ] || [ "${#refines[@]}" -eq 0 ]; then
   refines=( "none" )
 fi
 
-NEMESYS_REFINE_RE='^(none|original|base|zero|nemetyl|zeroPCA|PCA1|PCAmoco|PCAmocoSF|zerocharPCAmocoSF|emzcPCAmocoSF)$'
-ZEROS_REFINE_RE='^(none|zero|base|zeroPCA|PCA1|PCAmocoSF|zerocharPCAmocoSF|emzcPCAmocoSF)$'
+NEMESYS_REFINE_RE='^(none|original|base|zero|nemetyl|PCA1|PCA|PCAmoco|PCAmocoSF|zeroPCA|zerocharPCAmoco|zerocharPCAmocoSF|emzcPCAmocoSF)$'
+ZEROS_REFINE_RE='^(none|original|base|zero|nemetyl|PCA1|PCA|PCAmoco|PCAmocoSF|zeroPCA|zerocharPCAmoco|zerocharPCAmocoSF|emzcPCAmocoSF)$'
 
 # Resolve little-endian flag: auto enables per-trace -e only for nemesys
 resolve_endian_flag() {

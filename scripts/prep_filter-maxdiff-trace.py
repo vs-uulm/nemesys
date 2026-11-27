@@ -92,7 +92,7 @@ def cosine_commonality_filter(refinedPerMsg: List[List[MessageSegment]], packetc
     from sklearn.metrics.pairwise import cosine_similarity
 
     # all the non-zero-only segment
-    valCounter = Counter(s.bytes for s in chain.from_iterable(refinedPerMsg) if set(s.bytes) != b"\x00")
+    valCounter = Counter(s.bytes for s in chain.from_iterable(refinedPerMsg) if set(s.bytes) != {0})
     # mapping from segment values to an index for it and its global count
     valIdx = {val: (idx,cnt) for idx,(val,cnt) in enumerate(valCounter.most_common())}
 
@@ -104,8 +104,9 @@ def cosine_commonality_filter(refinedPerMsg: List[List[MessageSegment]], packetc
                 "Encountered empty segment partition in refined messages."
             )
         for seg in msg:
-            sid, cnt = valIdx[seg.bytes]
-            vectors[mid, sid] = cnt
+            if seg.bytes in valIdx:
+                sid, cnt = valIdx[seg.bytes]
+                vectors[mid, sid] = cnt
 
     cosim = cosine_similarity(vectors)
 

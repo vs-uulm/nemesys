@@ -41,6 +41,3 @@ dependencies = [
     "scipy-stubs~=1.15.3",
     "pandas-stubs~=2.3.3",
 ]
-
-[project.scripts]
-nemere = "scripts.run_nemere:main"
