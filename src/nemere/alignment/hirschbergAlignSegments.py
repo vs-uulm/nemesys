@@ -109,7 +109,13 @@ class HirschbergOnSegmentSimilarity(Alignment):
                 messageA.append(x)
                 messageB.append(-1)  # gap
         elif len(message0) == 1 or len(message1) == 1:
-            nwalign = NWonSegmentSimilarity(self._similarities, similaritiesScoreDomain=True)
+            nwalign = NWonSegmentSimilarity(
+                self._similarities,
+                score_gap=self.score_gap,
+                score_mismatch=self.score_mismatch,
+                score_match=self.score_match,
+                similaritiesScoreDomain=True,
+            )
             haligned = nwalign.align(message0, message1)
             # print("NW:")
             # print(tabulate(haligned))

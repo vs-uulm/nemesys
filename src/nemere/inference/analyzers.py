@@ -602,6 +602,7 @@ class BitCongruenceNgramStd(BitCongruence):
 
     def set_analysis_params(self, n: Union[int, Tuple[int]]):
         self._n = int(n) if not isinstance(n, tuple) else int(n[0])
+        self._analysisArgs = (self._n,)
         self._startskip = (self._n + 1) // 2
         self._endskip = self._n // 2
 
@@ -628,20 +629,20 @@ class BitCongruenceNgramStd(BitCongruence):
 
         :return: Segmentation of this message based on this analyzer's type.
         """
-        raise NotImplementedError('Unfinished implementation.')
-
         if not self._ngramVar:
-            if not self._analysisArgs:
+            if not self._n and not self._analysisArgs:
                 raise ValueError('No values or analysis parameters set.')
             self.analyze()
 
-        # TODO segmentation based on areas of similar congruence (not border detection):
+        # segmentation based on areas of similar congruence (not border detection):
         # factor * std(message) < abs(std(3gram_n) - std(3gram_(n-1))) -> cut segment
         # factor = 1 for now
-
-        # find a threshold factor
-        min(self._ngramVar)
-        max(self._ngramVar)
+        threshold = float(numpy.std(self._ngramVar)) if len(self._ngramVar) > 1 else 0.0
+        bclmins = [
+            i + 1
+            for i in range(1, len(self._ngramVar))
+            if abs(self._ngramVar[i] - self._ngramVar[i - 1]) > threshold
+        ]
 
         # prevent 1 byte segments, since they do not contain usable congruence!
         cutCandidates = [0] + [int(b) for b in bclmins] + [len(self._message.data)]  # add the message end

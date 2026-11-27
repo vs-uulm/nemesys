@@ -632,52 +632,43 @@ class CropDistinct(MessageModifier):
         mocoShort = [m for m in moco if not any(m != c and m.find(c) > -1 for c in moco)]
         return mocoShort
 
+    def _split_segment(self, seg: MessageSegment) -> List[MessageSegment]:
+        for comfeat in self._moco:
+            comoff = seg.bytes.find(comfeat)
+            if comoff == -1:  # comfeat not in moco, continue with next in moco
+                continue
+
+            featlen = len(comfeat)
+            if seg.length == featlen:  # its already the concise frequent feature
+                return [seg]
+
+            result = list()
+            absco = seg.offset + comoff
+            if comoff > 0:
+                segl = MessageSegment(seg.analyzer, seg.offset, comoff)
+                result.extend(self._split_segment(segl))
+
+            segc = MessageSegment(seg.analyzer, absco, featlen)
+            result.append(segc)
+
+            rlen = seg.length - comoff - featlen
+            if rlen > 0:
+                segr = MessageSegment(seg.analyzer, absco + featlen, rlen)
+                result.extend(self._split_segment(segr))
+
+            if CropDistinct._debug:
+                print("\nReplaced {} by:".format(seg.bytes.hex()), " ".join(s.bytes.hex() for s in result))
+            return result
+        return [seg]
+
     def split(self):
         """
         Perform the split of segments that contain frequent substrings.
         :return: The message segments with the segments replaced by refined segments.
         """
         newmsg = list()
-        for sid, seg in enumerate(self.segments):  # enum necessary to change to in place edit after debug (want to do?)
-            didReplace = False
-            for comfeat in self._moco:
-                comoff = seg.bytes.find(comfeat)
-                if comoff == -1:  # comfeat not in moco, continue with next in moco
-                    continue
-
-                featlen = len(comfeat)
-                if seg.length == featlen:  # its already the concise frequent feature
-                    newmsg.append(seg)
-                else:
-                    if CropDistinct._debug:
-                        print("\nReplaced {} by:".format(seg.bytes.hex()), end=" ")
-
-                    absco = seg.offset + comoff
-                    if comoff > 0:
-                        segl = MessageSegment(seg.analyzer, seg.offset, comoff)
-                        newmsg.append(segl)
-                        if CropDistinct._debug:
-                            print(segl.bytes.hex(), end=" ")
-
-                    segc = MessageSegment(seg.analyzer, absco, featlen)
-                    newmsg.append(segc)
-                    if CropDistinct._debug:
-                        print(segc.bytes.hex(), end=" ")
-
-                    rlen = seg.length - comoff - featlen
-                    if rlen > 0:
-                        segr = MessageSegment(seg.analyzer, absco + featlen, rlen)
-                        newmsg.append(segr)
-                        if CropDistinct._debug:
-                            print(segr.bytes.hex(), end=" ")
-
-                didReplace = True
-                break  # only most common match!? otherwise how to handle subsequent matches after split(s)?
-            if not didReplace:
-                newmsg.append(seg)
-            elif CropDistinct._debug:
-                print()
-
+        for seg in self.segments:
+            newmsg.extend(self._split_segment(seg))
         return newmsg
 
 
@@ -1633,9 +1624,8 @@ class RelocatePCA(object):
         else:
             eigVecS = numpy.empty((self.similar_segments.length if hasattr(self.similar_segments, 'length') else 0, 0))
 
-        # TODO caveat: precision of numerical method for cov or eigen does not suffice for near zero resolution
-        #  in all cases. e. g. setting nearZero to 0.003 indeterministically results in a false negative for the
-        #  condition. Setting it higher, might introduce more false positives.
+        # Note: zero-stdev components in FieldTypeTemplate are regularized deterministically on the covariance
+        # diagonal with zero off-diagonal entries, preventing random spurious correlations on near-zero loadings.
 
         # # Condition e: Loading peak of principal component rising from (near) 0.0
         #

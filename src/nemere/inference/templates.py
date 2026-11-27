@@ -1578,9 +1578,10 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
             * zero-only segments are ignored
             * nans are used for shorter segments at don't-care positions
 
-        CAVEAT: components with a standard deviation of 0 are "scintillated" to slightly deviate from 0. Thus we do not
-                fail to calculate a covariance matrix for linearly dependent entries at the price of a minor loss of
-                numeric precision.
+        CAVEAT: components with a standard deviation of 0 receive a small deterministic diagonal variance (0.25 / 12.0,
+                matching the variance of uniform [0, 0.5) scintillation) with zero off-diagonal covariance so that
+                covariance inversion / decomposition does not collapse on constant positions while remaining
+                completely deterministic and orthogonal to varying components.
 
         :param base_segments:
         :param method:
@@ -1735,21 +1736,23 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
         if numpy.isnan(self._stdev).any():
             self._stdev = numpy.nan_to_num(self._stdev, nan=0.0)
 
-        # for all components that have a stdev of 0 we need to scintillate the values (randomly) to derive a
-        #   covariance matrix that shows no linear dependent entries ("don't care positions")
         assert segment_values_array.shape == (len(relevant_segments), len(self._stdev))
-        if any(self._stdev == 0):
-            segment_values_array = segment_values_array.astype(float)
-        for component_idx, component_stdev in enumerate(self._stdev):
-            if component_stdev == 0:
-                segment_values_array[:, component_idx] = numpy.random.random_sample((len(relevant_segments),)) * .5
 
         # pandas cov allows for nans, numpy not
         if segment_values_array.shape[0] > 1:
-            values_df = DataFrame(segment_values_array)
+            values_df = DataFrame(segment_values_array.astype(float))
             self._cov = values_df.cov().values
             if numpy.isnan(self._cov).any():
                 self._cov = numpy.nan_to_num(self._cov, nan=0.0)
+            # For components with stdev == 0, assign deterministic analytical scintillation variance
+            # Var(U(0, 0.5)) = 0.25 / 12.0 on the diagonal and zero off-diagonal covariances so constant
+            # columns do not introduce random spurious correlations with variable columns.
+            scintillation_var = 0.25 / 12.0
+            for component_idx, component_stdev in enumerate(self._stdev):
+                if component_stdev == 0:
+                    self._cov[component_idx, :] = 0.0
+                    self._cov[:, component_idx] = 0.0
+                    self._cov[component_idx, component_idx] = scintillation_var
         else:
             # handle cases that result in a runtime warning of numpy,
             # since a single sequence of values cannot yield a cov.
@@ -2484,7 +2487,7 @@ class DBSCANsegmentClusterer(AbstractClusterer):
                         raise ClusterAutoconfException(
                             f"No knee could be found: too few elements in input ({len(self.segments)}).")
                     # handle false knees at the left fringe due to interpolation
-                    if max(knee_locator.all_knees_y) < type(self).kneey_threshold:
+                    if knee_locator.all_knees_y and max(knee_locator.all_knees_y) < type(self).kneey_threshold:
                         if len(knee_locator.minima_indices) < 2 or len(knee_locator.maxima_indices) < 1:
                             raise ClusterAutoconfException("No knee could be found: left fringe error")
                         # start new kneedle from the middle between second to last minimum and last maximum on
@@ -2495,7 +2498,7 @@ class DBSCANsegmentClusterer(AbstractClusterer):
                         print(f"Fringe corrected to {trimmed_x[0]:.3f} in ECDF for Kneedle."
                               f" - minima_indices {knee_locator.minima_indices} - maxima_indices {knee_locator.maxima_indices}")
                 # finally in case, no knee or no probable knee (y < .3 / norm_knee_y)
-                if knee_locator.knee is None or max(knee_locator.all_knees_y) < 0.3 or knee_locator.norm_knee_y == 0:
+                if knee_locator.knee is None or not knee_locator.all_knees_y or max(knee_locator.all_knees_y) < 0.3 or knee_locator.norm_knee_y == 0:
                     if recurse:
                         self.k = self._sharpest_knee(min_samples)
                         return self._autoconfigure_ecdf_kneedle(recurse=False, trim=trim)
@@ -2710,6 +2713,7 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         :return: The k (as in in k-NN ECDF) with the sharpest knee.
         """
         sharpest = (max_k, 0)
+        found_knee = False
         for k in range(2, max_k + 1):
             try:
                 neighbor_distances = self._knearestdistance(k, True)
@@ -2717,13 +2721,20 @@ class DBSCANsegmentClusterer(AbstractClusterer):
                 tck = interpolate.splrep(knn_ecdf[0], knn_ecdf[1], s=type(self).spline_smooth)
                 smoothed_ecdf_y = interpolate.splev(knn_ecdf[0], tck, der=0)
                 knee_locator = KneeLocator(knn_ecdf[0], smoothed_ecdf_y, S=self.S, curve='concave', direction='increasing')
-                max_y_diff = knee_locator.y_difference[knee_locator.maxima_indices[-1]]
             except (TypeError, IndexError, ValueError) as e:
                 raise ClusterAutoconfException(
                     f"No knee could be found: too few unique elements in input ({len(self.segments)})."
                 ) from e
+            if len(knee_locator.maxima_indices) == 0:
+                continue
+            found_knee = True
+            max_y_diff = knee_locator.y_difference[knee_locator.maxima_indices[-1]]
             if max_y_diff > sharpest[1]:
                 sharpest = (k, max_y_diff)
+        if not found_knee:
+            raise ClusterAutoconfException(
+                f"No knee could be found: too few unique elements in input ({len(self.segments)})."
+            )
         return sharpest[0]
 
     def prevent_large_cluster(self):
@@ -2743,7 +2754,10 @@ class DBSCANsegmentClusterer(AbstractClusterer):
     @staticmethod
     def largest_cluster_exceeds(cluster_labels, threshold):
         cluster_sizes = Counter(cluster_labels)
-        return max(cluster_sizes.values()) > sum(size for label, size in cluster_sizes.items() if label != -1) * threshold
+        non_noise_sizes = [size for label, size in cluster_sizes.items() if label != -1]
+        if not non_noise_sizes:
+            return False
+        return max(non_noise_sizes) > sum(non_noise_sizes) * threshold
 
 
 class DBSCANadjepsClusterer(DBSCANsegmentClusterer):

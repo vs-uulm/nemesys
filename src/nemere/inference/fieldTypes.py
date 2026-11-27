@@ -232,12 +232,9 @@ class RecognizedVariableLengthField(object):
         :param otherField: The other field to check against.
         :return: Is overlapping or not.
         """
-        if self.message == otherField.message \
-                and (self.position <= otherField.position < self.end
-                or otherField.position < self.end <= otherField.end):
-            return True
-        else:
-            return False
+        return (self.message == otherField.message
+                and self.position < otherField.end
+                and otherField.position < self.end)
 
 
     def to_segment(self, fallbackAnalyzer:Type[MessageAnalyzer]=Value,
@@ -413,15 +410,33 @@ class ValueFieldTypeRecognizer(ABC):
         :return: Mapping of each field type to the list recognized fields for it.
         """
         applConfThre = confidenceThreshold
-        mostConfident = dict()
+        candidatesByMemento: Dict[FieldTypeMemento, List[RecognizedField]] = dict()
         for ftMemento in type(self).fieldtype_templates:
             if confidenceThreshold is None:
                 applConfThre = 20/numpy.log(ftMemento.stdev.mean())
             confidences = self.find_in_message(ftMemento)
-            mostConfident[ftMemento] = [RecognizedField(self.message, ftMemento, pos, con)
-                                        for pos, con in enumerate(confidences) if con < applConfThre]
-        mostConfident[BaseTypeMemento("chars")] = self.chars_in_message()
-        mostConfident[BaseTypeMemento("flags")] = self.flags_in_message()
+            candidatesByMemento[ftMemento] = [RecognizedField(self.message, ftMemento, pos, con)
+                                              for pos, con in enumerate(confidences) if con < applConfThre]
+        candidatesByMemento[BaseTypeMemento("chars")] = self.chars_in_message()
+        candidatesByMemento[BaseTypeMemento("flags")] = self.flags_in_message()
+
+        mostConfident: Dict[FieldTypeMemento, List[RecognizedField]] = {
+            memento: [] for memento in candidatesByMemento
+        }
+        allCandidates = [
+            (memento, field)
+            for memento, fields in candidatesByMemento.items()
+            for field in fields
+        ]
+        # Lower confidence value indicates a stronger match (0 is optimal)
+        allCandidates.sort(key=lambda item: (item[1].confidence, item[1].position))
+        acceptedFields: List[RecognizedField] = []
+        for memento, candidate in allCandidates:
+            if not any(candidate.is_overlapping(accepted) for accepted in acceptedFields):
+                acceptedFields.append(candidate)
+                mostConfident[memento].append(candidate)
+        for memento in mostConfident:
+            mostConfident[memento].sort(key=lambda f: f.position)
         return mostConfident
 
 

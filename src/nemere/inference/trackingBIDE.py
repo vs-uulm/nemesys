@@ -196,7 +196,7 @@ class BIDEracker(object):
                                     # print(subsequenceLookup[locK][byVa][1][message])
                                     if k_1o in self._subsequenceLookup[locK][byVa][1][sequence]:
                                         self._subsequenceLookup[locK][byVa][1][sequence].remove(k_1o)
-                                    self._subsequenceLookup[locK][byVa][0] -= 1
+                                        self._subsequenceLookup[locK][byVa][0] -= 1
                 #
                 # if 8 < k < 12:
                 #     print("after pruning")
