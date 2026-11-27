@@ -23,19 +23,6 @@ import nemere.visualization.bcolors as bcolors
 from nemere.core.symbol import Symbol, Field, Raw, TypeEncodingFunction, HexaString
 
 
-# TODO find a suitable value
-# messageparsetimeout = 600
-messageparsetimeout = 60*120
-
-def stop_process_pool(executor):
-    # noinspection PyProtectedMember
-    for pid, process in executor._processes.items():
-        process.terminate()
-    executor.shutdown()
-
-class WatchdogTimeout(Exception):
-    pass
-
 class FormatMatchScore(object):
     """
     Object to hold all relevant data of an FMS.
@@ -229,7 +216,7 @@ class MessageComparator(BaseComparator):
 
 
     def __prepare_messages_for_pprint(self, symbols: Iterable[Symbol]) \
-            -> List[List[Tuple[AbstractMessage, List[int], Union[List[int], WatchdogTimeout]]]]:
+            -> List[List[Tuple[AbstractMessage, List[int], List[int]]]]:
         """
         Iterate symbols and their messages, determine boundary lists of true and inferred formats.
 
@@ -720,8 +707,6 @@ class DissectorMatcher(AbstractDissectorMatcher):
         :param inferredSymbol: Symbol from inference to match, The corresponding dissection is implicit by the message.
         :param message: If not given, uses the first message in the inferredSymbol, otherwise this message is used
             to determine a dissection and a instantiation of the inference for comparison.
-
-        :raises WatchdogTimeout: If Netzob symbol parsing times out
         """
         """L4 Message"""
         if message:
@@ -747,8 +732,6 @@ class DissectorMatcher(AbstractDissectorMatcher):
             If not given, determines and uses the true format of self._message (or the first message in nsymbol).
 
         :return: inferred field ends; true field ends
-
-        :raises WatchdogTimeout: If Netzob symbol parsing times out
         """
         # Fallback, which uses the matcher's message (defaulting to the first message in the symbol)
         if tformat is None:
@@ -811,7 +794,6 @@ class DissectorMatcher(AbstractDissectorMatcher):
         #####
         # Lists of inferred and dissector field end indices in byte within message:
         # determine the indices of the field ends in the message byte sequence
-        # ... Here the WatchdogTimeout is raised
         nfieldends = MessageComparator.field_ends_per_symbol(nsymbol, samplemessage)
         tfieldends = MessageComparator.field_ends_from_length(tfieldlengths)
 
