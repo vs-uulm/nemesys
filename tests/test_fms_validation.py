@@ -311,6 +311,36 @@ class TestDissectorMatcherUnit(unittest.TestCase):
         self.assertAlmostEqual(fms_by_msg[msg1].score, 1.0, places=5)
         self.assertLess(fms_by_msg[msg2].score, 1.0)
 
+    def test_near_matches_excludes_message_boundaries(self):
+        """near_matches and inferred_in_dissector_scopes exclude message start (0) and end (msglen)."""
+        from unittest.mock import MagicMock
+        from nemere.core.message import RawMessage
+
+        msg = RawMessage(b"\x01" * 10)
+        # True fields: 2 bytes, 6 bytes, 2 bytes -> true field ends [2, 8, 10]
+        # Scope for true boundary 8 has right = 10 -> pivr = 8 - 1 + (10 - 8)//2 = 8 (or if right=12, pivr includes msglen)
+        # With true fields [2, 5, 3] -> ends [2, 7, 10], for 7: left=2, center=7, right=10 -> pivl=4, pivr=7 (not reaching 10)
+        # If dissection has trailing field of 2 bytes or if scope reaches 0 or msglen:
+        # e.g. true ends [1, 9, 10] -> for center=1: left=10 (wraparound), pivl=1, pivr=4.
+        # If dissection has ends beyond or equal so scope covers 0 or msglen, e.g., single-segment inference [0, 10]:
+        pm = MagicMock()
+        pm.get_type_sequence.return_value = [("a", 2), ("b", 6), ("c", 2)]
+
+        mc = object.__new__(MessageComparator)
+        mc._dissections = {msg: pm}
+        mc._specimens = MagicMock()
+        mc._specimens.message_pool = {msg: msg}
+        mc.messages = mc._specimens.message_pool
+        mc.debug = False
+
+        # Single whole-message segment -> _inferredFields = [0, 10] (no interior boundaries)
+        segs = segmentOnePerMsg(msg)
+        dm = BaseDissectorMatcher(mc, segs)
+        # Even if a scope were to cover 0 or 10, near_matches and inferred_in_dissector_scopes must exclude 0 and 10
+        dm._dissectionFields = [1, 9, 10]  # artificial ends where scope could overlap with boundaries if not excluded
+        self.assertEqual(dm.near_matches(), {})
+        self.assertEqual(dm.inferred_in_dissector_scopes(), {})
+
 
 if __name__ == "__main__":
     unittest.main()

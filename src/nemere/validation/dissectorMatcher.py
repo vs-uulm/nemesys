@@ -526,10 +526,12 @@ class AbstractDissectorMatcher(ABC):
         :return: near matches of field ends in dissection and inference (excluding beginning and end of message).
             Depends on the scopes returned by self.dissectorFieldEndScopes()
         """
+        msglen = len(self._message.data)
+        interior_inferred = [infe for infe in self._inferredFields if 0 < infe < msglen]
         difescopes = self.dissector_field_end_scopes()
         nearmatches = dict()  # dife : nearest infe if in scope
         for dife, piv in difescopes.items():
-            ininscope = [infe for infe in self._inferredFields if piv[0] <= infe <= piv[1]]
+            ininscope = [infe for infe in interior_inferred if piv[0] <= infe <= piv[1]]
             if len(ininscope) == 0:
                 continue
             closest = numpy.argmin([abs(dife - infe) for infe in ininscope]).astype(int)
@@ -589,10 +591,12 @@ class AbstractDissectorMatcher(ABC):
         :return: any matches of field ends in dissection and inference (excluding beginning and end of message).
             Depends on the scopes returned by self.allDissectorFieldEndScopes()
         """
+        msglen = len(self._message.data)
+        interior_inferred = [infe for infe in self._inferredFields if 0 < infe < msglen]
         difescopes = self.all_dissector_field_end_scopes()
         nearmatches = dict()  # dife : nearest infe if in scope
         for dife, piv in difescopes.items():
-            ininscope = [infe for infe in self._inferredFields if piv[0] <= infe <= piv[1]]
+            ininscope = [infe for infe in interior_inferred if piv[0] <= infe <= piv[1]]
             if len(ininscope) == 0:
                 continue
             nearmatches[dife] = ininscope
@@ -610,7 +614,7 @@ class AbstractDissectorMatcher(ABC):
 
     def calc_fms(self):
         exactmatches = self.exact_matches()
-        nearmatches = self.near_matches()  # TODO check the associated inferred field index (sometimes wrong?)
+        nearmatches = self.near_matches()
         nearestdistances = {tfe: min(dists) for tfe, dists
                             in self.distances_from_dissector_field_ends().items()
                             if tfe in nearmatches}
