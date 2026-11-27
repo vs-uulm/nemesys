@@ -465,3 +465,40 @@ def test_exploratory_pca_investigations_cli_and_isolation(synthetic_unknown_pcap
     ])
     assert rc == 0
     assert (out_dir / "run-metadata.md").is_file()
+
+
+def test_segment_cluster_container_duplicate_and_mixed_consolidation():
+    from nemere.core.baseAlgorithms import generate_test_segments
+    from nemere.inference.templates import DelegatingDC
+    from nemere.validation.clusterInspector import ClusterLabel, SegmentClusterContainer
+
+    segments = generate_test_segments()
+    dc = DelegatingDC(segments)
+    container = SegmentClusterContainer(dc)
+
+    # 1. Intra-cluster duplicate segment with different labels -> consolidated to [mixed]
+    c_label_0 = ClusterLabel(0)
+    container.append((c_label_0, [("int: 2 Seg.s", segments[0]), ("flags: 1 Seg.s", segments[0]), ("int: 1 Seg.s", segments[1])]))
+    assert len(container) == 1
+    elem_dict_0 = {seg: lab for lab, seg in container[0][1]}
+    assert len(container[0][1]) == 2
+    assert elem_dict_0[segments[0]] == "[mixed]"
+    assert elem_dict_0[segments[1]] == "int: 1 Seg.s"
+
+    # 2. Appending an already existing cluster with a different label on segments[1] -> updates in place to [mixed]
+    c_label_dup = ClusterLabel(1)
+    container.append((c_label_dup, [("[mixed]", segments[0]), ("addr: 1 Seg.s", segments[1])]))
+    assert len(container) == 1
+    elem_dict_after_dup = {seg: lab for lab, seg in container[0][1]}
+    assert elem_dict_after_dup[segments[0]] == "[mixed]"
+    assert elem_dict_after_dup[segments[1]] == "[mixed]"
+
+    # 3. __setitem__ with identical elements but differing labels -> updates in place to [mixed]
+    c_label_2 = ClusterLabel(2)
+    container.append((c_label_2, [("seq: 1 Seg.s", segments[2]), ("seq: 1 Seg.s", segments[3])]))
+    assert len(container) == 2
+    container[1] = (c_label_2, [("seq: 1 Seg.s", segments[2]), ("ts: 1 Seg.s", segments[3])])
+    elem_dict_1 = {seg: lab for lab, seg in container[1][1]}
+    assert elem_dict_1[segments[2]] == "seq: 1 Seg.s"
+    assert elem_dict_1[segments[3]] == "[mixed]"
+

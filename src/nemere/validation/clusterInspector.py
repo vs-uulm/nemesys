@@ -201,35 +201,13 @@ class SegmentClusterCauldron(object):
         dc = self.clusterer.distance_calculator
         self.uniseg_clusters = SegmentClusters(dc)
         for cLabel, elements in segmentClusters:
-            # consolidates multiple (raw) segments in their respective templates,
-            #     while using a set to distinguish multiple identical templates with different labels
-            # TODO this is somewhat strange, since it assumes that the same segment
-            #  can appear multiple times across clusters. I don't remember, why I thought this is necessary.
+            # Consolidates multiple (raw) segments into their respective representative templates in dc.segments,
+            # while using a set to preserve distinct field-type labels if identical-value raw segments have different types.
             uniqueSegments = {(sLabel, dc.segments[dc.segments_to_index([tSegment])[0]])
                               for sLabel, tSegment in elements}
             self.uniseg_clusters.append((cLabel, sorted(uniqueSegments, key=lambda x: x[1].values)))
-        self.__mixed()
         self._regular_and_singular_clusters()
         return [(self.analysis_label(), self.uniseg_clusters.clusters)]
-
-    def __mixed(self):
-        """Replace duplicate clusters of different types with one cluster of segments with a [mixed] label."""
-        # TODO This becomes obsolete
-        #  if the duplicate checks in SegmentClusters would be implemented as stated in the TODOs there.
-        mixedSegments = [seg for seg, cnt in Counter(
-            tSegment for cLabel, elements in self.uniseg_clusters for sLabel, tSegment in elements).items()
-                         if cnt > 1]
-        for tSegment in mixedSegments:
-            mixedClusters = [elements for cLabel, elements in self.uniseg_clusters
-                             if tSegment in (sElem for sLabel, sElem in elements)]
-            # if len(mixedClusters) >= 2:
-            #     print("len(mixedClusters) >= 2  # that would be strange and we needed to find some solution then")
-            #     IPython.embed()
-            assert len(mixedClusters) < 2  # that would be strange and we needed to find some solution then
-            toReplace = [sIdx for sIdx, sTuple in enumerate(mixedClusters[0]) if sTuple[1] == tSegment]
-            for rIdx in reversed(sorted(toReplace)):
-                del mixedClusters[0][rIdx]
-            mixedClusters[0].append(("[mixed]", tSegment))
 
     def _regular_and_singular_clusters(self):
         """
@@ -463,17 +441,62 @@ class SegmentClusterContainer(MutableSequence):
         self._clusters = list()  # type: List[Tuple[ClusterLabel, List[Tuple[str, TypedSegment]]]]
         self._distanceCalculator = dc
 
+    @staticmethod
+    def _consolidate_cluster_elements(
+        o: Tuple[ClusterLabel, List[Tuple[str, TypedSegment]]]
+    ) -> Tuple[ClusterLabel, List[Tuple[str, TypedSegment]]]:
+        """
+        Consolidate duplicate segment entries within a cluster entry.
+        If the same segment appears multiple times with identical labels, keep it once;
+        if its labels differ, replace the duplicates with a single ``("[mixed]", seg)`` entry.
+        """
+        c_label, elements = o
+        seg_counts = Counter(seg for _, seg in elements)
+        if all(cnt == 1 for cnt in seg_counts.values()):
+            return c_label, list(elements)
+
+        duplicate_segs = [seg for seg, cnt in seg_counts.items() if cnt > 1]
+        consolidated = list(elements)
+        for t_seg in duplicate_segs:
+            matching_indices = [idx for idx, (_, seg) in enumerate(consolidated) if seg == t_seg]
+            matching_labels = {consolidated[idx][0] for idx in matching_indices}
+            for idx in reversed(matching_indices):
+                del consolidated[idx]
+            merged_label = next(iter(matching_labels)) if len(matching_labels) == 1 else "[mixed]"
+            consolidated.append((merged_label, t_seg))
+        return c_label, consolidated
+
+    def _merge_if_existing(self, o: Tuple[ClusterLabel, List[Tuple[str, TypedSegment]]]) -> bool:
+        """
+        Check if a cluster with the same elements as ``o[1]`` already exists in this container.
+        If found, update any element labels that differ between ``o[1]`` and the existing cluster to ``"[mixed]"``.
+
+        :return: True if an existing cluster was matched and updated in place, False otherwise.
+        """
+        incoming_segs = [seg for _, seg in o[1]]
+        incoming_labels = {seg: lab for lab, seg in o[1]}
+        for cluster_idx in self.cluster_indices:
+            existing_elements = self._clusters[cluster_idx][1]
+            existing_segs = [seg for _, seg in existing_elements]
+            if len(existing_segs) == len(incoming_segs) and set(existing_segs) == set(incoming_segs):
+                for elem_idx, (lab, seg) in enumerate(existing_elements):
+                    if incoming_labels.get(seg) != lab:
+                        existing_elements[elem_idx] = ("[mixed]", seg)
+                return True
+        return False
+
     def insert(self, index: int, o: Tuple[ClusterLabel, List[Tuple[str, TypedSegment]]]) -> None:
         """
         Insert the entry o before for the cluster with the given index.
-
-        TODO check if o[1] is already in cluster #i and do not do anything (raise an Error?)
-          except updating the element labels to [mixed] if they were not identical in o[1] and cluster[i][1]
+        Consolidates duplicate segments with differing labels to ``[mixed]`` and avoids inserting duplicate clusters.
 
         :param index: Cluster index.
         :param o: Cluster tuple structure.
         """
-        self._clusters.insert(index, o)
+        consolidated = self._consolidate_cluster_elements(o)
+        if self._merge_if_existing(consolidated):
+            return
+        self._clusters.insert(index, consolidated)
 
     def __getitem__(self, i: int) -> Tuple[ClusterLabel, List[Tuple[str, TypedSegment]]]:
         """
@@ -487,14 +510,23 @@ class SegmentClusterContainer(MutableSequence):
     def __setitem__(self, i: int, o: Tuple[ClusterLabel, List[Tuple[str, TypedSegment]]]) -> None:
         """
         Set/replace the entry for the cluster with the given index with o.
-
-        TODO check if o[1] is already in cluster #i and do not do anything (raise an Error?)
-          except updating the element labels to [mixed] if they were not identical in o[1] and cluster[i][1]
+        Consolidates duplicate segments with differing labels to ``[mixed]``. If ``o[1]`` already matches
+        the elements of cluster ``i``, updates differing element labels to ``[mixed]`` in place.
 
         :param i: Cluster index.
         :param o: Cluster tuple structure.
         """
-        self._clusters.__setitem__(i, o)
+        consolidated = self._consolidate_cluster_elements(o)
+        existing_elements = self._clusters[i][1]
+        existing_segs = [seg for _, seg in existing_elements]
+        incoming_segs = [seg for _, seg in consolidated[1]]
+        if len(existing_segs) == len(incoming_segs) and set(existing_segs) == set(incoming_segs):
+            incoming_labels = {seg: lab for lab, seg in consolidated[1]}
+            for elem_idx, (lab, seg) in enumerate(existing_elements):
+                if incoming_labels.get(seg) != lab:
+                    existing_elements[elem_idx] = ("[mixed]", seg)
+            return
+        self._clusters.__setitem__(i, consolidated)
 
     def __delitem__(self, i: int) -> None:
         """
@@ -513,9 +545,6 @@ class SegmentClusterContainer(MutableSequence):
         """
         Check if o exists in this container.
 
-        TODO check if o[1] is already in cluster #i and do not do anything (raise an Error?)
-          except updating the element labels to [mixed] if they were not identical in o[1] and cluster[i][1]
-
         :param o: Cluster tuple structure.
         :return: True if the given cluster o exists in this container.
         """
@@ -524,9 +553,6 @@ class SegmentClusterContainer(MutableSequence):
     def cluster_contains(self, i: int, o: Tuple[str, TypedSegment]):
         """
         Check if the entry o exists in the cluster given by the index.
-
-        TODO check if o[1] is already in cluster #i and do not do anything (raise an Error?)
-          except updating the element labels to [mixed] if they were not identical in o[1] and cluster[i][1]
 
         :param i: Cluster index.
         :param o: Cluster elements.
