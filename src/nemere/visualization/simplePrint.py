@@ -422,6 +422,9 @@ class ComparingPrinter(SegmentPrinter):
         super().__init__(segmentsPerMsg)
         self._comparator = comparator
         """map of messages to their inferred segments, filled by _mapMessages2Segments."""
+        self._offset2color = dict()
+        self._offset2text = dict()
+        self.__ftstyles = dict()
 
     def __colorlabels(self, selectMessages: List[AbstractMessage]):
         """Needs to return a set of all possible color labels to be returned by _offset2colorlabel."""
@@ -429,6 +432,17 @@ class ComparingPrinter(SegmentPrinter):
             return set()
         return {t[0] for msg in selectMessages for t in
                 self._comparator.parsed_messages[self._comparator.messages[msg]].get_type_sequence()}
+
+    def _color_hash_styles(self, selectMessages: List[AbstractMessage]):
+        ftstyles = {lab: "fts" + lab.replace("_", "").replace(" ", "")
+                    for lab in self.__colorlabels(selectMessages)}  # field-type label to style name
+        ftcolornames = {tag: "col" + tag[3:] for lab, tag in ftstyles.items()}  # style name to color name
+        ftcolors = list()  # color definition
+        for tag in ftcolornames.values():
+            red, green, blue = [tint / 256 for tint in ColorHash(tag[3:], lightness=(0.5, 0.6, 0.7, 0.8)).rgb]
+            ftcolors.append(f"\\definecolor{{{tag}}}{{rgb}}{{{red},{green},{blue}}}")
+        styles = [f"{sty}/.style={{fill={ftcolornames[sty]}}}" for sty in ftstyles.values()]
+        return styles, ftstyles, ftcolornames, ftcolors
 
     def _offset_to_color_label(self, message):
         """offset2type: style label for the field type"""
@@ -450,6 +464,21 @@ class ComparingPrinter(SegmentPrinter):
             offset += lgt
         return trueFieldNameMap
 
+    def _msg_offs_to_label(self, msg, po):
+        if msg not in self._offset2color:
+            self._offset2color[msg] = self._offset_to_color_label(msg)
+        if msg not in self._offset2text:
+            self._offset2text[msg] = self._offset_to_text_label(msg)
+
+        labels = list()
+        color_labels = self._offset2color[msg]
+        color_lab = color_labels[po - 1] if po - 1 < len(color_labels) else None
+        labels.append(self.__ftstyles[color_lab] if color_lab in self.__ftstyles else "nonelabel")
+        if po - 1 in self._offset2text[msg]:
+            labels.append(f"label={{[tfelabel]below:\\sffamily\\tiny {self._offset2text[msg][po - 1]}}}")
+
+        return ", ".join(labels)
+
     def _true_field_ends(self, message: AbstractMessage):
         if not isinstance(self._comparator, MessageComparator):
             return ()
@@ -457,6 +486,23 @@ class ComparingPrinter(SegmentPrinter):
         typeSequence = pm.get_type_sequence()
         # typeSequence = self.dissections[self._comparator.messages[message]]  # dissections uses RawMessage as keys
         return MessageComparator.field_ends_from_length([l for t, l in typeSequence])
+
+    def to_tikz(self, selectMessages: Iterable[AbstractMessage] = None, styles = None):
+        selectMessagesList = list(selectMessages) if selectMessages is not None else list(self._segmentedMessages.keys())
+        autostyles, self.__ftstyles, ftcolornames, ftcolors = self._color_hash_styles(selectMessagesList)
+        if styles is not None:
+            autostyles += styles
+
+        texcode = ("\n        ".join(ftcolors) + "\n") if ftcolors else ""
+        texcode += super().to_tikz(selectMessagesList, autostyles)
+
+        if self.__ftstyles:
+            texcode += "True field type colors:\\\\\n"
+            for lab, tag in self.__ftstyles.items():
+                texlab = lab.replace("_", "\\_")
+                texcode += f"\\colorbox{{{ftcolornames[tag]}}}{{{texlab}}}\\\\\n"
+            return texcode + "\n"
+        return texcode
 
     _texfoot = """
     \\end{tikzpicture}
@@ -725,7 +771,7 @@ class FieldtypeComparingPrinter(ComparingPrinter):
         autostyles, self.__ftstyles, ftcolornames, ftcolors = self._ftHelper.color_hash_styles(selectMessages)
         if styles is not None:
             autostyles += styles
-        return super().to_tikz(selectMessages, autostyles)
+        return SegmentPrinter.to_tikz(self, selectMessages, autostyles)
 
 
 class FieldClassesPrinter(SegmentPrinter):

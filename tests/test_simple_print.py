@@ -309,6 +309,17 @@ class TestComparingPrinter(unittest.TestCase):
         self.assertIn("\\end{tikzpicture}", tikz)
         self.assertIn("true fields: SPACE | inferred fields: framed box", tikz)
         self.assertIn("1ex", tikz)
+        self.assertIn("\\definecolor{col", tikz)
+        self.assertIn("True field type colors:", tikz)
+        self.assertIn("\\colorbox{col", tikz)
+        self.assertIn("label={[tfelabel]below:\\sffamily\\tiny ", tikz)
+
+    def test_tprint_interleaved_delegates_to_comparing_printer(self):
+        from nemere.inference.segmentHandler import symbols_from_segments
+        symbols = symbols_from_segments([[self.s0, self.s1, self.s2]])
+        tikz_from_tprint = self.comparator.tprint_interleaved(symbols)
+        tikz_from_cprinter = self.cprinter.to_tikz([self.msg])
+        self.assertEqual(tikz_from_tprint, tikz_from_cprinter)
 
     def test_comparing_printer_base_comparator_fallback(self):
         # When comparator is a BaseComparator (not a MessageComparator)
@@ -318,6 +329,9 @@ class TestComparingPrinter(unittest.TestCase):
         self.assertEqual(cp_base._true_field_ends(self.msg), ())
         self.assertEqual(cp_base._offset_to_color_label(self.msg), [])
         self.assertEqual(cp_base._offset_to_text_label(self.msg), {})
+        tikz_base = cp_base.to_tikz([self.msg])
+        self.assertIn("\\begin{tikzpicture}", tikz_base)
+        self.assertNotIn("True field type colors:", tikz_base)
 
     def test_write_report_with_comparing_printer(self):
         with tempfile.TemporaryDirectory() as tmpdir:

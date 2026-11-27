@@ -333,88 +333,18 @@ class MessageComparator(BaseComparator):
 
         requires \\usetikzlibrary{positioning, fit}
 
-        Also see self.pprintInterleaved doing the same for terminal output.
-
-        TODO cleanup: adapt and use nemere.visualization.simplePrint.ComparingPrinter (which is functionally equivalent)
+        Also see self.pprint_interleaved doing the same for terminal output.
 
         :param symbols: Inferred symbols
         :return LaTeX/tikz code
         """
-        tfemarker = '1ex '
-        texcode = ""
+        from nemere.inference.segmentHandler import segments_from_symbols
+        from nemere.visualization.simplePrint import ComparingPrinter
 
-        ftlabels = set()
-        for sym in symbols:
-            for msg in sym.messages:
-                pm = self.parsed_messages[self.messages[msg]]
-                ftlabels.update(t[0] for t in pm.get_type_sequence())
-        ftstyles = {lab: "fts" + lab.replace("_", "").replace(" ", "") for lab in ftlabels}  # field-type label to style name
-        ftcolornames = {tag: "col" + tag[3:] for lab, tag in ftstyles.items() }  # style name to color name
-        ftcolors = list()  # color definition
-        for tag in ftcolornames.values():
-            lightness = 0  # choose only light colors
-            while lightness < .5:
-                rgb = numpy.random.rand(3, )
-                lightness = 0.5 * min(rgb) + 0.5 * max(rgb)
-            # noinspection PyUnboundLocalVariable
-            ftcolors.append( f"\\definecolor{{{tag}}}{{rgb}}{{{rgb[0]},{rgb[1]},{rgb[2]}}}" )
-        texcode += "\n        ".join(ftcolors) + "\n"
-
-        styles = ["every node/.style={font=\\ttfamily, text height=.7em, outer sep=0, inner sep=0}",
-                  "tfe/.style={draw, minimum height=1.2em, thick}", "tfelabel/.style={rotate=-20, anchor=north west}"]
-        styles += [f"{sty}/.style={{fill={ftcolornames[sty]}}}" for sty in ftstyles.values() ]
-
-        texcode += "\n\\begin{tikzpicture}[node distance=0pt, yscale=2,\n"
-        texcode += ",\n".join(styles) + "]"
-        for symid, symfes in enumerate(self.__prepare_messages_for_pprint(symbols)):
-            for msgid, (msg, tfe, ife) in enumerate(symfes):
-                pm = self.parsed_messages[self.messages[msg]]
-                offset2type = list(chain.from_iterable( [lab]*lgt for lab, lgt in pm.get_type_sequence() ))
-                offset2name = dict()
-                offset = 0
-                for name, lgt in pm.get_field_sequence():
-                    offset2name[offset] = name.replace("_", "\\_")
-                    offset += lgt
-
-                smid = symid + msgid
-                hexdata = list()  # type: List[str]
-                hexdata.append('\n\n\\coordinate(m{}f0) at (0,{});'.format(smid, -smid))
-                for po, by in enumerate(msg.data, start=1):
-                    # add the actual value
-                    type_style = ftstyles[offset2type[po-1]] if po-1 < len(offset2type) and offset2type[po-1] in ftstyles else ""
-                    hexdata.append('\\node[right={}of m{}f{}, {}{}] (m{}f{}) {{{:02x}}};'.format(
-                        # have a 1ex space in place of each true field end in the hex data.
-                        tfemarker if po-1 in tfe else '', smid, po-1,
-                        # style for the field type
-                        type_style,
-                        f", label={{[tfelabel]below:\\sffamily\\tiny {offset2name[po-1]}}}" if po-1 in offset2name else "",
-                        smid, po, by)
-                    )
-                texcode += '\n'.join(hexdata)
-
-                # have a frame per each inferred field
-                fitnodes = list()
-                for pol, por in zip(ife[:-1], ife[1:]):
-                    fitnodes.append(
-                        '\\node[fit=(m{}f{})(m{}f{}), tfe] {{}};'.format(smid, pol+1, smid, por)
-                    )
-                    # TODO add the inferred field's "most true" type as label
-                texcode += '\n' + '\n'.join(fitnodes)
-
-        texcode += """
-\\end{tikzpicture}
-
-\\centering
-\\bigskip
-true fields: SPACE | inferred fields: framed box
-
-True field type colors:\\\\
-"""
-        for lab, tag in ftstyles.items():
-            texlab = lab.replace("_", "\\_")
-            texcode += f"\\colorbox{{{ftcolornames[tag]}}}{{{texlab}}}\\\\\n"
-
-        return texcode + "\n"
+        segmented_messages = segments_from_symbols(list(symbols))
+        comparing_printer = ComparingPrinter(self, segmented_messages)
+        select_messages = [seg_seq[0].message for seg_seq in segmented_messages if seg_seq]
+        return comparing_printer.to_tikz(select_messages)
 
 
     def segment_to_typed(self, segment: MessageSegment) -> Tuple[float, Union[TypedSegment, MessageSegment]]:
