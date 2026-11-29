@@ -1,2 +1,0 @@
-[console_scripts]
-nemere = scripts.run_nemere:main

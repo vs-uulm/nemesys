@@ -7,7 +7,6 @@ src/nemere/py.typed
 src/nemere.egg-info/PKG-INFO
 src/nemere.egg-info/SOURCES.txt
 src/nemere.egg-info/dependency_links.txt
-src/nemere.egg-info/entry_points.txt
 src/nemere.egg-info/requires.txt
 src/nemere.egg-info/top_level.txt
 src/nemere/alignment/__init__.py
@@ -80,6 +79,8 @@ src/nemere/visualization/multiPlotter.py
 src/nemere/visualization/plotter.py
 src/nemere/visualization/simplePrint.py
 src/nemere/visualization/singlePlotter.py
+tests/test_algorithmic_bugfixes.py
+tests/test_analyzer_margins.py
 tests/test_analyzers_parameterization.py
 tests/test_base_algorithms.py
 tests/test_cli.py
