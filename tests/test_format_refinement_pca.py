@@ -37,11 +37,11 @@ class TestRefinementExceptionsAndFallbacks:
         seg1 = MessageSegment(ana, 0, 8)   # span [0, 8)
         seg2 = MessageSegment(ana, 8, 8)   # span [8, 16)
 
-        # Both seg1 and seg2 mistakenly have bound 4 in their list
+        # Both seg1 and seg2 mistakenly have bound 4 in their list (test seg2 first to prove scope check, not dict order)
         new_bounds = {
             msg: {
-                seg1: [4],
-                seg2: [4]
+                seg2: [4],
+                seg1: [4]
             }
         }
 
@@ -50,10 +50,10 @@ class TestRefinementExceptionsAndFallbacks:
         assert resolved[msg][seg1] == [4]
         assert resolved[msg][seg2] == []
 
-    def test_remove_superfluous_bounds_unresolvable_raises_boundary_conflict_error(self):
+    def test_remove_superfluous_bounds_all_out_of_scope_leaves_single_reference(self):
         msg = RawMessage(b"0123456789abcdef")
         ana = Value(msg)
-        # Segments that do not cover bound 12 in-scope
+        # Segments that do not cover bound 12 in-scope (both strictly to the left of 12)
         seg1 = MessageSegment(ana, 0, 4)   # span [0, 4)
         seg2 = MessageSegment(ana, 4, 4)   # span [4, 8)
 
@@ -64,8 +64,10 @@ class TestRefinementExceptionsAndFallbacks:
             }
         }
 
-        with pytest.raises(BoundaryConflictError):
-            RelocatePCA.remove_superfluous_bounds(new_bounds)
+        # When no referencing segment contains the bound in scope, retain one reference
+        resolved = RelocatePCA.remove_superfluous_bounds(new_bounds)
+        remaining = [seg for seg, bs in resolved[msg].items() if 12 in bs]
+        assert len(remaining) == 1
 
     def test_refine_segmented_messages_empty_partition_raises_invalid_segment_sequence_error(self):
         msg = RawMessage(b"non_empty_bytes")

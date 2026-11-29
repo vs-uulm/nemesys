@@ -2300,7 +2300,7 @@ class RelocatePCA(object):
             for bound in list(chain(*segsbounds.values())):
                 if bound in (segA.offset for segA in segsbounds.keys()) \
                         or bound in (segA.next_offset for segA in segsbounds.keys()) \
-                        or 0 <= bound >= len(message.data):
+                        or bound <= 0 or bound >= len(message.data):
                     for lookedupSeg in RelocatePCA.segs_for_bound(segsbounds, bound):
                         segsbounds[lookedupSeg].remove(bound)  # calls remove as often as there is bound in the list
                         # while bound in segsbounds[lookedupSeg]:
@@ -2310,7 +2310,7 @@ class RelocatePCA(object):
                 lookedupSegs = list(RelocatePCA.segs_for_bound(segsbounds, bound))
                 if len(lookedupSegs) > 1:
                     segsNotHavingBoundInScope = [seg for seg in lookedupSegs if
-                                                 seg.offset > bound or bound < seg.next_offset]
+                                                 seg.offset > bound or bound >= seg.next_offset]
                     if len(lookedupSegs) - len(segsNotHavingBoundInScope) == 1:
                         for segOutScope in segsNotHavingBoundInScope:
                             while bound in segsbounds[segOutScope]:

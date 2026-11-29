@@ -23,7 +23,7 @@ from nemere.inference.fieldTypes import (
     RecognizedVariableLengthField,
     ValueFieldTypeRecognizer,
 )
-from nemere.inference.formatRefinement import CropDistinct
+from nemere.inference.formatRefinement import CropDistinct, RelocatePCA
 from nemere.inference.segments import MessageSegment, TypedSegment
 from nemere.inference.templates import (
     ClusterAutoconfException,
@@ -343,3 +343,41 @@ def test_cosine_commonality_filter_handles_zero_only_segments():
 
     filtered = module.cosine_commonality_filter([m0, m1], packetcount=1)
     assert len(filtered) == 1
+
+
+def test_relocate_pca_remove_superfluous_bounds_scope_and_range():
+    """
+    RelocatePCA.remove_superfluous_bounds must:
+    1. Resolve a bound referenced by multiple segments that are all strictly to its left
+       (bound >= seg.next_offset) without raising BoundaryConflictError, retaining one reference.
+    2. Prefer the single segment that actually contains the bound (offset <= bound < next_offset)
+       when another referencing segment does not contain it.
+    3. Remove out-of-range bounds (bound <= 0 or bound >= len(message.data)).
+    """
+    msg = RawMessage(bytes(range(48)))
+    analyzer = Value(msg)
+
+    # Case 1: reproduces ntp-1000 s=0.4 failure where bound=40 is past both (14, 25) and (33, 39)
+    seg_left_a = MessageSegment(analyzer, 14, 11)   # [14, 25)
+    seg_left_b = MessageSegment(analyzer, 33, 6)    # [33, 39)
+    bounds_both_out = {msg: {seg_left_a: [40], seg_left_b: [40]}}
+    RelocatePCA.remove_superfluous_bounds(bounds_both_out)
+    refs_40 = [s for s, bs in bounds_both_out[msg].items() if 40 in bs]
+    assert len(refs_40) == 1
+
+    # Case 2: bound=20 is in scope of [14, 25) and out of scope of [5, 10) and [33, 39)
+    seg_early = MessageSegment(analyzer, 5, 5)      # [5, 10)
+    seg_mid = MessageSegment(analyzer, 14, 11)      # [14, 25)
+    seg_late = MessageSegment(analyzer, 33, 6)      # [33, 39)
+    bounds_one_in = {msg: {seg_early: [20], seg_mid: [20], seg_late: [20]}}
+    RelocatePCA.remove_superfluous_bounds(bounds_one_in)
+    assert bounds_one_in[msg][seg_mid] == [20]
+    assert bounds_one_in[msg][seg_early] == []
+    assert bounds_one_in[msg][seg_late] == []
+
+    # Case 3: negative, zero, and >= len(message.data) bounds are removed
+    seg_any = MessageSegment(analyzer, 10, 10)      # [10, 20)
+    bounds_oob = {msg: {seg_any: [-3, 0, 15, 48, 52]}}
+    RelocatePCA.remove_superfluous_bounds(bounds_oob)
+    assert bounds_oob[msg][seg_any] == [15]
+
