@@ -209,6 +209,34 @@ class TestFieldTypeTemplates(unittest.TestCase):
         self.assertIsNone(ddc.segments[0].bytes)
         self.assertEqual(filter_chars(ddc.segments), [])
 
+    def test_distances_to_mixed_length_mean_center_matches_dc(self):
+        """O(N) mean-center distances_to_mixed_length matches full DistanceCalculator for shorter, equal, and longer segments."""
+        from nemere.inference.segments import HelperSegment
+
+        payloads = [
+            bytes([10, 20]),
+            bytes([10, 20, 30, 40]),
+            bytes([99, 10, 20, 30, 40, 88]),
+            bytes([10, 20, 30, 40]),  # duplicate
+            bytes([0, 0, 0, 0]),
+        ]
+        segs = [MessageSegment(Value(RawMessage(p)), 0, len(p)) for p in payloads]
+        center_vals = [10.0, 20.0, 30.0, 40.0]
+        tpl = Template(center_vals, segs)
+
+        fast_res = tpl.distances_to_mixed_length()
+
+        center = HelperSegment(segs[1].analyzer, 0, len(center_vals))
+        center.values = tuple(center_vals)
+        ref_dc = DistanceCalculator(segs + [center])
+        ref_tpl = Template(center, segs)
+        ref_res = ref_tpl.distances_to_mixed_length(ref_dc)
+
+        self.assertEqual(len(fast_res), len(ref_res))
+        for (fd, fo), (rd, ro) in zip(fast_res, ref_res):
+            self.assertAlmostEqual(float(fd), float(rd), places=3)
+            self.assertEqual(fo, ro)
+
 
 if __name__ == '__main__':
     unittest.main()

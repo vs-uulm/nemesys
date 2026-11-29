@@ -1432,18 +1432,64 @@ class Template(AbstractSegment):
         :param distance_calc: DistanceCalculator to look up precomputed distances and offsets
         :return: List of Tuples of distances and offsets: -n for center, +n for segment
         """
-        # create a map from the length groups to the base_segments index
-        length_groups = dict()
-        for idx, base_segment in enumerate(self.base_segments):
-            if base_segment.length not in length_groups:
-                length_groups[base_segment.length] = list()
-            length_groups[base_segment.length].append(idx)
         if not (self.medoid and distance_calc):
-            # calculate distance to given template center values
-            base_analyzer = self.base_segments[0].analyzer if len(self.base_segments) > 0 else Value(AbstractMessage(b""))
-            center = HelperSegment(base_analyzer, 0, len(self.values))
-            center.values = tuple(float(v) for v in self.values)
-            distance_calc = DistanceCalculator(self.base_segments + [center], self._method)
+            # Compute O(N) distances and offsets directly between the template center and each
+            # base segment rather than building an O(N^2) all-pairs DistanceCalculator.
+            if len(self.base_segments) == 0:
+                return []
+            base_analyzer = self.base_segments[0].analyzer
+            domain = base_analyzer.domain
+            center_vals = tuple(float(v) for v in self.values)
+            center_len = len(center_vals)
+            center_quick = (-1, center_len, center_vals)
+            relief_factor = 0.33
+            method = self._method
+
+            cache_by_key: Dict[Tuple[int, Tuple[float, ...]], Tuple[numpy.float16, int]] = {}
+            distances_and_offsets = []
+            for idx, seg in enumerate(self.base_segments):
+                seg_vals = tuple(float(v) for v in seg.values)
+                seg_len = seg.length
+                key = (seg_len, Template._canonical_feature_key(seg_vals))
+                if key not in cache_by_key:
+                    if seg_len == center_len:
+                        raw_dist = DistanceCalculator.calc_distances(
+                            [center_quick, (idx, seg_len, seg_vals)], method=method
+                        )[0][2]
+                        norm = norm_factor(method, center_len, domain)
+                        cache_by_key[key] = (numpy.float16(raw_dist * norm), 0)
+                    elif seg_len < center_len:
+                        embedded = DistanceCalculator.embed_segment(
+                            (idx, seg_len, seg_vals), center_quick, method
+                        )
+                        norm_inner = norm_factor(method, seg_len, domain)
+                        ratio = (center_len - seg_len) / center_len
+                        penalty = seg_len / center_len ** 2
+                        emb_dist = embedded[2][2] * norm_inner
+                        mixed = (
+                            (1 - ratio) * emb_dist
+                            + ratio
+                            + ratio * penalty * (1 - emb_dist)
+                            - relief_factor * ratio * (1 - emb_dist)
+                        )
+                        cache_by_key[key] = (numpy.float16(mixed), int(embedded[1]))
+                    else:
+                        embedded = DistanceCalculator.embed_segment(
+                            center_quick, (idx, seg_len, seg_vals), method
+                        )
+                        norm_inner = norm_factor(method, center_len, domain)
+                        ratio = (seg_len - center_len) / seg_len
+                        penalty = center_len / seg_len ** 2
+                        emb_dist = embedded[2][2] * norm_inner
+                        mixed = (
+                            (1 - ratio) * emb_dist
+                            + ratio
+                            + ratio * penalty * (1 - emb_dist)
+                            - relief_factor * ratio * (1 - emb_dist)
+                        )
+                        cache_by_key[key] = (numpy.float16(mixed), -int(embedded[1]))
+                distances_and_offsets.append(cache_by_key[key])
+            return distances_and_offsets
         else:
             center = self.medoid
 
