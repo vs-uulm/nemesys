@@ -333,3 +333,59 @@ class TestRelocatePCANumericalStabilityAndEndianness:
 
         rel_le = pca_le.relocate_offsets(conditionA=False, conditionE1=False, conditionE2=False, conditionF=False, conditionG=True)
         assert 3 in rel_le
+
+    def test_build_context_distance_calculator_matches_delegating_dc(self):
+        from nemere.core.message import RawMessage
+        from nemere.inference.analyzers import Value
+        from nemere.inference.segments import MessageSegment, HelperSegment
+        from nemere.inference.templates import DelegatingDC
+
+        payloads = [
+            b"\x00\x00\x00\x00",
+            b"\x01\x02\x03\x04\x05\x06",
+            b"\x01\x02\x03\x04\x05\x06",  # duplicate
+            b"\x10\x20",
+            b"\x00\x00",
+            b"\xff\x00\xaa\x55\x11",
+            b"\x10\x20\x30\x40",
+            b"\x00\x05\x00",
+        ]
+        segs = []
+        for p in payloads:
+            an = Value(RawMessage(p))
+            segs.append(MessageSegment(an, 0, len(p)))
+
+        ctx = FieldTypeContext(segs)
+        pca = RelocatePCA(ctx)
+
+        fast_dc = pca._build_context_distance_calculator(method='canberra')
+
+        # Build reference via standard DelegatingDC
+        helper_segments = []
+        for seg in ctx.base_segments:
+            h = HelperSegment(seg.analyzer, seg.offset, seg.length)
+            h.length = ctx.max_len
+            h.values = tuple(float(v) for v in ctx.padded_values(seg))
+            helper_segments.append(h)
+        ref_dc = DelegatingDC(helper_segments, manipulateChars=False)
+
+        assert fast_dc.distance_matrix.shape == ref_dc.distance_matrix.shape
+        np.testing.assert_allclose(
+            fast_dc.distance_matrix.astype(np.float64),
+            ref_dc.distance_matrix.astype(np.float64),
+            rtol=0,
+            atol=1e-3,
+        )
+        assert np.array_equal(fast_dc.distance_matrix, fast_dc.distance_matrix.T)
+        assert len(fast_dc.segments) == len(ref_dc.segments)
+        for seg in ctx.base_segments:
+            for other in ctx.base_segments:
+                assert np.isclose(
+                    float(fast_dc.pair_distance(seg, other)),
+                    float(ref_dc.pair_distance(
+                        helper_segments[ctx.base_segments.index(seg)],
+                        helper_segments[ctx.base_segments.index(other)],
+                    )),
+                    atol=1e-3,
+                )
+

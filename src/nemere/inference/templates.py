@@ -2887,11 +2887,7 @@ class DelegatingDC(DistanceCalculator):
         super().__init__(filtered_segments, reliefFactor=reliefFactor, manipulateChars=manipulateChars)
 
         # assert symmetric matrix
-        for row_idx in range(self.distance_matrix.shape[0]):
-            for col_idx in range(self.distance_matrix.shape[1]):
-                if self.distance_matrix[row_idx, col_idx] != self.distance_matrix[col_idx, row_idx]:
-                    print("NOK", row_idx, col_idx)
-                assert self.distance_matrix[row_idx, col_idx] == self.distance_matrix[col_idx, row_idx]
+        assert numpy.array_equal(self.distance_matrix, self.distance_matrix.T)
 
 
 

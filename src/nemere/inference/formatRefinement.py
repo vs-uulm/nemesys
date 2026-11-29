@@ -1338,14 +1338,15 @@ class RelocatePCA(object):
         for each base segment in self._similarSegments, and return a DistanceCalculator wrapper whose
         segments map back to the original MessageSegments.
         """
+        import time
         from nemere.inference.segments import HelperSegment
-        from nemere.inference.templates import DelegatingDC
+        from nemere.inference.templates import DelegatingDC, MemmapDC
 
         base_segments = list(self._similarSegments.base_segments)
         max_len = self._similarSegments.max_len
         helper_segments = list()
         helper_to_orig = dict()
-        for idx, seg in enumerate(base_segments):
+        for seg in base_segments:
             padded = tuple(float(v) for v in self._similarSegments.padded_values(seg))
             helper = HelperSegment(seg.analyzer, seg.offset, seg.length)
             helper.length = max_len
@@ -1353,8 +1354,70 @@ class RelocatePCA(object):
             helper_segments.append(helper)
             helper_to_orig[helper] = seg
 
-        # Compute distances using DelegatingDC in the aligned equal-length space (without char manipulation on helpers)
-        context_dc = DelegatingDC(helper_segments, manipulateChars=False)
+        if method == 'canberra' and len(helper_segments) > 0:
+            start_time = time.time()
+            unique_segments, deduplicating_templates, rep_map = DelegatingDC._templates_for_duplicates(
+                helper_segments
+            )
+            filtered_segments = unique_segments + deduplicating_templates
+            n = len(filtered_segments)
+            dist_mat = MemmapDC.large_filled((n, n), filler=0)
+
+            if n > 1 and max_len > 0:
+                vals = numpy.array([seg.values for seg in filtered_segments], dtype=numpy.float64)
+                is_nan = numpy.isnan(vals)
+                block = 256
+                for i0 in range(0, n, block):
+                    i1 = min(i0 + block, n)
+                    va = vals[i0:i1, None, :]
+                    na = is_nan[i0:i1, None, :]
+                    for j0 in range(i0, n, block):
+                        j1 = min(j0 + block, n)
+                        vb = vals[None, j0:j1, :]
+                        nb = is_nan[None, j0:j1, :]
+
+                        valid = (~na) & (~nb)
+                        mismatched = na ^ nb
+                        compared_len = (valid | mismatched).sum(axis=2)
+
+                        a_clean = numpy.where(valid, va, 0.0)
+                        b_clean = numpy.where(valid, vb, 0.0)
+                        denom = numpy.abs(a_clean) + numpy.abs(b_clean)
+                        num = numpy.abs(a_clean - b_clean)
+                        term = numpy.divide(num, denom, out=numpy.zeros_like(num), where=denom > 0)
+                        dist_sum = term.sum(axis=2) + mismatched.sum(axis=2)
+                        # Matches _calc_canberra_distance_with_nan * norm_factor('canberra', max_len):
+                        # (dist_sum * (max_len / compared_len)) * (1 / max_len) == dist_sum / compared_len
+                        norm_dist = numpy.divide(
+                            dist_sum, compared_len, out=numpy.zeros_like(dist_sum), where=compared_len > 0
+                        )
+                        block_f16 = norm_dist.astype(numpy.float16)
+                        dist_mat[i0:i1, j0:j1] = block_f16
+                        if i0 != j0:
+                            dist_mat[j0:j1, i0:i1] = block_f16.T
+                numpy.fill_diagonal(dist_mat, 0)
+
+            pair_count = n * (n - 1) // 2 if n > 1 else n
+            print("Calculated distances for {} segment pairs in {:.2f} seconds.".format(
+                pair_count, time.time() - start_time
+            ))
+
+            context_dc = object.__new__(DelegatingDC)
+            context_dc._relief_factor = 0.33
+            context_dc._offset_cutoff = DistanceCalculator.offset_cutoff
+            context_dc._method = method
+            context_dc.threshold_function = DistanceCalculator.neutral_threshold
+            context_dc.threshold_args = {}
+            context_dc._offsets = dict()
+            context_dc._distances = dist_mat
+            context_dc._quick_segments = [
+                (idx, seg.length, tuple(seg.values)) for idx, seg in enumerate(filtered_segments)
+            ]
+            context_dc._segments = filtered_segments
+            context_dc.representative_map = rep_map
+        else:
+            # Compute distances using DelegatingDC in the aligned equal-length space (without char manipulation on helpers)
+            context_dc = DelegatingDC(helper_segments, manipulateChars=False)
 
         # Remap representative references from HelperSegments back to the original MessageSegments
         remapped_segments = list()
