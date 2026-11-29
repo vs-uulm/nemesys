@@ -225,15 +225,10 @@ class EntropyMerger(Merger):
     """
 
     # min entropy above which consecutive segments are merged if both have an n-gram entropy higher than this.
-    consecutive_entropies_thresh = 0.5
-    consecutive_entropies_diff_thresh = 0.2
+    consecutive_entropies_thresh = 0.7
+    consecutive_entropies_diff_thresh = 0.05
     # min entropy of the congruence between two segments beginnings above which merging is allowed.
-    congruence_entropies_thresh = 0.8
-
-    # # conservative thresholds: minimal or change, improves as well as reduces quality.
-    # consecutiveEntropiesThresh = 0.7
-    # consecutiveEntropiesDiffThresh = 0.05
-    # congruenceEntropiesThresh = 0.95
+    congruence_entropies_thresh = 0.95
 
     def condition(self, segl: MessageSegment, segr: MessageSegment):
         """
@@ -259,10 +254,11 @@ class EntropyMerger(Merger):
         subsequent segments look random within themselves, but their start is discernible, like counters or timestamps
         that have similar most signiﬁcant bits. To prevent merging those, we bit-wise XOR subsequent segments and
         calculate the local entropy for this combination. We merge consecutive segments if the local entropy of both
-        segments is greater than EntropyMerger.congruenceEntropiesThresh,
-        their entropy diﬀerence is below EntropyMerger.consecutiveEntropiesDiffThresh,
-        and the entropy of the XOR congruence between both segments’ beginnings is greater than 0.95.
-        The thresholds are conservative in that they where empirically determined using our test traces
+        segments is greater than EntropyMerger.consecutive_entropies_thresh,
+        their entropy diﬀerence is below EntropyMerger.consecutive_entropies_diff_thresh,
+        and the entropy of the XOR congruence between both segments’ beginnings is greater than
+        EntropyMerger.congruence_entropies_thresh (0.95).
+        The thresholds are conservative in that they were empirically determined using our test traces
         to minimize false positives.
 
         :param segl: left segment
@@ -276,8 +272,7 @@ class EntropyMerger(Merger):
         segrRandomEnough = eobr > EntropyMerger.consecutive_entropies_thresh
         congruenceRandomEnough = entropy_of_xor(segl.bytes, segr.bytes) > EntropyMerger.congruence_entropies_thresh
         consecutiveRandomEnough = diff < EntropyMerger.consecutive_entropies_diff_thresh
-        clearToMerge = (consecutiveRandomEnough and seglRandomEnough and segrRandomEnough and congruenceRandomEnough) \
-                       or diff < 0.01
+        clearToMerge = consecutiveRandomEnough and seglRandomEnough and segrRandomEnough and congruenceRandomEnough
         return clearToMerge
 
 

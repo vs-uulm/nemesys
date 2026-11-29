@@ -152,6 +152,22 @@ class TestEntropyMerger(unittest.TestCase):
         self.assertEqual(merged[1].bytes, rand1 + rand2)
         self.assertEqual(merged[2], s_zero2)
 
+    def test_entropy_merger_does_not_merge_equal_low_entropy_segments(self):
+        # Two adjacent identical/low-entropy structured fields (diff == 0 < 0.01) must NOT merge
+        data = b"\x00\x00\x00\x00\x01\x02\x01\x02"
+        msg = RawMessage(data)
+        ana = Value(msg)
+
+        segs = [
+            MessageSegment(ana, 0, 2),
+            MessageSegment(ana, 2, 2),
+            MessageSegment(ana, 4, 2),
+            MessageSegment(ana, 6, 2),
+        ]
+        merged = EntropyMerger(segs).merge()
+        self.assertEqual(len(merged), 4)
+        self.assertEqual(merged, segs)
+
 
 class TestFrequencyRiseMerger(unittest.TestCase):
     def test_frequency_rise_merger_big_endian(self):
@@ -345,6 +361,34 @@ class TestCropChars(unittest.TestCase):
         self.assertEqual(blended[0].bytes, b"\x01\x02\x03\x04")
         self.assertEqual(blended[1].bytes, b"SAMPLE_TEXT")
         self.assertEqual(blended[2].bytes, b"\x05\x06\x07\x08")
+
+    def test_crop_chars_trims_trailing_ctrl_preserves_null_terminator_and_rejects_short_padded(self):
+        from nemere.inference.fieldTypeLibrary import BinaryProtocolsFieldTypeRecognizer
+
+        # 1. Trailing non-null control bytes (\x11\x03) are trimmed instead of absorbed
+        msg_ctrl = RawMessage(b"\xff\xff\x08blue4.ex\x11\x03\xff\xff")
+        rec_ctrl = BinaryProtocolsFieldTypeRecognizer(Value(msg_ctrl)).chars_in_message()
+        self.assertEqual(len(rec_ctrl), 1)
+        self.assertEqual(rec_ctrl[0].to_segment().bytes, b"\x08blue4.ex")
+
+        # 2. DNS-style leading length prefix and trailing \x00 root terminator are preserved
+        qname = b"\x07example\x03com\x00"
+        msg_dns = RawMessage(b"\xff\xff" + qname + b"\xff\xff")
+        rec_dns = BinaryProtocolsFieldTypeRecognizer(Value(msg_dns)).chars_in_message()
+        self.assertEqual(len(rec_dns), 1)
+        self.assertEqual(rec_dns[0].to_segment().bytes, qname)
+
+        # 3. Null-padded short binary field (< 6 non-zero bytes) is rejected
+        msg_bin = RawMessage(b"\xff\xff\x00[\x06C/\x00\x00\xff\xff")
+        rec_bin = BinaryProtocolsFieldTypeRecognizer(Value(msg_bin)).chars_in_message()
+        self.assertEqual(rec_bin, [])
+
+        # 4. UTF-16LE string with alternating nulls is preserved
+        utf16 = b"h\x00e\x00l\x00l\x00o\x00"
+        msg_u16 = RawMessage(b"\xff\xff" + utf16 + b"\x00\xff\xff")
+        rec_u16 = BinaryProtocolsFieldTypeRecognizer(Value(msg_u16)).chars_in_message()
+        self.assertEqual(len(rec_u16), 1)
+        self.assertTrue(rec_u16[0].to_segment().bytes.startswith(utf16))
 
 
 if __name__ == "__main__":

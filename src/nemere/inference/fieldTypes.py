@@ -324,6 +324,7 @@ class ValueFieldTypeRecognizer(ABC):
 
         :return: list of recognized char sequences with the constant confidence of 0.2
         """
+        from nemere.inference.formatRefinement import is_printable_char
         from nemere.inference.segmentHandler import is_extended_char_seq
 
         confidence = 0.2
@@ -354,10 +355,40 @@ class ValueFieldTypeRecognizer(ABC):
                         break
                 chunkLen = minLen + add2len - 1
                 chunk = self.message.data[offset:offset + chunkLen]
-                if is_extended_char_seq(chunk, minLen=6):
-                    recognizedChars.append(
-                        RecognizedField(self.message, BaseTypeMemento("chars", chunkLen), offset, confidence))
-                    offset += minLen + add2len
+                if is_extended_char_seq(chunk, minLen=minLen):
+                    core = chunk.strip(b"\x00")
+                    is_utf16 = (
+                        len(core) >= 3
+                        and core.count(b"\x00") >= len(core) // 3
+                        and b"\x00\x00" not in core
+                    )
+                    if not is_utf16:
+                        start = 0
+                        end = len(chunk)
+                        # Strip leading null padding (never a valid length prefix), keep trailing \x00 terminators,
+                        # and trim trailing non-null control bytes so strings do not swallow subsequent binary fields.
+                        while start < end and chunk[start] == 0:
+                            start += 1
+                        while end > start and chunk[end - 1] != 0 and not is_printable_char(chunk[end - 1]):
+                            end -= 1
+                        sub = chunk[start:end]
+                        if (
+                            len(sub) >= minLen
+                            and sum(1 for c in sub if c != 0) >= minLen
+                            and is_extended_char_seq(sub, minLen=minLen)
+                        ):
+                            recognizedChars.append(
+                                RecognizedField(self.message, BaseTypeMemento("chars", len(sub)), offset + start, confidence))
+                            offset += minLen + add2len
+                        else:
+                            offset += 1
+                    else:
+                        if sum(1 for c in chunk if is_printable_char(c)) >= minLen // 2:
+                            recognizedChars.append(
+                                RecognizedField(self.message, BaseTypeMemento("chars", chunkLen), offset, confidence))
+                            offset += minLen + add2len
+                        else:
+                            offset += 1
                 else:
                     offset += 1
             else:
