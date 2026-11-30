@@ -22,7 +22,7 @@ from nemere.inference.templates import Template, TypedTemplate, FieldTypeTemplat
 from nemere.core.evaluationHelpers import StartupFilecheck, reportFolder, seg_is_typed, unknown, write_run_metadata
 from nemere.core.loader import SpecimenLoader
 from nemere.validation.clusterInspector import SegmentClusterCauldron
-from nemere.validation.dissectorMatcher import FormatMatchScore, MessageComparator, DissectorMatcher, BaseDissectorMatcher
+from nemere.validation.dissectorMatcher import FormatMatchScore, MessageComparator, BaseDissectorMatcher
 from nemere.visualization.simplePrint import FieldtypeComparingPrinter, ComparingPrinter
 
 
@@ -107,9 +107,7 @@ def write_and_print_fms_report(
     Compute FMS for segmented messages, write the FMS report files to ``folder``,
     and print a concise console summary (min/mean/max and match counts).
     """
-    from nemere.inference.segmentHandler import symbols_from_segments
-
-    message_to_quality = DissectorMatcher.symbol_list_fms(comparator, symbols_from_segments(segmented_messages))
+    message_to_quality = BaseDissectorMatcher.segment_list_fms(comparator, segmented_messages)
     write_report(message_to_quality, runtime, comparator, inference_title, folder)
     exact_count, off_by_one_count, off_by_more_count, true_bound_count = count_matches(message_to_quality.values())
     min_mean_max = get_min_mean_max_fms([round(match_score.score, 3) for match_score in message_to_quality.values()])

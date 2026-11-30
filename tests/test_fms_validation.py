@@ -18,7 +18,6 @@ from nemere.inference.segments import MessageSegment
 from nemere.validation.dissectorMatcher import (
     MessageComparator,
     BaseDissectorMatcher,
-    DissectorMatcher,
     MatrixList,
     MessageScoreStatistics,
     print_result_matrix,
@@ -143,19 +142,18 @@ class TestFMSValidation(unittest.TestCase):
             fms = dm.calc_fms()
             self.assertTrue(0.0 <= fms.score <= 1.0, f"Score out of bounds: {fms.score}")
 
-    def test_symbol_dissector_matcher_fallback(self):
-        """DissectorMatcher handles symbol field inference matching."""
-        sample_msg = self.messages[0]
-        # Inferred symbol containing whole message
-        field = Field(Raw(nbBytes=len(sample_msg.data)), name="FullField")
-        symbol = Symbol(fields=[field], messages=[sample_msg], name="Sym")
+    def test_segment_list_fms(self):
+        """BaseDissectorMatcher.segment_list_fms computes FMS for each segmented message."""
+        sample_msgs = self.messages[:3]
+        segmented = [segmentOnePerMsg(m) for m in sample_msgs]
 
-        dm = DissectorMatcher(self.comparator, symbol)
-        fms_list = dm.calc_fms()
-        self.assertEqual(len(fms_list), 1)
-        fms = fms_list[0]
-        self.assertEqual(fms.inferred_count, 0)
-        self.assertIsNotNone(fms.score)
+        msg_fms = BaseDissectorMatcher.segment_list_fms(self.comparator, segmented)
+        self.assertEqual(list(msg_fms.keys()), sample_msgs)
+        for msg in sample_msgs:
+            fms = msg_fms[msg]
+            self.assertIs(fms.message, msg)
+            self.assertEqual(fms.inferred_count, 0)
+            self.assertIsNotNone(fms.score)
 
     def test_matrix_list_and_fms_statistics(self):
         """Test MatrixList formatting, MessageScoreStatistics, and scoring helpers."""
@@ -168,11 +166,11 @@ class TestFMSValidation(unittest.TestCase):
         self.assertIn("1", ml_str)
         self.assertIn("2", ml_str)
 
-        # Build symbol and compute symbolListFMS
+        # Build symbol and compute segment_list_fms
         sample_msg = self.messages[0]
         field = Field(Raw(nbBytes=len(sample_msg.data)), name="FullField")
         symbol = Symbol(fields=[field], messages=[sample_msg], name="Sym")
-        msg_fms = DissectorMatcher.symbol_list_fms(self.comparator, [symbol])
+        msg_fms = BaseDissectorMatcher.segment_list_fms(self.comparator, [segmentOnePerMsg(sample_msg)])
 
         # Test MessageScoreStatistics
         mss = MessageScoreStatistics(self.comparator)
@@ -243,8 +241,8 @@ class TestFMSValidation(unittest.TestCase):
             self.assertEqual(int(rows[1][truebound_idx]), trueboundcount)
 
 
-class TestDissectorMatcherUnit(unittest.TestCase):
-    """Self-contained unit tests for MessageComparator and DissectorMatcher without PCAP dependencies."""
+class TestBaseDissectorMatcherUnit(unittest.TestCase):
+    """Self-contained unit tests for MessageComparator and BaseDissectorMatcher without PCAP dependencies."""
 
     def test_lookup_values_for_field_name_with_message_subset(self):
         """MessageComparator.lookupValues4FieldName restricts results when messages are supplied."""
@@ -270,18 +268,17 @@ class TestDissectorMatcherUnit(unittest.TestCase):
         self.assertEqual(mc.lookup_values_for_field_name("dns.id", messages=[raw2]), ["0002"])
         self.assertEqual(mc.lookup_values_for_field_name("dns.id", messages=[]), [])
 
-    def test_dissector_matcher_calc_fms_independent_per_symbol_message(self):
-        """DissectorMatcher.calcFMS computes an independent FormatMatchScore for each message in a Symbol."""
+    def test_segment_list_fms_independent_per_message(self):
+        """BaseDissectorMatcher.segment_list_fms computes an independent FormatMatchScore for each message."""
         from unittest.mock import MagicMock
         from nemere.core.message import RawMessage
-        from nemere.validation.dissectorMatcher import DissectorMatcher
 
-        # Two 8-byte messages in the same symbol with different true formats
+        # Two 8-byte messages with identical inferred boundaries [2, 4, 8] but different true formats
         raw1, raw2 = RawMessage(b"\x01" * 8), RawMessage(b"\x02" * 8)
         msg1, msg2 = RawMessage(b"\x01" * 8), RawMessage(b"\x02" * 8)
 
-        # msg1 true field lengths: [2, 2, 4] (ends [2, 4, 8]) -> matches inferred [2, 2, 4] exactly (FMS == 1.0)
-        # msg2 true field lengths: [4, 4] (ends [4, 8]) -> differs from inferred [2, 2, 4] (FMS < 1.0)
+        # msg1 true field lengths: [2, 2, 4] (ends [2, 4, 8]) -> matches inferred [2, 4, 8] exactly (FMS == 1.0)
+        # msg2 true field lengths: [4, 4] (ends [4, 8]) -> differs from inferred [2, 4, 8] (FMS < 1.0)
         tformat1 = [("a", 2), ("b", 2), ("c", 4)]
         tformat2 = [("x", 4), ("y", 4)]
 
@@ -296,20 +293,52 @@ class TestDissectorMatcherUnit(unittest.TestCase):
         mc.messages = mc._specimens.message_pool
         mc.debug = False
 
-        symbol = MagicMock()
-        symbol.name = "Sym"
-        symbol.messages = [msg1, msg2]
-        symbol.get_message_cells.return_value = {
-            msg1: [b"\x01\x01", b"\x01\x01", b"\x01\x01\x01\x01"],
-            msg2: [b"\x02\x02", b"\x02\x02", b"\x02\x02\x02\x02"],
-        }
+        segs1 = segmentFixedOffsets(msg1, [2, 4])
+        segs2 = segmentFixedOffsets(msg2, [2, 4])
 
-        fms_by_msg = DissectorMatcher.symbol_list_fms(mc, [symbol])
-        self.assertEqual(set(fms_by_msg.keys()), {msg1, msg2})
+        fms_by_msg = BaseDissectorMatcher.segment_list_fms(mc, [segs1, segs2])
+        self.assertEqual(list(fms_by_msg.keys()), [msg1, msg2])
         self.assertIs(fms_by_msg[msg1].message, msg1)
         self.assertIs(fms_by_msg[msg2].message, msg2)
         self.assertAlmostEqual(fms_by_msg[msg1].score, 1.0, places=5)
         self.assertLess(fms_by_msg[msg2].score, 1.0)
+
+    def test_gapped_and_unsorted_segments(self):
+        """BaseDissectorMatcher supports gapped (leading/interior/trailing) and unsorted segment sequences."""
+        from unittest.mock import MagicMock
+        from nemere.core.message import RawMessage
+
+        msg = RawMessage(b"\xaa" * 10)
+        analyzer = NoneAnalysis(msg)
+
+        # True format has field ends [2, 5, 7, 10]
+        pm = MagicMock()
+        pm.get_type_sequence.return_value = [("a", 2), ("b", 3), ("c", 2), ("d", 3)]
+
+        mc = object.__new__(MessageComparator)
+        mc._dissections = {msg: pm}
+        mc._specimens = MagicMock()
+        mc._specimens.message_pool = {msg: msg}
+        mc.messages = mc._specimens.message_pool
+        mc.debug = False
+
+        # Interior gap (2..5) and trailing gap (7..10), given in reverse (unsorted) order
+        seg_first = MessageSegment(analyzer, 0, 2)
+        seg_second = MessageSegment(analyzer, 5, 2)
+        dm = BaseDissectorMatcher(mc, [seg_second, seg_first])
+        self.assertEqual(dm.inferred_fields, [0, 2, 5, 7, 10])
+        fms = dm.calc_fms()
+        self.assertAlmostEqual(fms.score, 1.0, places=5)
+        self.assertEqual(fms.exact_matches, [2, 5, 7])
+        self.assertEqual(fms.symbol, [seg_first, seg_second])
+
+        # Leading gap (0..3) and trailing gap (7..10)
+        pm_lead = MagicMock()
+        pm_lead.get_type_sequence.return_value = [("a", 3), ("b", 4), ("c", 3)]
+        mc._dissections = {msg: pm_lead}
+        dm_lead = BaseDissectorMatcher(mc, [MessageSegment(analyzer, 3, 4)])
+        self.assertEqual(dm_lead.inferred_fields, [0, 3, 7, 10])
+        self.assertAlmostEqual(dm_lead.calc_fms().score, 1.0, places=5)
 
     def test_near_matches_excludes_message_boundaries(self):
         """near_matches and inferred_in_dissector_scopes exclude message start (0) and end (msglen)."""

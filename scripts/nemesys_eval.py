@@ -44,7 +44,7 @@ from nemere.inference.pipeline import (
 )
 from nemere.inference.segmentHandler import symbols_from_segments
 from nemere.inference.templates import ClusterAutoconfException
-from nemere.validation.dissectorMatcher import DissectorMatcher, MessageComparator
+from nemere.validation.dissectorMatcher import BaseDissectorMatcher, MessageComparator
 from nemere.visualization.evalPlotter import (
     plot_component_analysis,
     plot_field_deviation_heatmap,
@@ -252,7 +252,7 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
     comparator.pprint_interleaved(refinedSymbols)
 
     print("Calculate FMS...")
-    message2quality = DissectorMatcher.symbol_list_fms(comparator, refinedSymbols)
+    message2quality = BaseDissectorMatcher.segment_list_fms(comparator, direct.refined_messages)
     quality2messages = reportWriter.map_qualities_to_messages(message2quality)
     msg2analyzer = {segs[0].message: segs[0].analyzer for segs in direct.refined_messages}
     minmeanmax = reportWriter.get_min_mean_max_fms([round(q.score, 3) for q in message2quality.values()])
@@ -304,7 +304,7 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
         if has_refinement:
             raw_title = direct.inference_title + "_withoutRefinement"
             reportWriter.write_report(
-                DissectorMatcher.symbol_list_fms(comparator, symbols),
+                BaseDissectorMatcher.segment_list_fms(comparator, direct.raw_messages),
                 direct.segmentation_time,
                 comparator,
                 raw_title,
@@ -345,12 +345,10 @@ def _run_deviation_plot(args: argparse.Namespace) -> int:
     )
     print(f"Segmented and refined in {direct.refinement_time:.3f}s")
 
-    refinedSymbols = symbols_from_segments(direct.refined_messages)
-
     plot_field_deviation_heatmap(
         specimens,
         comparator,
-        refinedSymbols,
+        direct.refined_messages,
         direct.inference_title,
         columns=args.columns,
         interactive=args.interactive,
@@ -360,7 +358,7 @@ def _run_deviation_plot(args: argparse.Namespace) -> int:
     if args.interactive:
         import IPython
 
-        print("Available variables: specimens, comparator, refinedSymbols")
+        print("Available variables: specimens, comparator, direct")
         IPython.embed()
 
     return 0

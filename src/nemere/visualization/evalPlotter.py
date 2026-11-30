@@ -14,9 +14,9 @@ import matplotlib.ticker as ticker
 import numpy
 
 from nemere.core.loader import BaseLoader
-from nemere.core.symbol import Symbol
 from nemere.inference.analyzers import BitCongruenceDeltaGauss, MessageAnalyzer
 from nemere.inference.formatRefinement import RelocatePCA
+from nemere.inference.segments import MessageSegment
 from nemere.validation.dissectorMatcher import MessageComparator
 from nemere.visualization.multiPlotter import MultiMessagePlotter
 from nemere.visualization.singlePlotter import SingleMessagePlotter
@@ -191,7 +191,7 @@ def plot_min_mean_max_signals(
 def plot_field_deviation_heatmap(
     specimens: BaseLoader,
     comparator: MessageComparator,
-    refined_symbols: Sequence[Symbol],
+    segmented_messages: Sequence[Sequence[MessageSegment]],
     inference_title: str,
     *,
     columns: int = 2,
@@ -200,7 +200,7 @@ def plot_field_deviation_heatmap(
 ) -> None:
     """
     Plot the WOOT 2018 field-boundary deviation histogram (aligned to abstracted true
-    field ends via ``SingleMessagePlotter.heatMapFieldComparison``) formatted for either
+    field ends via ``SingleMessagePlotter.heat_map_field_comparison``) formatted for either
     a 1-column USENIX figure (``columns=1``) or a sideways 2-column figure (``columns=2``).
     """
     if columns == 1:
@@ -211,5 +211,5 @@ def plot_field_deviation_heatmap(
     smp = SingleMessagePlotter(specimens, "distances-distribution_" + inference_title, interactive)
     plt.tick_params(labelsize=7)
     plt.xlabel("Aligned Byte Position", fontdict={"fontsize": 7})
-    smp.heat_map_field_comparison(comparator, list(refined_symbols))
+    smp.heat_map_field_comparison(comparator, segmented_messages)
     smp.write_or_show_figure(plotfolder=plot_folder)

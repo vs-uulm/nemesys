@@ -1,15 +1,14 @@
 """
-DissectorMatcher, FormatMatchScore, and MessageComparator
+BaseDissectorMatcher, FormatMatchScore, and MessageComparator
 
 Methods to comparison of a list of messages' inferences and their dissections
 and match a message's inference with its dissector in different ways.
 """
 import warnings
 from abc import ABC, abstractmethod
-from itertools import chain
 from typing import List, Tuple, Dict, Iterable, Generator, Optional, Union, Sequence
 from collections import OrderedDict
-import copy, math, numpy
+import math, numpy
 
 from nemere.core.message import L2NetworkMessage, AbstractMessage, RawMessage
 from nemere.core import LINKTYPES
@@ -18,9 +17,8 @@ from nemere.validation.dissectionHandler import DissectionHandler
 from nemere.validation.legacy.messageParser import DirectParsedMessage
 from nemere.validation.parsedMessage import ParsedMessage
 from nemere.inference.segments import MessageSegment, TypedSegment
-import nemere.visualization.bcolors as bcolors
 
-from nemere.core.symbol import Symbol, Field, Raw, TypeEncodingFunction, HexaString
+from nemere.core.symbol import Symbol
 
 
 class FormatMatchScore(object):
@@ -675,8 +673,11 @@ class BaseDissectorMatcher(AbstractDissectorMatcher):
         """
         Prepares matching of one message's (or message type's) inference with its dissector.
 
+        Supports unsorted and/or gapped segment sequences by sorting segments by offset and
+        including both start and end offsets of every segment as inferred boundaries.
+
         :param mc: the object holding the low level message and dissection information
-        :param messageSegments: Message in segments from inference to match in offset order,
+        :param messageSegments: Message in segments from inference to match.
             The corresponding dissection is implicit by the message.
         """
         assert len(messageSegments) > 0, "messageSegments must not be empty"
@@ -684,179 +685,37 @@ class BaseDissectorMatcher(AbstractDissectorMatcher):
         assert all(messageSegments[0].message == seg.message for seg in messageSegments)
         super().__init__(mc, messageSegments[0].message)
 
-        self.__messageSegments = messageSegments
-        """Message in segments from inference"""
-        self._inferredFields = [0] + [seg.next_offset for seg in messageSegments]
-        if self._inferredFields[-1] < len(self._message.data):
-            self._inferredFields += [len(self._message.data)]
+        self.__messageSegments = sorted(messageSegments, key=lambda seg: (seg.offset, seg.next_offset))
+        """Message in segments from inference (sorted by offset)"""
+        msglen = len(self._message.data)
+        boundaries = {0, msglen}
+        for seg in self.__messageSegments:
+            boundaries.add(seg.offset)
+            boundaries.add(seg.next_offset)
+        self._inferredFields = sorted(boundaries)
 
     def calc_fms(self) -> FormatMatchScore:
         fms = super().calc_fms()
-        fms.symbol = self.__messageSegments   # sets the list of segments instead of a Netzob Symbol
+        fms.symbol = self.__messageSegments   # sets the list of segments instead of a Symbol
         return fms
 
-
-class DissectorMatcher(AbstractDissectorMatcher):
-    """
-    Incorporates methods to match a message's inference with its dissector in different ways.
-
-    Dissections been are done by MessageComparator so this class does not need direct interaction
-    with tshark nor any knowledge of layer and failOnUndissectable.
-    """
-
-    def __init__(self, mc: MessageComparator, inferredSymbol: Symbol, message: AbstractMessage=None):
-        """
-        Prepares matching of one message's (or message type's) inference with its dissector.
-
-        :param mc: the object holding the low level message and dissection information
-        :param inferredSymbol: Symbol from inference to match, The corresponding dissection is implicit by the message.
-        :param message: If not given, uses the first message in the inferredSymbol, otherwise this message is used
-            to determine a dissection and a instantiation of the inference for comparison.
-        """
-        """L4 Message"""
-        if message:
-            assert message in inferredSymbol.messages
-        else:
-            assert len(inferredSymbol.messages) > 0
-            message = inferredSymbol.messages[0]
-        super().__init__(mc, message)
-
-        self._inferredSymbol = inferredSymbol
-        """Symbol from inference"""
-        self._inferredFields, self._dissectionFields = self._inferred_and_true_field_ends(inferredSymbol)
-
-    def _inferred_and_true_field_ends(self, nsymbol: Symbol, tformat: List[Tuple]=None) \
-            -> Tuple[List[int],List[int]]:
-        """
-        Determines the field ends of an inferred Symbol
-        and the true field ends for the selected message in the Symbol
-        (probably filtering the messages in the Symbol according to a specific given true format).
-
-        :param nsymbol: a symbol
-        :param tformat: the format tuple (see LabelMessages.dissectAndLabel()).
-            If not given, determines and uses the true format of self._message (or the first message in nsymbol).
-
-        :return: inferred field ends; true field ends
-        """
-        # Fallback, which uses the matcher's message (defaulting to the first message in the symbol)
-        if tformat is None:
-            if self.debug:
-                print("Determine true formats for symbol via tshark...")
-            # get the raw message for the selected layer 5 message in nsymbol and dissect
-            samplemessage = self._message if self._message in nsymbol.messages else nsymbol.messages[0]
-            tformat = list(self._comparator.dissections[self._comparator.messages[samplemessage]])
-        else:
-            l2msgs = {self._comparator.messages[msg]: msg for msg in nsymbol.messages}
-            tformats = {k: self._comparator.dissections[k] for k in l2msgs.keys()}
-            samplemessage = None  # initialize to later check on it
-            # get a sample for the tformat
-            for m, tf in tformats.items():
-                if tf == tformat:
-                    samplemessage = l2msgs[m]  # Take the first message of this tformat.
-                    break
-            if not samplemessage:
-                raise ValueError("No sample message could be determined.")
-
-        #####
-        # prepare dissection for message symbol.messages[0]
-        # true format, only one message contained here
-        #
-        # basic idea:
-        #   format (list of byte lengths)
-        #   ---.
-        #       `> Packet
-        #             ---. message
-        #                 `> (list of field values)
-        # print ", ".join([str(fieldlength) for sfieldtype, fieldlength in sformats[0]])
-        tfields = []
-        offset = 0
-        counter = 0
-        tfieldlengths = [ fieldlength for sfieldtype, fieldlength in tformat ]
-        for fieldlength in tfieldlengths:
-            # By reduceBitsToBytes we don't consider fields smaller than one byte
-            tfields.append(Field(Raw(nbBytes=fieldlength), name='Field{:02d}'.format(counter)))
-            counter += 1
-            offset += fieldlength
-
-        if self.debug:
-            ssymbol = Symbol(name="Tshark Dissection", fields=tfields, messages=[samplemessage])
-            ssymbol.add_encoding_function(TypeEncodingFunction(HexaString))
-            print(bcolors.HEADER + "Tshark Dissection:" + bcolors.ENDC)
-            print(ssymbol)
-
-        #####
-        # prepare inferred format
-        # fist, make a copy of nsymbol to only retain the first message
-        if self.debug:
-            ncsymbol = Symbol(copy.deepcopy(nsymbol.fields), nsymbol.messages, name=nsymbol.name)
-            ncsymbol.clear_encoding_functions()
-            ncsymbol.add_encoding_function(TypeEncodingFunction(HexaString))
-            ncsymbol.clear_messages()
-            ncsymbol.messages = [samplemessage]
-            print("\n{}Inference:{}".format(bcolors.HEADER, bcolors.ENDC))
-            print(ncsymbol)
-
-        #####
-        # Lists of inferred and dissector field end indices in byte within message:
-        # determine the indices of the field ends in the message byte sequence
-        nfieldends = MessageComparator.field_ends_per_symbol(nsymbol, samplemessage)
-        tfieldends = MessageComparator.field_ends_from_length(tfieldlengths)
-
-        if self.debug:
-            print("\n" + bcolors.HEADER + "Compare inference and dissector..." + bcolors.ENDC)
-            print("Tshark   Field Ends " + str(tfieldends))
-            print("Inferred Field Ends " + str(nfieldends))
-
-        return nfieldends, tfieldends
-
-    def calc_fms(self):
-        fmslist = list()
-        for msg in self._inferredSymbol.messages:
-            if msg == self._message:
-                fms = super().calc_fms()
-            else:
-                dm = DissectorMatcher(self._comparator, self._inferredSymbol, msg)
-                fms = AbstractDissectorMatcher.calc_fms(dm)
-            fms.symbol = self._inferredSymbol
-            fmslist.append(fms)
-        return fmslist
-
     @staticmethod
-    def symbol_list_fms(mc: MessageComparator, symbols: List[Symbol]) -> Dict[AbstractMessage, FormatMatchScore]:
+    def segment_list_fms(
+        mc: MessageComparator,
+        segmented_messages: Iterable[Sequence[MessageSegment]],
+    ) -> Dict[AbstractMessage, FormatMatchScore]:
         """
-        Calculate Format Matching Score for a list of symbols and name the symbols by adding a sequence number.
+        Calculate Format Matching Score for each segmented message.
 
-        :param mc: The message comparator by which to obtain dissections for the messages in the symbols.
-        :param symbols: list of inferred symbols
-        :return: OrderedDict of messages mapping to their FormatMatchScore
+        :param mc: The message comparator by which to obtain dissections for the messages.
+        :param segmented_messages: Iterable of messages, each represented as a sequence of MessageSegments.
+        :return: OrderedDict of messages mapping to their FormatMatchScore.
         """
-        matchprecisions = OrderedDict()
-        for counter, symbol in enumerate(symbols):
-            symbol.name = "{:s}{:2d}".format(symbol.name, counter)
-            dm = DissectorMatcher(mc, symbol)
-            fmslist = dm.calc_fms()
-            for fms in fmslist:
-                matchprecisions[fms.message] = fms
-
+        matchprecisions: Dict[AbstractMessage, FormatMatchScore] = OrderedDict()
+        for message_segments in segmented_messages:
+            fms = BaseDissectorMatcher(mc, message_segments).calc_fms()
+            matchprecisions[fms.message] = fms
         return matchprecisions
-
-    @staticmethod
-    def threshold_symbol_lists_fms(mc: MessageComparator,
-                           threshSymbTfmt: Dict[int, Dict[Symbol, List[List[Tuple[str, int]]]]]) \
-            ->  Dict[Tuple[int, AbstractMessage], FormatMatchScore]:
-        """
-        Annotates a hierarchical dict of (parameters : Symbols : Formats) with each entry's Format Match Sore.
-
-        :param mc: The message comparator by which to obtain dissections for the messages in the symbols.
-        :param threshSymbTfmt: a two layer hierarchical dict with FMS
-        :return: a one layer dict of (threshold and message) mapping to a FMS
-        """
-        formatmatchmetrics = dict()
-        for thresh, symbTfmt in threshSymbTfmt.items():
-            msgfms = DissectorMatcher.symbol_list_fms(mc, list(symbTfmt.keys()))
-            for msg, fms in msgfms.items():
-                formatmatchmetrics[(thresh, msg)] = fms
-        return formatmatchmetrics
 
 
 class MatrixList(list):
@@ -1073,7 +932,7 @@ def get_similarity_quality(
     formatmatchmetrics: Dict[Tuple[int, Symbol], FormatMatchScore]
 ) -> List[Tuple[int, str, Tuple, float, int, int, int, int]]:
     """
-    :param formatmatchmetrics: output of DissectorMatcher.thresymbolListsFMS()
+    :param formatmatchmetrics: mapping of ``(similaritythreshold, symbol)`` to ``FormatMatchScore``
     :return: A flat list of tuples from the input-dict:
         (similaritythreshold, symbol.name, mformat, quality, fieldcount, exactf, nearf, uospecific)
     """

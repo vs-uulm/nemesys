@@ -165,14 +165,15 @@ class TestPlotSegmentDistanceDistributionAndCorrelations(unittest.TestCase):
         mmp = MultiMessagePlotter(self.mock_specimens, "test_corr", nrows=1, ncols=1, isInteractive=False)
         mmp.plot_correlations([corr_seg])
 
-    def test_heat_map_field_comparison_multiple_messages_in_symbol(self):
-        from nemere.core.symbol import Symbol, Field, Raw
+    def test_heat_map_field_comparison_multiple_segmented_messages(self):
+        from nemere.inference.analyzers import NoneAnalysis
+        from nemere.inference.segments import MessageSegment
         from nemere.visualization.singlePlotter import SingleMessagePlotter
 
         msg1 = RawMessage(b"\x01\x02\x03\x04\x05\x06")
         msg2 = RawMessage(b"\x11\x22\x33\x44\x55\x66")
-        fields = [Field(Raw(nbBytes=2), name="F0"), Field(Raw(nbBytes=4), name="F1")]
-        sym = Symbol(fields=fields, messages=[msg1, msg2], name="TestSym")
+        segs1 = [MessageSegment(NoneAnalysis(msg1), 0, 2), MessageSegment(NoneAnalysis(msg1), 2, 4)]
+        segs2 = [MessageSegment(NoneAnalysis(msg2), 0, 2), MessageSegment(NoneAnalysis(msg2), 2, 4)]
 
         mock_comparator = MagicMock()
         mock_comparator.messages = {msg1: msg1, msg2: msg2}
@@ -182,19 +183,19 @@ class TestPlotSegmentDistanceDistributionAndCorrelations(unittest.TestCase):
         }
 
         smp = SingleMessagePlotter(self.mock_specimens, "test_heatmap", isInteractive=False)
-        with patch("nemere.visualization.singlePlotter.DissectorMatcher", wraps=None) as mock_dm_cls:
-            def make_dm(comp, s, m):
+        with patch("nemere.visualization.singlePlotter.BaseDissectorMatcher", wraps=None) as mock_dm_cls:
+            def make_dm(comp, segs):
                 dm_inst = MagicMock()
-                dm_inst.inferred_fields = [2, 6]
+                dm_inst.inferred_fields = [0, 2, 6]
                 dm_inst.dissection_fields = [2, 6]
                 dm_inst.distances_from_dissector_field_ends.return_value = {2: [0]}
                 return dm_inst
 
             mock_dm_cls.side_effect = make_dm
-            smp.heat_map_field_comparison(mock_comparator, [sym])
+            smp.heat_map_field_comparison(mock_comparator, [segs1, segs2])
             self.assertEqual(mock_dm_cls.call_count, 2)
-            mock_dm_cls.assert_any_call(mock_comparator, sym, msg1)
-            mock_dm_cls.assert_any_call(mock_comparator, sym, msg2)
+            mock_dm_cls.assert_any_call(mock_comparator, segs1)
+            mock_dm_cls.assert_any_call(mock_comparator, segs2)
 
 
 if __name__ == "__main__":

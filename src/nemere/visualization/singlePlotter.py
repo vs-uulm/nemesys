@@ -1,4 +1,4 @@
-from collections import Counter, OrderedDict
+from collections import Counter
 from typing import Dict, List, Sequence, Tuple, Union
 
 import matplotlib as mpl
@@ -9,7 +9,8 @@ from nemere.core.evaluationHelpers import uulmColors
 from nemere.core.loader import BaseLoader
 from nemere.core.message import AbstractMessage
 from nemere.core.symbol import Symbol
-from nemere.validation.dissectorMatcher import DissectorMatcher, MessageComparator
+from nemere.inference.segments import MessageSegment
+from nemere.validation.dissectorMatcher import BaseDissectorMatcher, MessageComparator
 from nemere.visualization.plotter import MessagePlotter
 
 
@@ -128,28 +129,29 @@ class SingleMessagePlotter(MessagePlotter):
         plt.xticks(sorted(dedupFends))
         return dedupFends
 
-    def heat_map_field_comparison(self, comparator: MessageComparator, symbols: List[Symbol]):
+    def heat_map_field_comparison(
+        self,
+        comparator: MessageComparator,
+        segmented_messages: Sequence[Sequence[MessageSegment]],
+    ):
         """
         Plot a histogram of signed inferred boundary deviations aligned to abstracted
         sequential true field ends across all messages.
 
         :param comparator: MessageComparator providing ground-truth dissections.
-        :param symbols: List of inferred symbols to compare against ground truth.
+        :param segmented_messages: Sequence of segmented messages to compare against ground truth.
         """
         self._autoLegend = False
-        matchers: OrderedDict[Tuple[Symbol, AbstractMessage], Tuple[List[int], List[int], DissectorMatcher]] = OrderedDict()
-        ctr = 0
-        for symbol in symbols:
-            for msg in symbol.messages:
-                if ctr % 100 == 0:
-                    print(". ", end="", flush=True)
-                ctr += 1
-                dm = DissectorMatcher(comparator, symbol, msg)
-                matchers[(symbol, msg)] = (
-                    dm.inferred_fields,
-                    dm.dissection_fields,
-                    dm,
-                )
+        matchers: List[Tuple[List[int], List[int], BaseDissectorMatcher]] = []
+        for ctr, segs in enumerate(segmented_messages):
+            if ctr % 100 == 0:
+                print(". ", end="", flush=True)
+            dm = BaseDissectorMatcher(comparator, segs)
+            matchers.append((
+                dm.inferred_fields,
+                dm.dissection_fields,
+                dm,
+            ))
 
         #########################################
 
@@ -157,7 +159,7 @@ class SingleMessagePlotter(MessagePlotter):
         # an abstracted field end is one that is at the same sequential position of all messages regardless of the
         # particular byte position.
         distancesPerGeneralTrueFE: List[List[Union[int, float]]] = list()
-        for (_symbol, _msg), (_inferredFEs, trueFEs, dm) in matchers.items():
+        for _inferredFEs, trueFEs, dm in matchers:
             # dict(true field ends: List[signed inferred distances])
             distancesToTrueFEs: Dict[int, List[int]] = dm.distances_from_dissector_field_ends()
 
@@ -194,7 +196,7 @@ class SingleMessagePlotter(MessagePlotter):
 
         # add intermediate "empty" bytes (to set the results into the right context)
         # get the maximum distance per true field of all messages
-        trueFEs = [tfes for _ifes, tfes, _mch in matchers.values()]
+        trueFEs = [tfes for _ifes, tfes, _mch in matchers]
         trueLengths = [[tfer - tfel for tfel, tfer in zip([0] + tfes[:-1], tfes)] for tfes in trueFEs]
         maxTrueLens: List[int] = list()
         for tfls in trueLengths:
