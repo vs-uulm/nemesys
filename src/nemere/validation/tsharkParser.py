@@ -16,7 +16,7 @@ See Also:
     nemere.validation.parsedMessage - Base parsed message interface
 """
 
-import json, logging, pprint, warnings, os, tempfile
+import copy, json, logging, pprint, warnings, os, tempfile
 from dataclasses import dataclass
 from typing import List, Tuple, Dict, Optional, Union, Iterable, Sequence, Any, Generator
 from tqdm import tqdm
@@ -651,12 +651,14 @@ class Frame:
             if layer.name in parsingConstants.IGNORE_WHEN_FLATTENING:
                 # completely ignore
                 continue
+            layer_to_flatten = layer
             if layer.subfields and Frame._is_offset_and_length_match(layer.subfields[-1], nextlayer):
                 # handle payload fields that are a duplicate of the subsequent field (e.g., udp.payload)
                 removed = layer.subfields[-1]
-                layer.subfields = list(layer.subfields[:-1])
+                layer_to_flatten = copy.copy(layer)
+                layer_to_flatten.subfields = list(layer.subfields[:-1])
                 warnings.warn(UserWarning(f"Remove payload duplicate {removed.name} from {layer.name}."))
-            yield from Frame._flatten_fields(layer)
+            yield from Frame._flatten_fields(layer_to_flatten)
         # handle final field / completely ignore if in IGNORE_WHEN_FLATTENING
         if len(active_layers) > 0:
             upmost: Field = active_layers[-1]

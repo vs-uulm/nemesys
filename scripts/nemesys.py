@@ -109,6 +109,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 little_endian=args.littleendian,
                 dissect_groundtruth=False,
                 disable_cache=args.no_cache,
+                header_only=args.header_only,
             )
         except ClusterAutoconfException as exc:
             print(
@@ -149,7 +150,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         tikz_folder = args.output_dir or report_ts_dir
     else:
         print("Load messages...")
-        specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
+        if args.header_only:
+            from nemere.core.headerOnlyLoader import HeaderOnlySpecimenLoader
+            specimens = HeaderOnlySpecimenLoader(args.pcapfilename, layer=args.layer)
+        else:
+            specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
         print("Segment messages...")
         direct = run_direct_segmentation(
             specimens,

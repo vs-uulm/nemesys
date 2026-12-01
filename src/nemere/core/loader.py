@@ -118,6 +118,8 @@ class SpecimenLoader(MessagePool):
     Prepares and represents messages to support further analysis.
     """
 
+    _importer_cls = PCAPImporter
+
     def __init__(self, pcap: str, layer: int = TRANSPORT_LAYER):
         """
         Load the messages from the PCAP file of the given name.
@@ -140,5 +142,5 @@ class SpecimenLoader(MessagePool):
 
         logging.getLogger().setLevel(30)
 
-        l5msgs, l1msgs, baselayer = PCAPImporter.read_messages_and_raw(pcap, importLayer=layer)
+        l5msgs, l1msgs, baselayer = type(self)._importer_cls.read_messages_and_raw(pcap, importLayer=layer)
         super().__init__(l5msgs, l1msgs, baselayer=baselayer)

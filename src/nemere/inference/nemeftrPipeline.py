@@ -102,6 +102,15 @@ def add_nemeftr_common_args(
         default=TOP_LAYER,
         help="Protocol layer to extract (default: top layer -1).",
     )
+    parser.add_argument(
+        "--header-only",
+        dest="header_only",
+        action="store_true",
+        help=(
+            "Analyze and validate only the header of the selected L2-L4 layer "
+            "(layers 1, 2, or 3), omitting all encapsulated payloads."
+        ),
+    )
     if include_tokenizer:
         parser.add_argument(
             "-e", "--littleendian",
@@ -196,18 +205,22 @@ def build_nemeftr_run_title(
     resolved_tokenizer: Optional[str] = None,
     sigma: Optional[float] = None,
     refinement: Optional[str] = None,
+    header_only: bool = False,
 ) -> str:
     """Build a compact filesystem-safe run title for timestamped NEMEFTR report folders."""
     if not resolved_tokenizer:
-        return mode
-    if resolved_tokenizer.startswith("nemesys") and sigma is not None:
-        base = f"{resolved_tokenizer}-s{sigma:.1f}"
+        title = mode
     else:
-        base = resolved_tokenizer
-    if resolved_tokenizer.startswith(("nemesys", "zeros")):
-        ref_label = refinement if refinement else "none"
-        return f"{mode}_{base}_{ref_label}"
-    return f"{mode}_{base}"
+        if resolved_tokenizer.startswith("nemesys") and sigma is not None:
+            base = f"{resolved_tokenizer}-s{sigma:.1f}"
+        else:
+            base = resolved_tokenizer
+        if resolved_tokenizer.startswith(("nemesys", "zeros")):
+            ref_label = refinement if refinement else "none"
+            title = f"{mode}_{base}_{ref_label}"
+        else:
+            title = f"{mode}_{base}"
+    return f"{title}_headeronly" if header_only else title
 
 
 def load_nemeftr_segments(
@@ -224,12 +237,17 @@ def load_nemeftr_segments(
     disable_cache: bool = False,
     debug: bool = False,
     report_folder: Optional[str] = None,
+    header_only: bool = False,
 ) -> NemeftrSegmentsResult:
     """Load/cache segmented messages and segment DistanceCalculator for NEMEFTR."""
     resolved_tok = resolve_tokenizer(tokenizer, little_endian)
     resolved_sig = resolve_sigma(pcap_filename, sigma, default=0.9) if tokenizer == "nemesys" else None
 
-    from_cache = CachedDistances(pcap_filename, ANALYSIS_METHOD, layer)
+    if header_only:
+        from nemere.core.headerOnlyEvaluation import HeaderOnlyCachedDistances
+        from_cache: CachedDistances = HeaderOnlyCachedDistances(pcap_filename, ANALYSIS_METHOD, layer)
+    else:
+        from_cache = CachedDistances(pcap_filename, ANALYSIS_METHOD, layer)
     from_cache.dissect_groundtruth = dissect_groundtruth
     from_cache.disable_cache = disable_cache
     from_cache.debug = debug

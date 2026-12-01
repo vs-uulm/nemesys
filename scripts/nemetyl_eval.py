@@ -179,7 +179,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
     resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9)
     effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
     run_dir = filechecker.report_with_timestamp(
-        build_nemetyl_run_title(resolved_tok, resolved_sig, effective_ref)
+        build_nemetyl_run_title(resolved_tok, resolved_sig, effective_ref, header_only=args.header_only)
     )
 
     try:
@@ -195,6 +195,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
             disable_cache=args.no_cache,
             debug=args.debug,
             report_folder=run_dir,
+            header_only=args.header_only,
         )
     except ClusterAutoconfException as exc:
         print(
@@ -345,7 +346,7 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
     resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9)
     effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
     run_dir = filechecker.report_with_timestamp(
-        f"{build_nemetyl_run_title(resolved_tok, resolved_sig, effective_ref)}_meta-merge"
+        f"{build_nemetyl_run_title(resolved_tok, resolved_sig, effective_ref, header_only=args.header_only)}_meta-merge"
     )
 
     try:
@@ -361,6 +362,7 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
             disable_cache=args.no_cache,
             debug=args.debug,
             report_folder=run_dir,
+            header_only=args.header_only,
         )
     except ClusterAutoconfException as exc:
         print("Clustering failed:", exc, file=sys.stderr)

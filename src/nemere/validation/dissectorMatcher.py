@@ -80,11 +80,14 @@ class MessageComparator(BaseComparator):
         self._messageCache = dict()  # type: Dict[RawMessage, ParsedMessage]
         self._dissections: Dict[RawMessage, ParsedMessage]
         if dissectOneshot:
-            dissectionHandler = DissectionHandler(specimens)
+            dissectionHandler = self._create_dissection_handler(specimens)
             self._dissections = {dissection.message: dissection
                                  for dissection in dissectionHandler.create_dissected_messages()}
         else:
             self._dissections = self._dissect_and_label(self.messages.values())
+
+    def _create_dissection_handler(self, specimens: sl.SpecimenLoader) -> DissectionHandler:
+        return DissectionHandler(specimens)
 
 
     def _dissect_and_label(self, messages: Iterable[RawMessage]) -> Dict[RawMessage, DirectParsedMessage]:

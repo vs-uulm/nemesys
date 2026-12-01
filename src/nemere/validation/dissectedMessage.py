@@ -87,14 +87,7 @@ class DissectedMessage(ParsedMessage):
         self.framebytes = self.frame.raw
         self.protocols = self.frame.protocols
         self.protocollayer = self._extract_protocol_layer()
-        self.flattened_layers = sorted(
-            (
-                field for field in self.frame.flatten_layers()
-                if field.offset >= self.protocollayer.offset  # omit fields out of scope (lower layers)
-                        and (not isinstance(field.parent, Field) or field.parent.offset >= self.protocollayer.offset)  # prevent trailing field from embedded layers (e.g., eth.fcs)
-            ),
-            key=lambda f: f.offset
-        )
+        self.flattened_layers = self._extract_flattened_layers()
         self.protocolname = self._extract_protocol_name()
         self.protocolbytes = self._extract_protocol_bytes()
 
@@ -104,6 +97,16 @@ class DissectedMessage(ParsedMessage):
             from .tsharkParser import DissectionBroken
             warnings.warn(DissectionBroken(f"The byte values of the dissected frame {self.frame.number} do not match the raw message "
                                            f"(Dissected vs. raw: {dissectedBytes} vs {self.protocolbytes})."))
+
+    def _extract_flattened_layers(self) -> List[Field]:
+        return sorted(
+            (
+                field for field in self.frame.flatten_layers()
+                if field.offset >= self.protocollayer.offset  # omit fields out of scope (lower layers)
+                        and (not isinstance(field.parent, Field) or field.parent.offset >= self.protocollayer.offset)  # prevent trailing field from embedded layers (e.g., eth.fcs)
+            ),
+            key=lambda f: f.offset
+        )
 
     def _extract_protocol_layer(self) -> Field:
         try:

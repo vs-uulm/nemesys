@@ -169,6 +169,7 @@ def build_titles(
     sigma: Optional[float],
     refinement: Optional[str],
     little_endian: bool = False,
+    header_only: bool = False,
 ) -> Tuple[str, str]:
     """
     Build standardized ``(inference_title, refinement_title)`` labels for report directories
@@ -185,6 +186,8 @@ def build_titles(
     else:
         suffix = "-refined"
     refinement_title = f"{inference_title}_{ref_label}{suffix}"
+    if header_only:
+        refinement_title = f"{refinement_title}-headeronly"
     return inference_title, refinement_title
 
 
@@ -269,6 +272,7 @@ def run_cached_pipeline(
     disable_cache: bool = False,
     debug: bool = False,
     collect_clusterers: bool = False,
+    header_only: bool = False,
 ) -> PipelineResult:
     """
     Execute the CachedDistances-backed segmentation and refinement pipeline.
@@ -277,7 +281,11 @@ def run_cached_pipeline(
     collected_subclusters: List[Union[RelocatePCA, FieldTypeContext]] = []
     pca_clusterers: List[DBSCANsegmentClusterer] = []
 
-    from_cache = CachedDistances(pcap_filename, analysis_title, layer)
+    if header_only:
+        from nemere.core.headerOnlyEvaluation import HeaderOnlyCachedDistances
+        from_cache: CachedDistances = HeaderOnlyCachedDistances(pcap_filename, analysis_title, layer)
+    else:
+        from_cache = CachedDistances(pcap_filename, analysis_title, layer)
     from_cache.dissect_groundtruth = dissect_groundtruth
     from_cache.disable_cache = disable_cache
     from_cache.debug = debug
@@ -286,7 +294,11 @@ def run_cached_pipeline(
     from_cache.configure_tokenizer(resolved_tokenizer, sigma)
 
     inference_title, refinement_title = build_titles(
-        resolved_tokenizer, from_cache.sigma, refinement, little_endian=little_endian
+        resolved_tokenizer,
+        from_cache.sigma,
+        refinement,
+        little_endian=little_endian,
+        header_only=header_only,
     )
 
     report_dir = (
@@ -430,6 +442,15 @@ def add_common_cli_args(
         type=int,
         default=default_layer,
         help="Protocol layer to extract (default: top layer -1).",
+    )
+    parser.add_argument(
+        "--header-only",
+        dest="header_only",
+        action="store_true",
+        help=(
+            "Analyze and validate only the header of the selected L2-L4 layer "
+            "(layers 1, 2, or 3), omitting all encapsulated payloads."
+        ),
     )
     if include_endian:
         parser.add_argument(

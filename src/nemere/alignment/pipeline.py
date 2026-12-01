@@ -81,6 +81,15 @@ def add_nemetyl_common_args(
         help="Protocol layer to extract (default: top layer -1).",
     )
     parser.add_argument(
+        "--header-only",
+        dest="header_only",
+        action="store_true",
+        help=(
+            "Analyze and validate only the header of the selected L2-L4 layer "
+            "(layers 1, 2, or 3), omitting all encapsulated payloads."
+        ),
+    )
+    parser.add_argument(
         "-e", "--littleendian",
         action="store_true",
         help="Toggle presumed endianness to little-endian.",
@@ -144,6 +153,7 @@ def build_nemetyl_run_title(
     resolved_tokenizer: str,
     sigma: Optional[float],
     refinement: Optional[str],
+    header_only: bool = False,
 ) -> str:
     """Build a compact filesystem-safe run title for timestamped NEMETYL report folders."""
     if resolved_tokenizer.startswith("nemesys") and sigma is not None:
@@ -152,8 +162,10 @@ def build_nemetyl_run_title(
         base = resolved_tokenizer
     if resolved_tokenizer.startswith(("nemesys", "zeros")):
         ref_label = refinement if refinement else "none"
-        return f"{base}_{ref_label}"
-    return base
+        title = f"{base}_{ref_label}"
+    else:
+        title = base
+    return f"{title}_headeronly" if header_only else title
 
 
 def load_nemetyl_segments(
@@ -169,12 +181,17 @@ def load_nemetyl_segments(
     disable_cache: bool = False,
     debug: bool = False,
     report_folder: Optional[str] = None,
+    header_only: bool = False,
 ) -> NemetylSegmentsResult:
     """Load/cache segmented messages and segment DistanceCalculator for NEMETYL."""
     resolved_tok = resolve_tokenizer(tokenizer, little_endian)
     resolved_sig = resolve_sigma(pcap_filename, sigma, default=0.9)
 
-    from_cache = CachedDistances(pcap_filename, ANALYSIS_METHOD, layer)
+    if header_only:
+        from nemere.core.headerOnlyEvaluation import HeaderOnlyCachedDistances
+        from_cache: CachedDistances = HeaderOnlyCachedDistances(pcap_filename, ANALYSIS_METHOD, layer)
+    else:
+        from_cache = CachedDistances(pcap_filename, ANALYSIS_METHOD, layer)
     from_cache.dissect_groundtruth = dissect_groundtruth
     from_cache.disable_cache = disable_cache
     from_cache.debug = debug

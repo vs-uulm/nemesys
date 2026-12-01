@@ -441,16 +441,24 @@ class CachedDistances(object):
             else:
                 self.segmented_messages = self.refinement_callback(self.segmented_messages, **self.refinement_args)
 
+    def _create_specimen_loader(self) -> SpecimenLoader:
+        return SpecimenLoader(self.pcapfilename, self.layer)
+
+    def _create_comparator(self) -> BaseComparator:
+        if self.dissect_groundtruth:
+            return MessageComparator(self.specimens, layer=self.layer, debug=self.debug)
+        return BaseComparator(self.specimens, layer=self.layer, debug=self.debug)
+
+    def _cache_prefix(self) -> str:
+        return "cache-dc" if self.dissect_groundtruth else "cache-dc-nogt"
+
     def _calc(self):
         """
         dissect and label messages
         """
         print("Load messages from {}...".format(self.pcap_name))
-        self.specimens = SpecimenLoader(self.pcapfilename, self.layer)
-        if self.dissect_groundtruth:
-            self.comparator = MessageComparator(self.specimens, layer=self.layer, debug=self.debug)
-        else:
-            self.comparator = BaseComparator(self.specimens, layer=self.layer, debug=self.debug)
+        self.specimens = self._create_specimen_loader()
+        self.comparator = self._create_comparator()
 
         print("Segmenting messages...", end=' ')
         littleEndian = self.tokenizer[-2:] == "le"
@@ -555,9 +563,7 @@ class CachedDistances(object):
         refine = (self.refinement_callback.__name__ if self.refinement_callback is not None else "raw") \
             + ("le" if self.refinement_args is not None
                        and "littleEndian" in self.refinement_args and self.refinement_args["littleEndian"] else "")
-        fnprefix = "cache-dc"
-        if not self.dissect_groundtruth:
-            fnprefix += "-nogt"
+        fnprefix = self._cache_prefix()
         self.dccachefn = os.path.join(cacheFolder, '{}-{}-{}-{}-{}-{}-{}.{}'.format(
             fnprefix, self.analysis_title, tokenparm, "filtered" if self.filter else "all",
             refine,

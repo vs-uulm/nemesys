@@ -83,6 +83,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
             disable_cache=args.no_cache,
             debug=args.debug,
             collect_clusterers=is_zeros_tokenizer,
+            header_only=args.header_only,
         )
     except ClusterAutoconfException as exc:
         print(
@@ -227,13 +228,25 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
         refinement = "original" if args.analyzer == "bcdg" else "char"
 
     print("Load messages...")
-    specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
-    comparator = MessageComparator(
-        specimens,
-        layer=args.layer,
-        failOnUndissectable=False,
-        debug=args.debug,
-    )
+    if args.header_only:
+        from nemere.core.headerOnlyLoader import HeaderOnlySpecimenLoader
+        from nemere.validation.headerOnlyDissection import HeaderOnlyMessageComparator
+
+        specimens = HeaderOnlySpecimenLoader(args.pcapfilename, layer=args.layer)
+        comparator = HeaderOnlyMessageComparator(
+            specimens,
+            layer=args.layer,
+            failOnUndissectable=False,
+            debug=args.debug,
+        )
+    else:
+        specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
+        comparator = MessageComparator(
+            specimens,
+            layer=args.layer,
+            failOnUndissectable=False,
+            debug=args.debug,
+        )
 
     print("Segment messages...")
     direct = run_direct_segmentation(
@@ -257,11 +270,12 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
     msg2analyzer = {segs[0].message: segs[0].analyzer for segs in direct.refined_messages}
     minmeanmax = reportWriter.get_min_mean_max_fms([round(q.score, 3) for q in message2quality.values()])
 
+    header_suffix = "-headeronly" if args.header_only else ""
     has_refinement = bool(refinement and refinement != "none")
     refined_title = (
-        f"{direct.inference_title}_{refinement}-refined"
+        f"{direct.inference_title}_{refinement}-refined{header_suffix}"
         if has_refinement
-        else direct.inference_title
+        else f"{direct.inference_title}{header_suffix}"
     )
     refined_dir = None if args.interactive else filechecker.report_with_timestamp(refined_title)
 
@@ -302,7 +316,7 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
             folder=refined_dir,
         )
         if has_refinement:
-            raw_title = direct.inference_title + "_withoutRefinement"
+            raw_title = f"{direct.inference_title}_withoutRefinement{header_suffix}"
             reportWriter.write_report(
                 BaseDissectorMatcher.segment_list_fms(comparator, direct.raw_messages),
                 direct.segmentation_time,
@@ -327,13 +341,25 @@ def _run_deviation_plot(args: argparse.Namespace) -> int:
     sigma = args.sigma if args.sigma is not None else 0.6
 
     print("Load messages...")
-    specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
-    comparator = MessageComparator(
-        specimens,
-        layer=args.layer,
-        failOnUndissectable=False,
-        debug=args.debug,
-    )
+    if args.header_only:
+        from nemere.core.headerOnlyLoader import HeaderOnlySpecimenLoader
+        from nemere.validation.headerOnlyDissection import HeaderOnlyMessageComparator
+
+        specimens = HeaderOnlySpecimenLoader(args.pcapfilename, layer=args.layer)
+        comparator = HeaderOnlyMessageComparator(
+            specimens,
+            layer=args.layer,
+            failOnUndissectable=False,
+            debug=args.debug,
+        )
+    else:
+        specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
+        comparator = MessageComparator(
+            specimens,
+            layer=args.layer,
+            failOnUndissectable=False,
+            debug=args.debug,
+        )
 
     print("Segment messages...")
     direct = run_direct_segmentation(
@@ -345,11 +371,12 @@ def _run_deviation_plot(args: argparse.Namespace) -> int:
     )
     print(f"Segmented and refined in {direct.refinement_time:.3f}s")
 
+    plot_title = f"{direct.inference_title}-headeronly" if args.header_only else direct.inference_title
     plot_field_deviation_heatmap(
         specimens,
         comparator,
         direct.refined_messages,
-        direct.inference_title,
+        plot_title,
         columns=args.columns,
         interactive=args.interactive,
         plot_folder=plot_dir,

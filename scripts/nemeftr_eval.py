@@ -110,7 +110,7 @@ def _run_cluster(args: argparse.Namespace) -> int:
     effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
     ref_label = format_refinement_label(effective_ref, args.littleendian)
     run_dir = filechecker.report_with_timestamp(
-        build_nemeftr_run_title("cluster", resolved_tok, resolved_sig, ref_label)
+        build_nemeftr_run_title("cluster", resolved_tok, resolved_sig, ref_label, header_only=args.header_only)
     )
 
     try:
@@ -127,6 +127,7 @@ def _run_cluster(args: argparse.Namespace) -> int:
             disable_cache=args.no_cache,
             debug=args.debug,
             report_folder=run_dir,
+            header_only=args.header_only,
         )
     except ClusterAutoconfException as exc:
         print(
@@ -229,7 +230,7 @@ def _run_cluster_eps(args: argparse.Namespace) -> int:
     effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
     ref_label = format_refinement_label(effective_ref, args.littleendian)
     run_dir = filechecker.report_with_timestamp(
-        build_nemeftr_run_title("cluster-eps", resolved_tok, resolved_sig, ref_label)
+        build_nemeftr_run_title("cluster-eps", resolved_tok, resolved_sig, ref_label, header_only=args.header_only)
     )
 
     try:
@@ -246,6 +247,7 @@ def _run_cluster_eps(args: argparse.Namespace) -> int:
             disable_cache=args.no_cache,
             debug=args.debug,
             report_folder=run_dir,
+            header_only=args.header_only,
         )
     except ClusterAutoconfException as exc:
         print(
@@ -332,7 +334,9 @@ def _run_true_fields(args: argparse.Namespace) -> int:
         os.makedirs(args.output_dir, exist_ok=True)
 
     filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
-    run_dir = filechecker.report_with_timestamp(build_nemeftr_run_title("true-fields", "tshark"))
+    run_dir = filechecker.report_with_timestamp(
+        build_nemeftr_run_title("true-fields", "tshark", header_only=args.header_only)
+    )
 
     try:
         seg_res = load_nemeftr_segments(
@@ -348,6 +352,7 @@ def _run_true_fields(args: argparse.Namespace) -> int:
             disable_cache=args.no_cache,
             debug=args.debug,
             report_folder=run_dir,
+            header_only=args.header_only,
         )
     except ClusterAutoconfException as exc:
         print(
@@ -462,7 +467,9 @@ def _run_true_fields_eps(args: argparse.Namespace) -> int:
         os.makedirs(args.output_dir, exist_ok=True)
 
     filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
-    run_dir = filechecker.report_with_timestamp(build_nemeftr_run_title("true-fields-eps", "tshark"))
+    run_dir = filechecker.report_with_timestamp(
+        build_nemeftr_run_title("true-fields-eps", "tshark", header_only=args.header_only)
+    )
 
     try:
         seg_res = load_nemeftr_segments(
@@ -478,6 +485,7 @@ def _run_true_fields_eps(args: argparse.Namespace) -> int:
             disable_cache=args.no_cache,
             debug=args.debug,
             report_folder=run_dir,
+            header_only=args.header_only,
         )
     except ClusterAutoconfException as exc:
         print(
@@ -590,11 +598,20 @@ def _run_visualize(args: argparse.Namespace) -> int:
         os.makedirs(args.output_dir, exist_ok=True)
 
     filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
-    run_dir = filechecker.report_with_timestamp(build_nemeftr_run_title("visualize", "tshark"))
+    run_dir = filechecker.report_with_timestamp(
+        build_nemeftr_run_title("visualize", "tshark", header_only=args.header_only)
+    )
 
-    specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
     print("Load messages...")
-    comparator = MessageComparator(specimens, layer=args.layer, debug=args.debug)
+    if args.header_only:
+        from nemere.core.headerOnlyLoader import HeaderOnlySpecimenLoader
+        from nemere.validation.headerOnlyDissection import HeaderOnlyMessageComparator
+
+        specimens = HeaderOnlySpecimenLoader(args.pcapfilename, layer=args.layer)
+        comparator = HeaderOnlyMessageComparator(specimens, layer=args.layer, debug=args.debug)
+    else:
+        specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
+        comparator = MessageComparator(specimens, layer=args.layer, debug=args.debug)
 
     print("Segmenting messages...")
     segmentedMessages = annotate_field_types(Value, None, comparator)

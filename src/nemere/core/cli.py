@@ -74,6 +74,17 @@ def add_layer_argument(parser: argparse.ArgumentParser, default: int = TOP_LAYER
     parser.add_argument("-l", "--layer", type=int, default=default, help=help_text)
 
 
+def add_header_only_argument(
+    parser: argparse.ArgumentParser,
+    help_text: str = (
+        "Analyze and validate only the header of the selected L2-L4 layer "
+        "(layers 1, 2, or 3), omitting all encapsulated payloads."
+    ),
+) -> None:
+    """Add header-only analysis flag (--header-only)."""
+    parser.add_argument("--header-only", dest="header_only", action="store_true", help=help_text)
+
+
 def add_endian_argument(parser: argparse.ArgumentParser,
                        help_text: str = "Toggle presumed endianness to little.") -> None:
     """Add little-endian argument (-e/--littleendian)."""
@@ -175,6 +186,7 @@ def build_argument_parser(
     description: str,
     pcap: bool = True,
     layer: bool = True,
+    header_only: bool = False,
     interactive: bool = False,
     endian: bool = False,
     sigma: bool = False,
@@ -204,6 +216,8 @@ def build_argument_parser(
         add_interactive_argument(parser)
     if layer:
         add_layer_argument(parser)
+    if header_only:
+        add_header_only_argument(parser)
     if endian:
         add_endian_argument(parser)
     if sigma or sigma_default is not None:
@@ -374,15 +388,25 @@ def bootstrap_runner(
     if tokenizer is not None:
         tokenizer = normalize_tokenizer_name(tokenizer, little_endian)
 
+    header_only = bool(getattr(args, "header_only", False))
+
     specimens = None
     if load_specimens:
         layer = getattr(args, "layer", TOP_LAYER)
-        specimens = SpecimenLoader(args.pcapfilename, layer)
+        if header_only:
+            from nemere.core.headerOnlyLoader import HeaderOnlySpecimenLoader
+            specimens = HeaderOnlySpecimenLoader(args.pcapfilename, layer)
+        else:
+            specimens = SpecimenLoader(args.pcapfilename, layer)
 
     from_cache = None
     if init_cached_distances and analysis_title is not None:
         layer = getattr(args, "layer", TOP_LAYER)
-        from_cache = CachedDistances(args.pcapfilename, analysis_title, layer)
+        if header_only:
+            from nemere.core.headerOnlyEvaluation import HeaderOnlyCachedDistances
+            from_cache = HeaderOnlyCachedDistances(args.pcapfilename, analysis_title, layer)
+        else:
+            from_cache = CachedDistances(args.pcapfilename, analysis_title, layer)
         from_cache.debug = debug
         from_cache.dissect_groundtruth = dissect_groundtruth
         if getattr(args, "disable_cache", False):

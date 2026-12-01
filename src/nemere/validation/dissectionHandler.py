@@ -53,6 +53,9 @@ from nemere.visualization.coloreDiff import colore_diff
 
 class DissectionHandler:
 
+    _dissected_message_cls = DissectedMessage
+    _allow_raw_fallback = True
+
     def __init__(self, specimens: SpecimenLoader, interactive=False):
         self.interactive = interactive
         self.inspectors = None
@@ -362,7 +365,7 @@ class DissectionHandler:
             warnings.simplefilter("always")
 
             for frame, message in zip(self.frames, self.specimens.message_pool.values()):
-                dissection = DissectedMessage(frame, message, self.specimens.layer)
+                dissection = type(self)._dissected_message_cls(frame, message, self.specimens.layer)
 
                 # fix broken dissections, e.g., 'dhcp.option.value'
                 layercopy = dissection.flattened_layers.copy()
@@ -377,7 +380,7 @@ class DissectionHandler:
                 # Check consistency
                 dissectedBytes = "".join(field.raw for field in dissection.flattened_layers)
                 if not dissectedBytes == dissection.protocolbytes:
-                    if self.specimens.layer == RAW_LAYER:
+                    if self.specimens.layer == RAW_LAYER and type(self)._allow_raw_fallback:
                         # For raw layer, if dissections are incomplete or impossible (e.g. random PCAPs),
                         # fall back to treating the frame as a single raw data field.
                         dissection.flattened_layers = [
