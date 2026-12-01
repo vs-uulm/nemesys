@@ -1,3 +1,6 @@
 /reports/*
 /cache/*
 __pycache__
+/dissertation.pdf
+/topics_NemeSYS
+/.aiassistant/rules/wsl.md
