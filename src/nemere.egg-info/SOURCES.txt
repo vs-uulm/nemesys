@@ -19,6 +19,8 @@ src/nemere/core/__init__.py
 src/nemere/core/baseAlgorithms.py
 src/nemere/core/cli.py
 src/nemere/core/evaluationHelpers.py
+src/nemere/core/headerOnlyEvaluation.py
+src/nemere/core/headerOnlyLoader.py
 src/nemere/core/loader.py
 src/nemere/core/message.py
 src/nemere/core/pcapImporter.py
@@ -43,6 +45,7 @@ src/nemere/validation/dissectedMessage.py
 src/nemere/validation/dissection.py
 src/nemere/validation/dissectionHandler.py
 src/nemere/validation/dissectorMatcher.py
+src/nemere/validation/headerOnlyDissection.py
 src/nemere/validation/parsedMessage.py
 src/nemere/validation/parsingConstants.py
 src/nemere/validation/tsharkConnector.py
@@ -96,6 +99,7 @@ tests/test_format_refinement_modifiers.py
 tests/test_format_refinement_pca.py
 tests/test_frame.py
 tests/test_frameinspector.py
+tests/test_header_only.py
 tests/test_integration_pcap_dissection.py
 tests/test_message.py
 tests/test_messageparsing.py
