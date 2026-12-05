@@ -76,6 +76,45 @@ def _hook_dhcp_option_type(field: Field) -> List[Field]:
     return newfields
 
 
+def _hook_dhcp_option_type_460(field: Field) -> List[Field]:
+    """
+    Hook for tshark >= 4.6.0 to adjust dhcp.option.type subfields, including
+    Option 43 vendor suboptions (`dhcp.option.vendor.suboption` introduced in Wireshark 4.6.0).
+    """
+    if len(field.subfields) == 1 and field.subfields[0].name == 'dhcp.option.end' and field.raw == 'ff':
+        return field.subfields
+
+    expandedSubfields: List[Field] = []
+    for subfield in field.subfields:
+        if subfield.name == 'dhcp.option.value':
+            continue
+        if subfield.name == 'dhcp.option.vendor.suboption' and subfield.subfields:
+            sub_header = replace(subfield)
+            sub_header.subfields = None
+            expandedSubfields.append(sub_header)
+            expandedSubfields.extend(subfield.subfields)
+        else:
+            expandedSubfields.append(subfield)
+
+    newfields = [replace(field), *expandedSubfields]
+    newfields[0].subfields = None
+    newfields[0].length = 1
+    newfields[0].original_raw = newfields[0].raw
+    newfields[0].raw = newfields[0].raw[:2]
+
+    offsetmap = OffsetMap(field, newfields)
+    if offsetmap.has_gaps():
+        newfields.extend(offsetmap.heal_uncovered_fields())
+        newfields.sort(key=lambda newfield: newfield.offset)
+
+    if not field.raw == "".join(newfield.raw for newfield in newfields):
+        raise DissectionInvalidError(
+            f"The byte values of the corrected field {field.name} do not match the dissected field."
+        )
+
+    return newfields
+
+
 class DHCP(ParsingConstants):
     COMPATIBLE_TO = Version('2.2.6')
     MESSAGE_TYPE_IDS = MTID_DHCP
@@ -263,3 +302,17 @@ class DHCP422(DHCP325):
     IGNORENONCOVERED = [
         'dhcp.option.type',
     ]
+
+
+class DHCP460(DHCP422):
+    """Compatibility for tshark >= 4.6.0 (Option 43 `dhcp.option.vendor.suboption` introduced in Wireshark 4.6.0)."""
+    COMPATIBLE_TO = Version('4.6.0')
+
+    TYPELOOKUP: Dict[str, str] = {
+        'dhcp.option.vendor.suboption': 'enum',
+        'dhcp.option.suboption_length': 'int',
+    }
+
+    hooks = {
+        'dhcp.option.type': _hook_dhcp_option_type_460,
+    }

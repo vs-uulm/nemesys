@@ -59,3 +59,11 @@ class IPv6422(IPv6362):
 
     # PSEUDOFIELDS = [  ]
     # INCOMPLETEFIELDS = [  ]
+
+
+class IPv6440(IPv6422):
+    """Compatibility for tshark >= 4.4.0 (`ipv6.stream` introduced in Wireshark 4.4.0)."""
+    COMPATIBLE_TO = Version('4.4.0')
+
+    PSEUDOFIELDS = [ 'ipv6.stream', ]
+    INCOMPLETEFIELDS = [ 'ipv6.stream', ]

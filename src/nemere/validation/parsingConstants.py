@@ -25,8 +25,9 @@ See Also:
 import inspect
 import re
 import warnings
+from datetime import datetime
 from itertools import chain
-from typing import Sequence, Type, Dict, Any, Union, List, Callable, Generator, Tuple
+from typing import Sequence, Type, Dict, Any, Union, List, Callable, Generator, Tuple, Optional
 from packaging.version import Version
 
 from nemere.validation import protocols
@@ -246,6 +247,65 @@ class ParsingConstants(object):
                     + list(chain.from_iterable(p._collect_attribute("FLATTEN_SUBFIELDS_WITH_GAPS") for p in compatibleProtocols)))
 
     COMPATIBLE_TO: Version = Version("0")
+    COMPATIBLE_FROM: Optional[Version] = None
+    """
+    Optional minimum tshark version at which a breaking format/schema change in this
+    ParsingConstants subclass takes effect. When set, ``get_compatible_constants``
+    will never select this subclass for tshark versions strictly older than
+    ``COMPATIBLE_FROM``.
+    """
+
+    RAW_FIELD_LENGTH: int = 5
+    """Expected length of `*_raw` JSON arrays emitted by `tshark -T json -x`."""
+
+    RAW_FIELD_SUPPORTED_LENGTHS: Tuple[int, ...] = (5,)
+    """Accepted lengths of `*_raw` JSON arrays (keeps compatibility with older fixtures)."""
+
+    TIME_EPOCH_ISO8601: bool = False
+    """Whether tshark emits `frame.time_epoch` as an ISO-8601 UTC timestamp (True since tshark 4.6.0)."""
+
+    _ISO8601_TIMESTAMP_RE = re.compile(
+        r'^(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$'
+    )
+
+    @classmethod
+    def is_raw_field_value(cls, value: Any) -> bool:
+        """Check whether a parsed JSON value matches the tshark `*_raw` array structure."""
+        return isinstance(value, list) and len(value) in cls.RAW_FIELD_SUPPORTED_LENGTHS
+
+    @classmethod
+    def normalize_time_epoch(cls, raw_epoch: Any) -> Any:
+        """
+        Normalize `frame.time_epoch` metadata values to a numeric Unix epoch string.
+
+        Up to tshark 4.5.x, `frame.time_epoch` is emitted as a numeric epoch string
+        (e.g. ``'1579076045.870289000'``). Starting in tshark 4.6.0, `-T json` emits
+        all `FT_ABSOLUTE_TIME` fields as ISO-8601 UTC strings
+        (e.g. ``'2020-01-15T08:14:05.870289000Z'``). This converts ISO-8601 timestamps
+        to numeric epoch strings while preserving sub-second nanosecond digits verbatim.
+        """
+        if not isinstance(raw_epoch, str):
+            return raw_epoch
+        match = cls._ISO8601_TIMESTAMP_RE.match(raw_epoch.strip())
+        if not match:
+            return raw_epoch
+        base_dt_str, frac_str, tz_str = match.groups()
+        if not tz_str or tz_str == 'Z':
+            tz_suffix = '+00:00'
+        elif len(tz_str) == 5 and tz_str[0] in ('+', '-'):
+            tz_suffix = f"{tz_str[:3]}:{tz_str[3:]}"
+        else:
+            tz_suffix = tz_str
+        dt = datetime.fromisoformat(f"{base_dt_str}{tz_suffix}")
+        whole_seconds = int(dt.timestamp())
+        if frac_str is not None:
+            return f"{whole_seconds}.{frac_str}"
+        return str(whole_seconds)
+
+    @classmethod
+    def parse_time_epoch(cls, raw_epoch: Any) -> float:
+        """Parse a `frame.time_epoch` value (numeric or ISO-8601 string) to float epoch seconds."""
+        return float(cls.normalize_time_epoch(raw_epoch))
 
     TYPELOOKUP = {
         'delimiter': 'chars',
@@ -498,20 +558,34 @@ class ParsingConstants(object):
         """
         Retrieve the ParsingConstants compatible to specific versions of tshark.
 
+        Subclasses with ``COMPATIBLE_FROM`` set are only eligible when
+        ``tsharkVersion >= COMPATIBLE_FROM``, preventing breaking changes introduced
+        in a newer release from being selected for older versions. Among eligible
+        subclasses, the first whose ``COMPATIBLE_TO >= tsharkVersion`` is chosen,
+        falling back to the latest eligible subclass.
+
         :return: Appropriate ParsingConstants instance
         """
         subParsingConstants = sorted(
             ((sub.COMPATIBLE_TO, sub) for sub in ParsingConstants.get_all_subclasses()),
             key=lambda s: s[0]
         )
+        eligible = [
+            (compatibleTo, PC)
+            for compatibleTo, PC in subParsingConstants
+            if PC.COMPATIBLE_FROM is None or tsharkVersion >= PC.COMPATIBLE_FROM
+        ]
+        if not eligible:
+            eligible = subParsingConstants
+
         constants = None
-        for compatibleTo, PC in subParsingConstants:
+        for compatibleTo, PC in eligible:
             if tsharkVersion <= compatibleTo:
                 constants = PC()
                 break
-        # default to the latest version
+        # default to the latest eligible version
         if not isinstance(constants, ParsingConstants):
-            constants = subParsingConstants[-1][1]()
+            constants = eligible[-1][1]()
         return constants
 
 
@@ -606,6 +680,63 @@ class ParsingConstants422(ParsingConstants325):
     INCOMPLETEFIELDS = [
         '_ws.expert.message', '_ws.expert.severity', '_ws.expert.group',
     ]
+    KNOWNNONCOVERED = []
+    IGNORENONCOVERED = []
+    FLATTEN_SUBFIELDS_WITH_GAPS = []
+
+    TYPELOOKUP = {}
+
+
+class ParsingConstants440(ParsingConstants422):
+    """
+    Compatibility for tshark >= 4.4.0 (up to 4.5.x).
+    Wireshark 4.4.0 introduced new pseudo-fields (e.g. `ip.stream`, `udp.stream.pnum`)
+    while retaining the 5-element `*_raw` JSON array and numeric `frame.time_epoch`.
+    """
+    COMPATIBLE_FROM = Version('4.4.0')
+    COMPATIBLE_TO = Version('4.4.0')
+    MESSAGE_TYPE_IDS = MessageTypeIdentifiers325
+
+    IGNORE_FIELDS = []
+    EXCLUDE_SUB_FIELDS = []
+    INCLUDE_SUBFIELDS = []
+    RECORD_STRUCTURE = []
+
+    PSEUDOFIELDS = []
+    IGNORE_WHEN_FLATTENING = []
+    IGNORE_IN_PROTOCOL_STACK = []
+    INCOMPLETEFIELDS = []
+    KNOWNNONCOVERED = []
+    IGNORENONCOVERED = []
+    FLATTEN_SUBFIELDS_WITH_GAPS = []
+
+    TYPELOOKUP = {}
+
+
+class ParsingConstants460(ParsingConstants440):
+    """
+    Compatibility for tshark >= 4.6.0 (verified on 4.6.4).
+    Wireshark 4.6.0 introduced two breaking changes in `-T json -x` output:
+      1. `*_raw` arrays grew from 5 to 6 elements (appending the data source index `src_idx`).
+      2. Absolute time fields (including `frame.time_epoch`) are emitted in ISO-8601 UTC format.
+    """
+    COMPATIBLE_FROM = Version('4.6.0')
+    COMPATIBLE_TO = Version('4.6.0')
+    MESSAGE_TYPE_IDS = MessageTypeIdentifiers325
+
+    RAW_FIELD_LENGTH = 6
+    RAW_FIELD_SUPPORTED_LENGTHS = (5, 6)
+    TIME_EPOCH_ISO8601 = True
+
+    IGNORE_FIELDS = []
+    EXCLUDE_SUB_FIELDS = []
+    INCLUDE_SUBFIELDS = []
+    RECORD_STRUCTURE = []
+
+    PSEUDOFIELDS = []
+    IGNORE_WHEN_FLATTENING = []
+    IGNORE_IN_PROTOCOL_STACK = []
+    INCOMPLETEFIELDS = []
     KNOWNNONCOVERED = []
     IGNORENONCOVERED = []
     FLATTEN_SUBFIELDS_WITH_GAPS = []

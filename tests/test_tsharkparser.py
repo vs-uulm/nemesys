@@ -113,6 +113,33 @@ class TestTsharkParser(unittest.TestCase):
         parsedFrame = TsharkParser.parse_frame(valid_json)
         self.assertIsInstance(parsedFrame, Frame)
 
+    def test_parse_frame_success_tshark_460_format(self):
+        """Verify parsing of tshark >= 4.6.0 JSON (6-element *_raw arrays and ISO-8601 frame.time_epoch)."""
+        from nemere.validation.parsingConstants import ParsingConstants460
+
+        dummy_length = len(self.dummy_hex_bytes) // 2
+        valid_json_460 = [("_source", [('layers',
+                                        [
+                                            ('frame_raw', [self.dummy_hex_bytes, 0, dummy_length, 0, 1, 0]),
+                                            ('frame', [
+                                                ('frame.protocols', 'raw:ip:udp:nbns'),
+                                                ('frame.len', str(dummy_length)),
+                                                ('frame.number', '1'),
+                                                ('frame.time_epoch', '2020-01-15T08:14:05.870289000Z'),
+                                            ]),
+                                            ('raw_raw', [self.dummy_hex_bytes, 0, dummy_length, 0, 1, 0]),
+                                            ('raw', 'Raw packet data'),
+                                            ('ip_raw', [self.dummy_hex_bytes, 0, dummy_length, 0, 1, None]),
+                                            ('ip', "IP packet data"),
+                                        ])])]
+        parsedFrame = TsharkParser.parse_frame(valid_json_460, ParsingConstants460())
+        self.assertIsInstance(parsedFrame, Frame)
+        self.assertEqual(len(parsedFrame.layers), 2)
+        self.assertEqual(parsedFrame.layers[0].data_source_idx, 0)
+        self.assertIsNone(parsedFrame.layers[1].data_source_idx)
+        self.assertEqual(parsedFrame.metadata['frame.time_epoch'], '1579076045.870289000')
+        self.assertAlmostEqual(parsedFrame.epoch, 1579076045.870289)
+
     def test_get_element_by_name(self):
         json_data = [("key1", "value1"), ("key2", "value2"), ("key1", "value3")]
         result = TsharkParser._get_element_by_name(json_data, "key1")

@@ -666,8 +666,8 @@ class DirectParsedMessage(nemere.validation.parsedMessage.ParsedMessage):
         # tshark 2.2.6
         if isinstance(node, str):
             return 1, node
-        # tshark 2.6.3 (perhaps earlier) and above
-        elif isinstance(node, list) and len(node) == 5 \
+        # tshark 2.6.3 (perhaps earlier) and above (5 elements up to 4.5.x, 6 elements from 4.6.0+)
+        elif DirectParsedMessage.get_compatible_constants().is_raw_field_value(node) \
                 and isinstance(node[0], str) \
                 and isinstance(node[1], int) and isinstance(node[2], int) \
                 and isinstance(node[3], int) and isinstance(node[4], int):

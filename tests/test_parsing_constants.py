@@ -7,6 +7,8 @@ from nemere.validation.parsingConstants import (
     ParsingConstants263,
     ParsingConstants325,
     ParsingConstants422,
+    ParsingConstants440,
+    ParsingConstants460,
 )
 
 
@@ -98,6 +100,8 @@ class TestParsingConstantsSubclassesAndCompatibility(unittest.TestCase):
         self.assertIn(ParsingConstants263, subclasses)
         self.assertIn(ParsingConstants325, subclasses)
         self.assertIn(ParsingConstants422, subclasses)
+        self.assertIn(ParsingConstants440, subclasses)
+        self.assertIn(ParsingConstants460, subclasses)
         for sc in subclasses:
             self.assertNotIn('.protocols.', sc.__module__)
 
@@ -115,9 +119,46 @@ class TestParsingConstantsSubclassesAndCompatibility(unittest.TestCase):
         c422 = ParsingConstants.get_compatible_constants(Version('4.2.2'))
         self.assertEqual(c422.__class__, ParsingConstants422)
 
+        # Minor versions between 4.2.2 and 4.4.0 must not prematurely select 4.4.0/4.6.0
+        c425 = ParsingConstants.get_compatible_constants(Version('4.2.5'))
+        self.assertEqual(c425.__class__, ParsingConstants422)
+
+        # 4.4.x selects ParsingConstants440 (not 4.6.0 breaking changes)
+        c440 = ParsingConstants.get_compatible_constants(Version('4.4.0'))
+        self.assertEqual(c440.__class__, ParsingConstants440)
+        c448 = ParsingConstants.get_compatible_constants(Version('4.4.8'))
+        self.assertEqual(c448.__class__, ParsingConstants440)
+
+        # 4.6.0+ selects ParsingConstants460
+        c460 = ParsingConstants.get_compatible_constants(Version('4.6.0'))
+        self.assertEqual(c460.__class__, ParsingConstants460)
+        c464 = ParsingConstants.get_compatible_constants(Version('4.6.4'))
+        self.assertEqual(c464.__class__, ParsingConstants460)
+
         # Fallback to latest version
         c_future = ParsingConstants.get_compatible_constants(Version('99.9.9'))
-        self.assertEqual(c_future.__class__, ParsingConstants422)
+        self.assertEqual(c_future.__class__, ParsingConstants460)
+
+    def test_460_json_schema_helpers(self):
+        """Verify 4.6.0 JSON schema helpers for 6-element *_raw arrays and ISO-8601 timestamps."""
+        self.assertTrue(ParsingConstants422.is_raw_field_value(['abcd', 0, 2, 0, 5]))
+        self.assertFalse(ParsingConstants422.is_raw_field_value(['abcd', 0, 2, 0, 5, 0]))
+        self.assertTrue(ParsingConstants460.is_raw_field_value(['abcd', 0, 2, 0, 5]))
+        self.assertTrue(ParsingConstants460.is_raw_field_value(['abcd', 0, 2, 0, 5, 0]))
+        self.assertTrue(ParsingConstants460.is_raw_field_value(['abcd', 0, 2, 0, 5, None]))
+
+        self.assertEqual(
+            ParsingConstants460.normalize_time_epoch('2020-01-15T08:14:05.870289000Z'),
+            '1579076045.870289000',
+        )
+        self.assertEqual(
+            ParsingConstants460.normalize_time_epoch('1579076045.870289000'),
+            '1579076045.870289000',
+        )
+        self.assertAlmostEqual(
+            ParsingConstants460.parse_time_epoch('2020-01-15T08:14:05.870289000Z'),
+            1579076045.870289,
+        )
 
 
 class TestParsingConstantsProtocolIntegration(unittest.TestCase):

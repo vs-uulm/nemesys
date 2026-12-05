@@ -57,3 +57,11 @@ class IP422(IP):
 
     PSEUDOFIELDS = [ 'ip.checksum.status', 'ip.ttl.too_small', ]
     INCOMPLETEFIELDS = [ 'ip.checksum.status', 'ip.ttl.too_small', ]
+
+
+class IP440(IP422):
+    """Compatibility for tshark >= 4.4.0 (`ip.stream` introduced in Wireshark 4.4.0)."""
+    COMPATIBLE_TO = Version('4.4.0')
+
+    PSEUDOFIELDS = [ 'ip.stream', ]
+    INCOMPLETEFIELDS = [ 'ip.stream', ]

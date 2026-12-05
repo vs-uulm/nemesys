@@ -29,6 +29,7 @@ class Field(Layer):
     value3: int
     value4: int
     original_raw: Optional[str] = field(init=False, repr=False, compare=False, default=None)
+    data_source_idx: Optional[int] = field(default=None, repr=False, compare=False)
 
 
 class OffsetMap(Sized):

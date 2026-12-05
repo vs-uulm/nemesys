@@ -776,3 +776,15 @@ class SMB422(SMB325):
         'smb2.time', 'smb2.share_type', 'smb2.tcon_frame', 'smb2.auth_frame', 'smb2.share_type', 'smb2.tcon_frame',
         'smb2.auth_frame', 'smb2.response_to', 'Pointer to Ctr (srvsvc_NetShareCtr)', 'smb2.notify.watch',
     ]
+
+
+class SMB440(SMB422):
+    """Compatibility for tshark >= 4.4.0 (`smb.bytes_until_tdc` introduced in Wireshark 4.4.0)."""
+    COMPATIBLE_TO = Version('4.4.0')
+
+    PSEUDOFIELDS = [
+        'smb.bytes_until_tdc',
+    ]
+    INCOMPLETEFIELDS = [
+        'smb.bytes_until_tdc', 'smb.fid',
+    ]

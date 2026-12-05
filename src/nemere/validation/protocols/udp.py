@@ -53,3 +53,11 @@ class UDP422(UDP362):
     COMPATIBLE_TO = Version('4.2.2')
 
     IGNORE_WHEN_FLATTENING = [ 'udp.payload' ]
+
+
+class UDP440(UDP422):
+    """Compatibility for tshark >= 4.4.0 (`udp.stream.pnum` introduced in Wireshark 4.4.0)."""
+    COMPATIBLE_TO = Version('4.4.0')
+
+    PSEUDOFIELDS = [ 'udp.stream.pnum', ]
+    INCOMPLETEFIELDS = [ 'udp.stream.pnum', ]

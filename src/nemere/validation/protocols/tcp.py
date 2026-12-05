@@ -103,3 +103,11 @@ class TCP422(TCP362):
     TYPELOOKUP['tcp.options.timestamp.tsval'] = 'timestamp'  # has value: 00c0b0ff
     TYPELOOKUP['tcp.options.timestamp.tsecr'] = 'timestamp'  # has value: 06b3e6f0
     TYPELOOKUP['tcp.segment_data'] = 'unknown'
+
+
+class TCP440(TCP422):
+    """Compatibility for tshark >= 4.4.0 (`tcp.stream.pnum` introduced in Wireshark 4.4.0)."""
+    COMPATIBLE_TO = Version('4.4.0')
+
+    PSEUDOFIELDS = [ 'tcp.stream.pnum', ]
+    INCOMPLETEFIELDS = [ 'tcp.stream.pnum', ]

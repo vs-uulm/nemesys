@@ -96,8 +96,8 @@ class TsharkParser:
 
         for packetjson in tqdm(self.dissectjson, disable=not self.interactive,
                                desc='Parsing dissections from tshark', total=len(self.dissectjson)):
-            frame = TsharkParser.parse_frame(packetjson)
-            msgkey = (float(frame.metadata['frame.time_epoch']), frame.raw)
+            frame = TsharkParser.parse_frame(packetjson, self.parsing_constants)
+            msgkey = (frame.epoch, frame.raw)
             if not msgkey in epochsAndDataHex:
                 raise KeyError("Frame from tshark not found in Netzob's PCAP import.")
             msg = epochsAndDataHex[msgkey]
@@ -111,20 +111,21 @@ class TsharkParser:
                 )
 
     @staticmethod
-    def parse_frame(packetjson: List) -> 'Frame':
+    def parse_frame(packetjson: List, parsing_constants: Optional[ParsingConstants] = None) -> 'Frame':
         """
         Parse a single frame from the JSON dissection in packetjson.
-        :param parsingConstants: ParsingConstants instance for the current tshark version to perform version-specific interpretation.
         :param packetjson: JSON of one packet loaded by the `json` package's
             `loads` method with parameter `object_pairs_hook=list`
+        :param parsing_constants: ParsingConstants instance for the current tshark version to perform version-specific interpretation.
         """
+        pc = parsing_constants if parsing_constants is not None else parsingConstants
         sourcevalue = TsharkParser._get_element_by_name(packetjson, SOURCE_KEY)
         layersvalue = TsharkParser._get_element_by_name(sourcevalue, LAYERS_KEY)
         if not layersvalue:
             raise DissectionInvalidError('JSON invalid: layers missing.')
 
         # Extract meta to validate essential fields
-        framemeta = TsharkParser._extract_frame_meta(layersvalue)
+        framemeta = TsharkParser._extract_frame_meta(layersvalue, pc)
         if 'frame.time_epoch' not in framemeta or 'frame.len' not in framemeta or 'frame.number' not in framemeta:
             raise DissectionInvalidError('JSON invalid: essential frame metadata (time_epoch/len/number) missing.')
 
@@ -133,7 +134,7 @@ class TsharkParser:
             raw=TsharkParser._extract_frame_raw(layersvalue),
             protocol_stack=TsharkParser._extract_protocol_stack(layersvalue),
             metadata=framemeta,
-            layers=TsharkParser._parse_layer_structure(extracedLayers),
+            layers=TsharkParser._parse_layer_structure(extracedLayers, pc),
             json=extracedLayers
         )
 
@@ -203,11 +204,15 @@ class TsharkParser:
         return frameraw[0]
 
     @staticmethod
-    def _extract_frame_meta(layersvalue: List[Tuple[Any,Any]]):
+    def _extract_frame_meta(layersvalue: List[Tuple[Any,Any]], parsing_constants: Optional[ParsingConstants] = None):
+        pc = parsing_constants if parsing_constants is not None else parsingConstants
         framemeta = TsharkParser._get_element_by_name(layersvalue, FRAME_KEY)
         if len(framemeta) < 1:  #  or not isinstance(framemeta[0], str)
             raise DissectionInvalidError('Invalid frame. Frame metadata missing.')
-        return {v: k for v, k in framemeta}
+        meta = {v: k for v, k in framemeta}
+        if 'frame.time_epoch' in meta:
+            meta['frame.time_epoch'] = pc.normalize_time_epoch(meta['frame.time_epoch'])
+        return meta
 
     @staticmethod
     def _extract_protocol_stack(layersvalue: List[Tuple[Any,Any]]):
@@ -231,7 +236,7 @@ class TsharkParser:
             and len(layer) == len(currentLayerRaw) > 1 and int(layer[1]) > int(currentLayerRaw[1]))
 
     @staticmethod
-    def _group_layer_structure(layersInFrame: Optional[List[Tuple[Any,Any]]]) -> Optional[List[List[Tuple[str, Any]]]]:
+    def _group_layer_structure(layersInFrame: Optional[List[Tuple[Any,Any]]], parsing_constants: Optional[ParsingConstants] = None) -> Optional[List[List[Tuple[str, Any]]]]:
         if layersInFrame is None:
             return None
 
@@ -247,8 +252,8 @@ class TsharkParser:
                 continue
 
             isSameBasename = TsharkParser._field_basename(groupedFields[-1][0][0]) == TsharkParser._field_basename(name)
-            layerOffset = TsharkParser._first_offset_in_group([(name, layer), ])
-            groupOffset = TsharkParser._first_offset_in_group(groupedFields[-1])
+            layerOffset = TsharkParser._first_offset_in_group([(name, layer), ], parsing_constants)
+            groupOffset = TsharkParser._first_offset_in_group(groupedFields[-1], parsing_constants)
             offsetsComparable = layerOffset is not None and groupOffset is not None
             layerIsAheadGroupOffset = offsetsComparable and layerOffset > groupOffset
 
@@ -259,9 +264,10 @@ class TsharkParser:
         return groupedFields
 
     @staticmethod
-    def _first_offset_in_group(group: List[Tuple[Any,Any]]) -> int | None | Any:
+    def _first_offset_in_group(group: List[Tuple[Any,Any]], parsing_constants: Optional[ParsingConstants] = None) -> int | None | Any:
+        pc = parsing_constants if parsing_constants is not None else parsingConstants
         for name, layer in group:
-            if name.endswith(RAW_KEY) and isinstance(layer, List) and len(layer) == 5:
+            if name.endswith(RAW_KEY) and pc.is_raw_field_value(layer):
                 if isinstance(layer[1], int):
                     return layer[1]
                 if isinstance(layer[1], str) and layer[1].isdigit():
@@ -278,12 +284,13 @@ class TsharkParser:
             return name
 
     @staticmethod
-    def _parse_layer_structure(layersInFrame: List[Tuple[Any,Any]]) -> Optional[List['Field']]:
+    def _parse_layer_structure(layersInFrame: List[Tuple[Any,Any]], parsing_constants: Optional[ParsingConstants] = None) -> Optional[List['Field']]:
         if layersInFrame is None:
             return None
 
+        pc = parsing_constants if parsing_constants is not None else parsingConstants
         fields: List['Field'] = list()
-        groupedFields = TsharkParser._group_layer_structure(layersInFrame)
+        groupedFields = TsharkParser._group_layer_structure(layersInFrame, pc)
         for groupField in groupedFields:
             currentLayerName = None
             currentLayerRaw = None
@@ -299,12 +306,12 @@ class TsharkParser:
                         currentLayerTree = flattendLayers
                     else:
                         # Layers like 'Queries', 'Authoritative nameservers'
-                        recordLayers = TsharkParser._parse_layer_structure(flattendLayers)
+                        recordLayers = TsharkParser._parse_layer_structure(flattendLayers, pc)
                         if recordLayers is not None:
                             fields.extend(recordLayers)
                 elif name.endswith(SUB_KEY) or TsharkParser._is_top_level_protocol_structure(layer):
                     currentLayerTree = layer
-                elif name.endswith(RAW_KEY) and isinstance(layer, List) and len(layer) == 5:
+                elif name.endswith(RAW_KEY) and pc.is_raw_field_value(layer):
                     currentLayerRaw = layer
                 elif currentLayerName == name:
                     currentLayerInterpreted = layer
@@ -317,7 +324,7 @@ class TsharkParser:
             if not currentLayerRaw:
                 # if this is a record structure like smb's 'Requested Dialects', then descend into it and continue
                 if isinstance(currentLayerTree, List) and not currentLayerSupplement:
-                    sublayer = TsharkParser._parse_layer_structure(currentLayerTree)
+                    sublayer = TsharkParser._parse_layer_structure(currentLayerTree, pc)
                     if sublayer:
                         fields.extend(sublayer)
                     continue
@@ -329,8 +336,8 @@ class TsharkParser:
                 isZeroLengthField = (currentLayerInterpreted == "" or currentLayerInterpreted is None) and (
                         currentLayerTree is None or len(currentLayerTree) == 0)
                 isIgnoreField = (
-                    currentLayerName in parsingConstants.PSEUDOFIELDS
-                    or currentLayerName in parsingConstants.INCOMPLETEFIELDS
+                    currentLayerName in pc.PSEUDOFIELDS
+                    or currentLayerName in pc.INCOMPLETEFIELDS
                     or currentLayerName.startswith('_ws.')
                     or currentLayerName.startswith('expert.')
                 )
@@ -344,7 +351,7 @@ class TsharkParser:
 
             TsharkParser._construct_and_append_layer(fields,
                                                   currentLayerName, currentLayerRaw, currentLayerInterpreted,
-                                                  currentLayerTree, currentLayerSupplement)
+                                                  currentLayerTree, currentLayerSupplement, pc)
 
         return sorted(fields, key=lambda f: f.offset) if len(fields) > 0 else None
 
@@ -382,9 +389,11 @@ class TsharkParser:
     @staticmethod
     def _construct_and_append_layer(fields: List['Field'],
                                  layerName, layerRaw, layerInterpreted,
-                                 layerTree, layerSupplement):
+                                 layerTree, layerSupplement,
+                                 parsing_constants: Optional[ParsingConstants] = None):
+        pc = parsing_constants if parsing_constants is not None else parsingConstants
         if layerRaw is None or TsharkParser._is_ignore_field(layerName):
-            warning = TsharkParser._warning_feedback(layerName, layerTree, layerInterpreted)
+            warning = TsharkParser._warning_feedback(layerName, layerTree, layerInterpreted, pc)
             if warning:
                 warnings.warn(UserWarning(warning))
         else:
@@ -396,8 +405,9 @@ class TsharkParser:
                 name=layerName,
                 raw=layerRaw[0], offset=int(layerRaw[1]), length=raw_length,
                 value3=layerRaw[3], value4=layerRaw[4],
+                data_source_idx=layerRaw[5] if len(layerRaw) >= 6 else None,
                 interpretation=layerInterpreted,
-                subfields=TsharkParser._parse_layer_structure(layerTree),
+                subfields=TsharkParser._parse_layer_structure(layerTree, pc),
                 supplement=layerSupplement if len(layerSupplement) > 0 else None
             ))
             # noinspection bad-argument-type
@@ -406,7 +416,9 @@ class TsharkParser:
                     f"Field with empty but non-None subfields appended: {layerName}, {layerRaw[1]}, {layerRaw[2]}"))
 
     @staticmethod
-    def _warning_feedback(currentLayerName: str, currentLayerTree: dict, currentLayerInterpreted: Any = None) -> Optional[str]:
+    def _warning_feedback(currentLayerName: str, currentLayerTree: dict, currentLayerInterpreted: Any = None,
+                          parsing_constants: Optional[ParsingConstants] = None) -> Optional[str]:
+        pc = parsing_constants if parsing_constants is not None else parsingConstants
         if TsharkParser._is_ignore_field(currentLayerName):
             return None
         if (currentLayerInterpreted == "" or currentLayerInterpreted is None) and (
@@ -414,7 +426,7 @@ class TsharkParser:
             return None
         if currentLayerTree is None:
             # Fine for:
-            if currentLayerName not in parsingConstants.INCOMPLETEFIELDS:
+            if currentLayerName not in pc.INCOMPLETEFIELDS:
                 return f"Ignoring incomplete field {currentLayerName}."
         else:
             # Fine for:
@@ -510,7 +522,7 @@ class Frame:
 
     @property
     def epoch(self) -> float:
-        return float(self.metadata['frame.time_epoch'])
+        return parsingConstants.parse_time_epoch(self.metadata['frame.time_epoch'])
 
     @staticmethod
     def walk_fields(layer: 'Layer') -> Generator['Field',None,None]:
@@ -521,8 +533,9 @@ class Frame:
                 yield from Frame.walk_fields(subfield)
 
     def walk_layers(self) -> Generator['Field',None,None]:
-        for layer in self.layers:
-            yield from Frame.walk_fields(layer)
+        if self.layers:
+            for layer in self.layers:
+                yield from Frame.walk_fields(layer)
 
     def get_fields_by_name(self, name: str) -> List['Field']:
         """from walked fields"""

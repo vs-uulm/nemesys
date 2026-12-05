@@ -74,3 +74,15 @@ class Eth422(Eth362):
 
     TYPELOOKUP['vlan.priority'] = 'int'  # has value: 005a
     TYPELOOKUP['vlan.etype'] = 'enum'  # has value: 0800
+
+
+class Eth440(Eth422):
+    """Compatibility for tshark >= 4.4.0 (`eth.stream` introduced in Wireshark 4.4.0)."""
+    COMPATIBLE_TO = Version('4.4.0')
+
+    PSEUDOFIELDS = [
+        'eth.stream',
+    ]
+    INCOMPLETEFIELDS = [
+        'eth.stream',
+    ]
