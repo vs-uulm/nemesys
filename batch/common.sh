@@ -8,7 +8,7 @@ set -u
 # Ensure script is run from the project root folde
 check_project_root() {
   if [ ! -d "src" ] || [ ! -d "reports" ]; then
-    echo "Run this script from the project's root folder." >&2
+    echo "Run this script from the project's root folder. Create a 'reports' folder there to hold the results." >&2
     exit 1
   fi
 }
