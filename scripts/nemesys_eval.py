@@ -31,13 +31,14 @@ from nemere.core.evaluationHelpers import (
     analyses,
     annotate_field_types,
 )
-from nemere.core.loader import SpecimenLoader
 from nemere.core.pcapImporter import TOP_LAYER
 from nemere.inference.formatRefinement import RelocatePCA
 from nemere.inference.pipeline import (
     REFINEMENT_METHODS,
     TOKENIZER_METHODS,
     add_common_cli_args,
+    load_specimens_and_comparator,
+    print_cluster_autoconf_error,
     resolve_sigma,
     run_cached_pipeline,
     run_direct_segmentation,
@@ -86,13 +87,7 @@ def _run_full_eval(args: argparse.Namespace) -> int:
             header_only=args.header_only,
         )
     except ClusterAutoconfException as exc:
-        print(
-            "Initial clustering of the segments in the trace failed. "
-            "The protocol in this trace cannot be inferred. "
-            "The original exception message was:\n",
-            exc,
-            file=sys.stderr,
-        )
+        print_cluster_autoconf_error(exc)
         return 10
 
     refinedSM = result.refined_messages
@@ -228,25 +223,13 @@ def _run_direct_eval(args: argparse.Namespace) -> int:
         refinement = "original" if args.analyzer == "bcdg" else "char"
 
     print("Load messages...")
-    if args.header_only:
-        from nemere.core.headerOnlyLoader import HeaderOnlySpecimenLoader
-        from nemere.validation.headerOnlyDissection import HeaderOnlyMessageComparator
-
-        specimens = HeaderOnlySpecimenLoader(args.pcapfilename, layer=args.layer)
-        comparator = HeaderOnlyMessageComparator(
-            specimens,
-            layer=args.layer,
-            failOnUndissectable=False,
-            debug=args.debug,
-        )
-    else:
-        specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
-        comparator = MessageComparator(
-            specimens,
-            layer=args.layer,
-            failOnUndissectable=False,
-            debug=args.debug,
-        )
+    specimens, comparator = load_specimens_and_comparator(
+        args.pcapfilename,
+        layer=args.layer,
+        header_only=args.header_only,
+        fail_on_undissectable=False,
+        debug=args.debug,
+    )
 
     print("Segment messages...")
     direct = run_direct_segmentation(
@@ -341,25 +324,13 @@ def _run_deviation_plot(args: argparse.Namespace) -> int:
     sigma = args.sigma if args.sigma is not None else 0.6
 
     print("Load messages...")
-    if args.header_only:
-        from nemere.core.headerOnlyLoader import HeaderOnlySpecimenLoader
-        from nemere.validation.headerOnlyDissection import HeaderOnlyMessageComparator
-
-        specimens = HeaderOnlySpecimenLoader(args.pcapfilename, layer=args.layer)
-        comparator = HeaderOnlyMessageComparator(
-            specimens,
-            layer=args.layer,
-            failOnUndissectable=False,
-            debug=args.debug,
-        )
-    else:
-        specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
-        comparator = MessageComparator(
-            specimens,
-            layer=args.layer,
-            failOnUndissectable=False,
-            debug=args.debug,
-        )
+    specimens, comparator = load_specimens_and_comparator(
+        args.pcapfilename,
+        layer=args.layer,
+        header_only=args.header_only,
+        fail_on_undissectable=False,
+        debug=args.debug,
+    )
 
     print("Segment messages...")
     direct = run_direct_segmentation(

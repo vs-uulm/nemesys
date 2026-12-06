@@ -7,10 +7,11 @@ from __future__ import annotations
 import argparse
 import csv
 import os
+import sys
 from collections import Counter
 from dataclasses import dataclass
-from os.path import exists, join
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from os.path import exists, isfile, join
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import matplotlib.pyplot as plt
 import numpy
@@ -37,12 +38,13 @@ from nemere.inference.pipeline import (
     configure_refinement,
     create_cached_distances,
     format_tokenizer_base,
+    print_cluster_autoconf_error,
     resolve_sigma,
     resolve_tokenizer,
 )
 from nemere.inference.segmentHandler import is_extended_char_seq
 from nemere.inference.segments import AbstractSegment, MessageSegment
-from nemere.inference.templates import DistanceCalculator
+from nemere.inference.templates import ClusterAutoconfException, DistanceCalculator
 from nemere.validation.dissectorMatcher import BaseComparator
 
 
@@ -263,6 +265,72 @@ def load_nemeftr_segments(
         dist_calc_segments_time=from_cache.dist_calc_segments_time,
         from_cache=from_cache,
     )
+
+
+def bootstrap_nemeftr_run(
+    args: argparse.Namespace,
+    mode: str,
+    *,
+    dissect_groundtruth: bool,
+    filter_segments: bool,
+    tokenizer: Optional[str] = None,
+    sigma: Optional[float] = None,
+    refinement: Optional[str] = None,
+    little_endian: Optional[bool] = None,
+) -> Union[int, Tuple[StartupFilecheck, str, NemeftrSegmentsResult]]:
+    """
+    Validate inputs, create the run report folder, and load segmented messages for a NEMEFTR CLI run.
+
+    Returns ``(filechecker, run_dir, seg_res)`` on success, or a process exit code on failure.
+    """
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
+
+    if args.output_dir is not None:
+        os.makedirs(args.output_dir, exist_ok=True)
+
+    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
+
+    tok = tokenizer if tokenizer is not None else args.tokenizer
+    le = little_endian if little_endian is not None else bool(getattr(args, "littleendian", False))
+    if tokenizer == "tshark":
+        sig_arg = None
+        ref_arg = None
+        run_title = build_nemeftr_run_title(mode, "tshark", header_only=args.header_only)
+    else:
+        sig_arg = sigma if sigma is not None else getattr(args, "sigma", None)
+        ref_arg = refinement if refinement is not None else getattr(args, "refinement", None)
+        resolved_tok = resolve_tokenizer(tok, le)
+        resolved_sig = resolve_sigma(args.pcapfilename, sig_arg, default=0.9) if tok == "nemesys" else None
+        effective_ref = ref_arg if tok in ("nemesys", "zeros") else None
+        ref_label = format_refinement_label(effective_ref, le)
+        run_title = build_nemeftr_run_title(
+            mode, resolved_tok, resolved_sig, ref_label, header_only=args.header_only
+        )
+    run_dir = filechecker.report_with_timestamp(run_title)
+
+    try:
+        seg_res = load_nemeftr_segments(
+            args.pcapfilename,
+            filechecker,
+            tokenizer=tok,
+            sigma=sig_arg,
+            layer=args.layer,
+            refinement=ref_arg,
+            little_endian=le,
+            dissect_groundtruth=dissect_groundtruth,
+            filter_segments=filter_segments,
+            disable_cache=args.no_cache,
+            debug=args.debug,
+            report_folder=run_dir,
+            header_only=args.header_only,
+        )
+    except ClusterAutoconfException as exc:
+        print_cluster_autoconf_error(exc)
+        return 10
+
+    return filechecker, run_dir, seg_res
 
 
 def split_char_segments(

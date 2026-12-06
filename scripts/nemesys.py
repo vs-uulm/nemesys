@@ -21,7 +21,6 @@ from typing import List, Optional, Sequence
 from nemere.core import reportFolder as defaultReportFolder
 from nemere.core import reportWriter
 from nemere.core.evaluationHelpers import StartupFilecheck
-from nemere.core.loader import SpecimenLoader
 from nemere.core.pcapImporter import TOP_LAYER
 from nemere.core.symbol import Symbol
 from nemere.inference.formatRefinement import RelocatePCA
@@ -30,6 +29,8 @@ from nemere.inference.pipeline import (
     REFINEMENT_METHODS,
     add_common_cli_args,
     is_pca_refinement,
+    load_specimens,
+    print_cluster_autoconf_error,
     run_cached_pipeline,
     run_direct_segmentation,
 )
@@ -112,13 +113,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 header_only=args.header_only,
             )
         except ClusterAutoconfException as exc:
-            print(
-                "Initial clustering of the segments in the trace failed. "
-                "The protocol in this trace cannot be inferred. "
-                "The original exception message was:\n",
-                exc,
-                file=sys.stderr,
-            )
+            print_cluster_autoconf_error(exc)
             return 10
 
         specimens = result.specimens
@@ -150,11 +145,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         tikz_folder = args.output_dir or report_ts_dir
     else:
         print("Load messages...")
-        if args.header_only:
-            from nemere.core.headerOnlyLoader import HeaderOnlySpecimenLoader
-            specimens = HeaderOnlySpecimenLoader(args.pcapfilename, layer=args.layer)
-        else:
-            specimens = SpecimenLoader(args.pcapfilename, layer=args.layer)
+        specimens = load_specimens(args.pcapfilename, layer=args.layer, header_only=args.header_only)
         print("Segment messages...")
         direct = run_direct_segmentation(
             specimens,

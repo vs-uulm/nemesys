@@ -15,9 +15,6 @@ For evaluation runs against tshark dissectors and meta-clustering experiments, s
 from __future__ import annotations
 
 import argparse
-import os
-from os.path import isfile
-import sys
 from typing import Optional, Sequence
 
 from nemere.alignment.alignMessages import TypeIdentificationByAlignment
@@ -25,19 +22,15 @@ from nemere.alignment.pipeline import (
     DEFAULT_NEMETYL_REFINEMENT,
     NEMETYL_PRODUCTION_TOKENIZERS,
     add_nemetyl_common_args,
-    build_nemetyl_run_title,
+    bootstrap_nemetyl_run,
     extract_merging_params,
-    load_nemetyl_segments,
     plot_message_distances,
     write_alignments_csv,
 )
 from nemere.core.evaluationHelpers import (
-    StartupFilecheck,
     TitleBuilder,
     write_performance_statistics,
 )
-from nemere.inference.pipeline import resolve_sigma, resolve_tokenizer
-from nemere.inference.templates import ClusterAutoconfException
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -62,45 +55,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    if not isfile(args.pcapfilename):
-        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
-        return 1
-
-    if args.output_dir is not None:
-        os.makedirs(args.output_dir, exist_ok=True)
-
-    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
-    resolved_tok = resolve_tokenizer(args.tokenizer, args.littleendian)
-    resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9)
-    effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
-    run_dir = filechecker.report_with_timestamp(
-        build_nemetyl_run_title(resolved_tok, resolved_sig, effective_ref, header_only=args.header_only)
-    )
-
-    try:
-        seg_res = load_nemetyl_segments(
-            args.pcapfilename,
-            filechecker,
-            tokenizer=args.tokenizer,
-            sigma=args.sigma,
-            layer=args.layer,
-            refinement=args.refinement,
-            little_endian=args.littleendian,
-            dissect_groundtruth=False,
-            disable_cache=args.no_cache,
-            debug=args.debug,
-            report_folder=run_dir,
-            header_only=args.header_only,
-        )
-    except ClusterAutoconfException as exc:
-        print(
-            "Initial clustering of the segments in the trace failed. "
-            "The protocol in this trace cannot be inferred. "
-            "The original exception message was:\n",
-            exc,
-            file=sys.stderr,
-        )
-        return 10
+    boot = bootstrap_nemetyl_run(args, dissect_groundtruth=False)
+    if isinstance(boot, int):
+        return boot
+    filechecker, run_dir, seg_res = boot
 
     specimens = seg_res.specimens
     dc = seg_res.dc

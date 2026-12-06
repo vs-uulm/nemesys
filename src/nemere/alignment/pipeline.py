@@ -7,10 +7,11 @@ from __future__ import annotations
 import argparse
 import csv
 import os
+import sys
 from dataclasses import dataclass
 from math import log
-from os.path import exists, join
-from typing import Any, Dict, Hashable, List, Optional, Sequence, Tuple
+from os.path import exists, isfile, join
+from typing import Any, Dict, Hashable, List, Optional, Sequence, Tuple, Union
 
 import numpy
 
@@ -44,11 +45,12 @@ from nemere.inference.pipeline import (
     configure_refinement,
     create_cached_distances,
     format_tokenizer_base,
+    print_cluster_autoconf_error,
     resolve_sigma,
     resolve_tokenizer,
 )
 from nemere.inference.segments import MessageSegment
-from nemere.inference.templates import DistanceCalculator
+from nemere.inference.templates import ClusterAutoconfException, DistanceCalculator
 from nemere.validation.dissectorMatcher import BaseComparator
 
 
@@ -192,6 +194,63 @@ def load_nemetyl_segments(
         dist_calc_segments_time=from_cache.dist_calc_segments_time,
         from_cache=from_cache,
     )
+
+
+def bootstrap_nemetyl_run(
+    args: argparse.Namespace,
+    *,
+    dissect_groundtruth: bool,
+    run_title_suffix: str = "",
+    reject_tshark_without_gt: bool = False,
+) -> Union[int, Tuple[StartupFilecheck, str, NemetylSegmentsResult]]:
+    """
+    Validate inputs, create the run report folder, and load segmented messages for a NEMETYL CLI run.
+
+    Returns ``(filechecker, run_dir, seg_res)`` on success, or a process exit code on failure.
+    """
+    if not isfile(args.pcapfilename):
+        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
+        return 1
+
+    if reject_tshark_without_gt and args.tokenizer == "tshark" and not dissect_groundtruth:
+        print(
+            "Error: --tokenizer tshark requires ground truth (cannot combine with --no-groundtruth).",
+            file=sys.stderr,
+        )
+        return 1
+
+    if args.output_dir is not None:
+        os.makedirs(args.output_dir, exist_ok=True)
+
+    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
+    resolved_tok = resolve_tokenizer(args.tokenizer, args.littleendian)
+    resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9)
+    effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
+    run_title = build_nemetyl_run_title(
+        resolved_tok, resolved_sig, effective_ref, header_only=args.header_only
+    ) + run_title_suffix
+    run_dir = filechecker.report_with_timestamp(run_title)
+
+    try:
+        seg_res = load_nemetyl_segments(
+            args.pcapfilename,
+            filechecker,
+            tokenizer=args.tokenizer,
+            sigma=args.sigma,
+            layer=args.layer,
+            refinement=args.refinement,
+            little_endian=args.littleendian,
+            dissect_groundtruth=dissect_groundtruth,
+            disable_cache=args.no_cache,
+            debug=args.debug,
+            report_folder=run_dir,
+            header_only=args.header_only,
+        )
+    except ClusterAutoconfException as exc:
+        print_cluster_autoconf_error(exc)
+        return 10
+
+    return filechecker, run_dir, seg_res
 
 
 def extract_groundtruth(comparator: BaseComparator, *, enabled: bool = True) -> Optional[Dict[Any, str]]:

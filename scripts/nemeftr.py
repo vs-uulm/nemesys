@@ -14,27 +14,21 @@ For ground-truth evaluation, epsilon sweeps, and field-type separation plots, se
 from __future__ import annotations
 
 import argparse
-import os
-from os.path import isfile
-import sys
 from typing import Optional, Sequence
 
 import numpy
 
-from nemere.core.evaluationHelpers import StartupFilecheck, TitleBuilderSens
+from nemere.core.evaluationHelpers import TitleBuilderSens
 from nemere.core.reportWriter import SegmentClusterReport
 from nemere.inference.nemeftrPipeline import (
-    DEFAULT_KNEEDLE_SENSITIVITY,
     DEFAULT_NEMEFTR_REFINEMENT,
     NEMEFTR_TOKENIZERS,
     add_nemeftr_common_args,
-    build_nemeftr_run_title,
-    format_refinement_label,
-    load_nemeftr_segments,
+    bootstrap_nemeftr_run,
     plot_knee_diagnostics,
     split_char_segments,
 )
-from nemere.inference.pipeline import resolve_sigma, resolve_tokenizer
+from nemere.inference.pipeline import print_cluster_autoconf_error
 from nemere.inference.templates import (
     ClusterAutoconfException,
     DBSCANadjepsClusterer,
@@ -74,47 +68,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    if not isfile(args.pcapfilename):
-        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
-        return 1
-
-    if args.output_dir is not None:
-        os.makedirs(args.output_dir, exist_ok=True)
-
-    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
-    resolved_tok = resolve_tokenizer(args.tokenizer, args.littleendian)
-    resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9) if args.tokenizer == "nemesys" else None
-    effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
-    ref_label = format_refinement_label(effective_ref, args.littleendian)
-    run_dir = filechecker.report_with_timestamp(
-        build_nemeftr_run_title("nemeftr", resolved_tok, resolved_sig, ref_label, header_only=args.header_only)
+    boot = bootstrap_nemeftr_run(
+        args,
+        "nemeftr",
+        dissect_groundtruth=False,
+        filter_segments=False,
     )
-
-    try:
-        seg_res = load_nemeftr_segments(
-            args.pcapfilename,
-            filechecker,
-            tokenizer=args.tokenizer,
-            sigma=args.sigma,
-            layer=args.layer,
-            refinement=args.refinement,
-            little_endian=args.littleendian,
-            dissect_groundtruth=False,
-            filter_segments=False,
-            disable_cache=args.no_cache,
-            debug=args.debug,
-            report_folder=run_dir,
-            header_only=args.header_only,
-        )
-    except ClusterAutoconfException as exc:
-        print(
-            "Initial clustering of the segments in the trace failed. "
-            "The protocol in this trace cannot be inferred. "
-            "The original exception message was:\n",
-            exc,
-            file=sys.stderr,
-        )
-        return 10
+    if isinstance(boot, int):
+        return boot
+    filechecker, run_dir, seg_res = boot
 
     specimens = seg_res.specimens
     dc = seg_res.dc
@@ -126,13 +88,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         clusterer = DBSCANadjepsClusterer(dc, nonCharSegs, S=args.sensitivity)
         clusterer.prevent_large_cluster()
     except ClusterAutoconfException as exc:
-        print(
-            "Initial clustering of the segments in the trace failed. "
-            "The protocol in this trace cannot be inferred. "
-            "The original exception message was:\n",
-            exc,
-            file=sys.stderr,
-        )
+        print_cluster_autoconf_error(exc)
         return 10
 
     if args.with_plots:

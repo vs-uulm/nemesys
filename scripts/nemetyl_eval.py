@@ -14,9 +14,6 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from itertools import chain
-import os
-from os.path import isfile
-import sys
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy
@@ -28,11 +25,11 @@ from nemere.alignment.hirschbergAlignSegments import HirschbergOnSegmentSimilari
 from nemere.alignment.pipeline import (
     DEFAULT_NEMETYL_REFINEMENT,
     NEMETYL_EVAL_TOKENIZERS,
+    NemetylSegmentsResult,
     add_nemetyl_common_args,
-    build_nemetyl_run_title,
+    bootstrap_nemetyl_run,
     extract_groundtruth,
     extract_merging_params,
-    load_nemetyl_segments,
     plot_eps_autoconf_eval,
     plot_message_distances,
     write_alignments_csv,
@@ -45,9 +42,8 @@ from nemere.core.evaluationHelpers import (
 )
 from nemere.core.message import RawMessage
 from nemere.core.reportWriter import IndividualClusterReport
-from nemere.inference.pipeline import resolve_sigma, resolve_tokenizer
 from nemere.inference.segments import MessageSegment
-from nemere.inference.templates import ClusterAutoconfException, DistanceCalculator
+from nemere.inference.templates import DistanceCalculator
 
 
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
@@ -161,69 +157,48 @@ def discriminators(single, selectcount):
     }
 
 
+def _init_nemetyl_eval_run(
+    args: argparse.Namespace,
+    *,
+    run_title_suffix: str = "",
+) -> Union[int, Tuple[StartupFilecheck, str, NemetylSegmentsResult, TypeIdentificationByAlignment, TitleBuilder]]:
+    """Bootstrap NEMETYL eval inputs, build the aligner, and perform initial message clustering."""
+    boot = bootstrap_nemetyl_run(
+        args,
+        dissect_groundtruth=not args.no_groundtruth,
+        run_title_suffix=run_title_suffix,
+        reject_tshark_without_gt=True,
+    )
+    if isinstance(boot, int):
+        return boot
+    filechecker, run_dir, seg_res = boot
+
+    tyl = TypeIdentificationByAlignment(
+        seg_res.dc,
+        seg_res.segmented_messages,
+        seg_res.resolved_tokenizer,
+        seg_res.specimens.message_pool,
+        **extract_merging_params(args),
+    )
+    tyl.cluster_messages()
+    inference_params = TitleBuilder(
+        seg_res.resolved_tokenizer, seg_res.refinement, seg_res.sigma, tyl.clusterer
+    )
+    return filechecker, run_dir, seg_res, tyl, inference_params
+
+
 def _run_full_eval(args: argparse.Namespace) -> int:
     """Execute the ``full`` subcommand (replaces research_nemetyl_align-segments.py)."""
-    if not isfile(args.pcapfilename):
-        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
-        return 1
-
-    if args.tokenizer == "tshark" and args.no_groundtruth:
-        print("Error: --tokenizer tshark requires ground truth (cannot combine with --no-groundtruth).", file=sys.stderr)
-        return 1
-
-    if args.output_dir is not None:
-        os.makedirs(args.output_dir, exist_ok=True)
-
-    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
-    resolved_tok = resolve_tokenizer(args.tokenizer, args.littleendian)
-    resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9)
-    effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
-    run_dir = filechecker.report_with_timestamp(
-        build_nemetyl_run_title(resolved_tok, resolved_sig, effective_ref, header_only=args.header_only)
-    )
-
-    try:
-        seg_res = load_nemetyl_segments(
-            args.pcapfilename,
-            filechecker,
-            tokenizer=args.tokenizer,
-            sigma=args.sigma,
-            layer=args.layer,
-            refinement=args.refinement,
-            little_endian=args.littleendian,
-            dissect_groundtruth=not args.no_groundtruth,
-            disable_cache=args.no_cache,
-            debug=args.debug,
-            report_folder=run_dir,
-            header_only=args.header_only,
-        )
-    except ClusterAutoconfException as exc:
-        print(
-            "Initial clustering of the segments in the trace failed. "
-            "The protocol in this trace cannot be inferred. "
-            "The original exception message was:\n",
-            exc,
-            file=sys.stderr,
-        )
-        return 10
+    init = _init_nemetyl_eval_run(args)
+    if isinstance(init, int):
+        return init
+    filechecker, run_dir, seg_res, tyl, inferenceParams = init
 
     specimens = seg_res.specimens
     comparator = seg_res.comparator
     dc = seg_res.dc
     segmentedMessages = seg_res.segmented_messages
     tokenizer = seg_res.resolved_tokenizer
-
-    tyl = TypeIdentificationByAlignment(
-        dc,
-        segmentedMessages,
-        tokenizer,
-        specimens.message_pool,
-        **extract_merging_params(args),
-    )
-
-    # 1. Calculate alignment scores and cluster messages
-    tyl.cluster_messages()
-    inferenceParams = TitleBuilder(tokenizer, seg_res.refinement, seg_res.sigma, tyl.clusterer)
 
     if args.with_plots:
         plot_message_distances(specimens, segmentedMessages, tyl, inferenceParams.plot_title, run_dir)
@@ -330,59 +305,15 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
 
     Evaluates alternative cluster-of-clusters secondary DBSCAN meta-merging via ``ClusterClusterer``.
     """
-    if not isfile(args.pcapfilename):
-        print(f"File not found: {args.pcapfilename}", file=sys.stderr)
-        return 1
-
-    if args.tokenizer == "tshark" and args.no_groundtruth:
-        print("Error: --tokenizer tshark requires ground truth (cannot combine with --no-groundtruth).", file=sys.stderr)
-        return 1
-
-    if args.output_dir is not None:
-        os.makedirs(args.output_dir, exist_ok=True)
-
-    filechecker = StartupFilecheck(args.pcapfilename, reportFullPath=args.output_dir)
-    resolved_tok = resolve_tokenizer(args.tokenizer, args.littleendian)
-    resolved_sig = resolve_sigma(args.pcapfilename, args.sigma, default=0.9)
-    effective_ref = args.refinement if args.tokenizer in ("nemesys", "zeros") else None
-    run_dir = filechecker.report_with_timestamp(
-        f"{build_nemetyl_run_title(resolved_tok, resolved_sig, effective_ref, header_only=args.header_only)}_meta-merge"
-    )
-
-    try:
-        seg_res = load_nemetyl_segments(
-            args.pcapfilename,
-            filechecker,
-            tokenizer=args.tokenizer,
-            sigma=args.sigma,
-            layer=args.layer,
-            refinement=args.refinement,
-            little_endian=args.littleendian,
-            dissect_groundtruth=not args.no_groundtruth,
-            disable_cache=args.no_cache,
-            debug=args.debug,
-            report_folder=run_dir,
-            header_only=args.header_only,
-        )
-    except ClusterAutoconfException as exc:
-        print("Clustering failed:", exc, file=sys.stderr)
-        return 10
+    init = _init_nemetyl_eval_run(args, run_title_suffix="_meta-merge")
+    if isinstance(init, int):
+        return init
+    filechecker, run_dir, seg_res, tyl, inferenceParams = init
 
     specimens = seg_res.specimens
     comparator = seg_res.comparator
     dc = seg_res.dc
-    segmentedMessages = seg_res.segmented_messages
-    tokenizer = seg_res.resolved_tokenizer
 
-    tyl = TypeIdentificationByAlignment(
-        dc,
-        segmentedMessages,
-        tokenizer,
-        specimens.message_pool,
-        **extract_merging_params(args),
-    )
-    tyl.cluster_messages()
-    inferenceParams = TitleBuilder(tokenizer, seg_res.refinement, seg_res.sigma, tyl.clusterer)
     tyl.align_cluster_members()
 
     groundtruth = extract_groundtruth(comparator, enabled=not args.no_groundtruth)
@@ -459,6 +390,27 @@ def _run_meta_merge_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def _configure_eval_subparser(
+    subparser: argparse.ArgumentParser,
+    handler,
+    no_gt_help: str,
+) -> None:
+    add_nemetyl_common_args(
+        subparser,
+        tokenizers=NEMETYL_EVAL_TOKENIZERS,
+        default_tokenizer="tshark",
+        default_refinement=DEFAULT_NEMETYL_REFINEMENT,
+        default_sigma=0.9,
+    )
+    subparser.add_argument(
+        "-r", "--no-groundtruth", "--no-ground-truth",
+        dest="no_groundtruth",
+        action="store_true",
+        help=no_gt_help,
+    )
+    subparser.set_defaults(func=handler)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
@@ -477,20 +429,11 @@ def build_parser() -> argparse.ArgumentParser:
             "against tshark dissectors (unless --no-groundtruth is set), and write per-run reports."
         ),
     )
-    add_nemetyl_common_args(
+    _configure_eval_subparser(
         full_parser,
-        tokenizers=NEMETYL_EVAL_TOKENIZERS,
-        default_tokenizer="tshark",
-        default_refinement=DEFAULT_NEMETYL_REFINEMENT,
-        default_sigma=0.9,
+        _run_full_eval,
+        "Do not load/parse ground-truth dissections via tshark (skip cluster quality CSVs).",
     )
-    full_parser.add_argument(
-        "-r", "--no-groundtruth", "--no-ground-truth",
-        dest="no_groundtruth",
-        action="store_true",
-        help="Do not load/parse ground-truth dissections via tshark (skip cluster quality CSVs).",
-    )
-    full_parser.set_defaults(func=_run_full_eval)
 
     # 2. meta-merge subcommand (exploratory_nemetyl_cluster_merging.py)
     meta_parser = subparsers.add_parser(
@@ -501,20 +444,11 @@ def build_parser() -> argparse.ArgumentParser:
             "as an alternative to heuristic pairwise cluster merging."
         ),
     )
-    add_nemetyl_common_args(
+    _configure_eval_subparser(
         meta_parser,
-        tokenizers=NEMETYL_EVAL_TOKENIZERS,
-        default_tokenizer="tshark",
-        default_refinement=DEFAULT_NEMETYL_REFINEMENT,
-        default_sigma=0.9,
+        _run_meta_merge_eval,
+        "Do not load/parse ground-truth dissections via tshark.",
     )
-    meta_parser.add_argument(
-        "-r", "--no-groundtruth", "--no-ground-truth",
-        dest="no_groundtruth",
-        action="store_true",
-        help="Do not load/parse ground-truth dissections via tshark.",
-    )
-    meta_parser.set_defaults(func=_run_meta_merge_eval)
 
     return parser
 

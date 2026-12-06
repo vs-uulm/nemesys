@@ -5,6 +5,7 @@ for NEMESYS / NEMEPCA CLI entry points.
 from __future__ import annotations
 
 import argparse
+import sys
 import time
 from dataclasses import dataclass, field
 from os.path import basename
@@ -50,7 +51,7 @@ from nemere.inference.templates import (
     DistanceCalculator,
     FieldTypeContext,
 )
-from nemere.validation.dissectorMatcher import BaseComparator
+from nemere.validation.dissectorMatcher import BaseComparator, MessageComparator
 
 
 @dataclass(frozen=True)
@@ -483,4 +484,49 @@ def add_common_cli_args(
     add_header_only_argument(parser)
     if include_endian:
         add_endian_argument(parser, help_text="Toggle presumed endianness to little-endian.")
+
+
+def print_cluster_autoconf_error(exc: Exception) -> None:
+    """Report an initial DBSCAN autoconfiguration failure to stderr."""
+    print(
+        "Initial clustering of the segments in the trace failed. "
+        "The protocol in this trace cannot be inferred. "
+        "The original exception message was:\n",
+        exc,
+        file=sys.stderr,
+    )
+
+
+def load_specimens(
+    pcap_filename: str,
+    layer: int = TOP_LAYER,
+    *,
+    header_only: bool = False,
+) -> SpecimenLoader:
+    """Load messages from a PCAP via ``SpecimenLoader`` or ``HeaderOnlySpecimenLoader``."""
+    if header_only:
+        from nemere.core.headerOnlyLoader import HeaderOnlySpecimenLoader
+        return HeaderOnlySpecimenLoader(pcap_filename, layer=layer)
+    return SpecimenLoader(pcap_filename, layer=layer)
+
+
+def load_specimens_and_comparator(
+    pcap_filename: str,
+    layer: int = TOP_LAYER,
+    *,
+    header_only: bool = False,
+    fail_on_undissectable: Optional[bool] = None,
+    debug: bool = False,
+) -> Tuple[SpecimenLoader, MessageComparator]:
+    """Load specimens and the matching dissector ``MessageComparator`` (standard or header-only)."""
+    specimens = load_specimens(pcap_filename, layer=layer, header_only=header_only)
+    comp_kwargs: Dict[str, Any] = {"layer": layer, "debug": debug}
+    if fail_on_undissectable is not None:
+        comp_kwargs["failOnUndissectable"] = fail_on_undissectable
+    if header_only:
+        from nemere.validation.headerOnlyDissection import HeaderOnlyMessageComparator
+        comparator: MessageComparator = HeaderOnlyMessageComparator(specimens, **comp_kwargs)
+    else:
+        comparator = MessageComparator(specimens, **comp_kwargs)
+    return specimens, comparator
 
