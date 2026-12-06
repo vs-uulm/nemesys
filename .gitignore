@@ -4,3 +4,4 @@ __pycache__
 /dissertation.pdf
 /topics_NemeSYS
 /.aiassistant/rules/wsl.md
+/.venv
