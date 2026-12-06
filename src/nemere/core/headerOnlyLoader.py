@@ -13,10 +13,9 @@ Layer mapping (aligned with ``nemere.core.pcapImporter`` and ``ParsedMessage._ab
 
 from typing import Optional, Tuple
 
-from scapy.layers.dot11 import Dot11
 from scapy.layers.inet import ICMP, IP, TCP, UDP
 from scapy.layers.inet6 import IPv6
-from scapy.layers.l2 import ARP, Dot3, Ether
+from scapy.layers.l2 import ARP
 
 try:
     from scapy.layers.inet6 import _IPv6ExtHdr
@@ -51,8 +50,7 @@ def _scapy_header_bytes(layer) -> bytes:
 
 def _extract_ipv4_header(ip_layer) -> bytes:
     """Return the IPv4 header bytes (including IP options, excluding encapsulated payload)."""
-    ihl = ip_layer.ihl * 4 if ip_layer.ihl is not None else 20
-    return bytes(ip_layer)[:ihl]
+    return bytes(ip_layer)[: PCAPImporter._ipv4_ihl(ip_layer)]
 
 
 def _extract_ipv6_header(ipv6_layer) -> bytes:
@@ -101,28 +99,10 @@ class HeaderOnlyPCAPImporter(PCAPImporter):
     ) -> Optional[AbstractMessage]:
         """Extract strictly the target protocol header bytes from a decapsulated Scapy packet."""
         if actual_layer == RAW_LAYER:
-            if Ether in decapsulated_pkt:
-                header = _scapy_header_bytes(decapsulated_pkt[Ether])
+            l2_layer = next((layer for layer in cls._L2_LAYERS if layer in decapsulated_pkt), None)
+            if l2_layer is not None:
                 return L2NetworkMessage(
-                    data=header,
-                    date=ts,
-                    source=stack_info.get("l2", {}).get("src"),
-                    destination=stack_info.get("l2", {}).get("dst"),
-                    protocol_stack=stack_info,
-                )
-            if Dot3 in decapsulated_pkt:
-                header = _scapy_header_bytes(decapsulated_pkt[Dot3])
-                return L2NetworkMessage(
-                    data=header,
-                    date=ts,
-                    source=stack_info.get("l2", {}).get("src"),
-                    destination=stack_info.get("l2", {}).get("dst"),
-                    protocol_stack=stack_info,
-                )
-            if Dot11 in decapsulated_pkt:
-                header = _scapy_header_bytes(decapsulated_pkt[Dot11])
-                return L2NetworkMessage(
-                    data=header,
+                    data=_scapy_header_bytes(decapsulated_pkt[l2_layer]),
                     date=ts,
                     source=stack_info.get("l2", {}).get("src"),
                     destination=stack_info.get("l2", {}).get("dst"),
@@ -131,35 +111,27 @@ class HeaderOnlyPCAPImporter(PCAPImporter):
             # RAW_IP traces have no L2 header: layer 1 targets the base IP/IPv6 header
             if IP in decapsulated_pkt:
                 header = _extract_ipv4_header(decapsulated_pkt[IP])
-                return L3NetworkMessage(
-                    data=header,
-                    date=ts,
-                    source=src_ip,
-                    destination=dst_ip,
-                    protocol_stack=stack_info,
-                )
-            if IPv6 in decapsulated_pkt:
+            elif IPv6 in decapsulated_pkt:
                 header = _extract_ipv6_header(decapsulated_pkt[IPv6])
-                return L3NetworkMessage(
-                    data=header,
-                    date=ts,
-                    source=src_ip,
-                    destination=dst_ip,
-                    protocol_stack=stack_info,
+            else:
+                return cls._handle_unsupported(
+                    ignore_unsupported,
+                    f"Unsupported base layer protocol in frame {frame_idx}: {decapsulated_pkt}. "
+                    f"Must be Ether, Dot3, Dot11, IP, or IPv6.",
+                    ImportException.INVALID_LAYER2,
                 )
-            if ignore_unsupported:
-                return None
-            raise ImportException(
-                f"Unsupported base layer protocol in frame {frame_idx}: {decapsulated_pkt}. "
-                f"Must be Ether, Dot3, Dot11, IP, or IPv6.",
-                ImportException.INVALID_LAYER2,
+            return L3NetworkMessage(
+                data=header,
+                date=ts,
+                source=src_ip,
+                destination=dst_ip,
+                protocol_stack=stack_info,
             )
 
         if actual_layer == LINK_LAYER:
-            if not (Ether in decapsulated_pkt or Dot3 in decapsulated_pkt or Dot11 in decapsulated_pkt):
-                if ignore_unsupported:
-                    return None
-                raise ImportException(
+            if not any(layer in decapsulated_pkt for layer in cls._L2_LAYERS):
+                return cls._handle_unsupported(
+                    ignore_unsupported,
                     f"Unsupported layer 2 protocol in frame {frame_idx}: {decapsulated_pkt}. "
                     f"Must be Ether, Dot3, or Dot11.",
                     ImportException.INVALID_LAYER2,
@@ -171,9 +143,8 @@ class HeaderOnlyPCAPImporter(PCAPImporter):
             elif ARP in decapsulated_pkt:
                 header = _scapy_header_bytes(decapsulated_pkt[ARP])
             else:
-                if ignore_unsupported:
-                    return None
-                raise ImportException(
+                return cls._handle_unsupported(
+                    ignore_unsupported,
                     f"Unsupported layer 3 protocol in frame {frame_idx}: {decapsulated_pkt}. "
                     f"Must be IP, IPv6, or ARP.",
                     ImportException.INVALID_LAYER3,
@@ -188,29 +159,26 @@ class HeaderOnlyPCAPImporter(PCAPImporter):
 
         if actual_layer == NETWORK_LAYER:
             if not (IP in decapsulated_pkt or IPv6 in decapsulated_pkt):
-                if ignore_unsupported:
-                    return None
-                raise ImportException(
+                return cls._handle_unsupported(
+                    ignore_unsupported,
                     f"Unsupported layer 3 protocol in frame {frame_idx}: {decapsulated_pkt}. "
                     f"Must be IP or IPv6.",
                     ImportException.INVALID_LAYER3,
                 )
             if TCP in decapsulated_pkt:
                 tcp_layer = decapsulated_pkt[TCP]
-                dataofs = tcp_layer.dataofs * 4 if tcp_layer.dataofs is not None else 20
-                header = bytes(tcp_layer)[:dataofs]
+                header = bytes(tcp_layer)[: cls._tcp_dataofs(tcp_layer)]
             elif UDP in decapsulated_pkt:
                 header = bytes(decapsulated_pkt[UDP])[:8]
             elif ICMP in decapsulated_pkt:
                 icmp_bytes = bytes(decapsulated_pkt[ICMP])
                 if IP in decapsulated_pkt and decapsulated_pkt[IP].len is not None:
-                    ip_ihl = decapsulated_pkt[IP].ihl * 4 if decapsulated_pkt[IP].ihl is not None else 20
+                    ip_ihl = cls._ipv4_ihl(decapsulated_pkt[IP])
                     icmp_bytes = icmp_bytes[: max(0, decapsulated_pkt[IP].len - ip_ihl)]
                 header = icmp_bytes
             else:
-                if ignore_unsupported:
-                    return None
-                raise ImportException(
+                return cls._handle_unsupported(
+                    ignore_unsupported,
                     f"Unsupported layer 4 protocol in frame {frame_idx}: {decapsulated_pkt}. "
                     f"Must be TCP, UDP, or ICMP.",
                     ImportException.INVALID_LAYER4,

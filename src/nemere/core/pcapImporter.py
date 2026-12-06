@@ -130,6 +130,22 @@ class PCAPImporter:
         if importLayer not in cls.SUPPORTED_IMPORT_LAYERS:
             raise ValueError(f"Unsupported importLayer: {importLayer}. Must be 1, 2, 3, or 4.")
 
+    _L2_LAYERS = (Ether, Dot3, Dot11)
+
+    @staticmethod
+    def _handle_unsupported(ignore_unsupported: bool, message: str, error_code: int) -> None:
+        if ignore_unsupported:
+            return None
+        raise ImportException(message, error_code)
+
+    @staticmethod
+    def _ipv4_ihl(ip_layer) -> int:
+        return ip_layer.ihl * 4 if ip_layer.ihl is not None else 20
+
+    @staticmethod
+    def _tcp_dataofs(tcp_layer) -> int:
+        return tcp_layer.dataofs * 4 if tcp_layer.dataofs is not None else 20
+
     @classmethod
     def _extract_layer_message(
         cls,
@@ -149,21 +165,15 @@ class PCAPImporter:
         if actual_layer == RAW_LAYER:
             return raw_msg
         elif actual_layer == LINK_LAYER:
-            if Ether in decapsulated_pkt:
-                payload = bytes(decapsulated_pkt[Ether].payload)
-            elif Dot3 in decapsulated_pkt:
-                payload = bytes(decapsulated_pkt[Dot3].payload)
-            elif Dot11 in decapsulated_pkt:
-                payload = bytes(decapsulated_pkt[Dot11].payload)
-            else:
-                if ignore_unsupported:
-                    return None
-                raise ImportException(
+            l2_layer = next((layer for layer in cls._L2_LAYERS if layer in decapsulated_pkt), None)
+            if l2_layer is None:
+                return cls._handle_unsupported(
+                    ignore_unsupported,
                     f"Unsupported layer 2 protocol in frame {frame_idx}: {decapsulated_pkt}. Must be Ether, Dot3, or Dot11.",
-                    ImportException.INVALID_LAYER2
+                    ImportException.INVALID_LAYER2,
                 )
             return L2NetworkMessage(
-                data=payload,
+                data=bytes(decapsulated_pkt[l2_layer].payload),
                 date=ts,
                 source=stack_info.get("l2", {}).get("src"),
                 destination=stack_info.get("l2", {}).get("dst"),
@@ -175,18 +185,17 @@ class PCAPImporter:
                 payload = bytes(decapsulated_pkt[IP].payload)
                 if decapsulated_pkt[IP].len is not None:
                     ip_len = decapsulated_pkt[IP].len
-                    ip_ihl = decapsulated_pkt[IP].ihl * 4 if decapsulated_pkt[IP].ihl is not None else 20
+                    ip_ihl = cls._ipv4_ihl(decapsulated_pkt[IP])
                     payload = payload[:max(0, ip_len - ip_ihl)]
             elif IPv6 in decapsulated_pkt:
                 payload = bytes(decapsulated_pkt[IPv6].payload)
                 if decapsulated_pkt[IPv6].plen is not None:
                     payload = payload[:decapsulated_pkt[IPv6].plen]
             else:
-                if ignore_unsupported:
-                    return None
-                raise ImportException(
+                return cls._handle_unsupported(
+                    ignore_unsupported,
                     f"Unsupported layer 3 protocol in frame {frame_idx}: {decapsulated_pkt}. Must be IP or IPv6.",
-                    ImportException.INVALID_LAYER3
+                    ImportException.INVALID_LAYER3,
                 )
             return L3NetworkMessage(
                 data=payload,
@@ -199,16 +208,14 @@ class PCAPImporter:
         elif actual_layer == TRANSPORT_LAYER:
             if TCP in decapsulated_pkt:
                 payload = bytes(decapsulated_pkt[TCP].payload)
+                tcp_dataofs = cls._tcp_dataofs(decapsulated_pkt[TCP])
                 if IP in decapsulated_pkt and decapsulated_pkt[IP].len is not None:
                     ip_len = decapsulated_pkt[IP].len
-                    ip_ihl = decapsulated_pkt[IP].ihl * 4 if decapsulated_pkt[IP].ihl is not None else 20
-                    tcp_dataofs = decapsulated_pkt[TCP].dataofs * 4 if decapsulated_pkt[TCP].dataofs is not None else 20
+                    ip_ihl = cls._ipv4_ihl(decapsulated_pkt[IP])
                     tcp_payload_len = (ip_len - ip_ihl) - tcp_dataofs
                     payload = payload[:max(0, tcp_payload_len)]
                 elif IPv6 in decapsulated_pkt and decapsulated_pkt[IPv6].plen is not None:
-                    ipv6_plen = decapsulated_pkt[IPv6].plen
-                    tcp_dataofs = decapsulated_pkt[TCP].dataofs * 4 if decapsulated_pkt[TCP].dataofs is not None else 20
-                    tcp_payload_len = ipv6_plen - tcp_dataofs
+                    tcp_payload_len = decapsulated_pkt[IPv6].plen - tcp_dataofs
                     payload = payload[:max(0, tcp_payload_len)]
             elif UDP in decapsulated_pkt:
                 payload = bytes(decapsulated_pkt[UDP].payload)
@@ -216,11 +223,10 @@ class PCAPImporter:
                     udp_payload_len = max(0, decapsulated_pkt[UDP].len - 8)
                     payload = payload[:udp_payload_len]
             else:
-                if ignore_unsupported:
-                    return None
-                raise ImportException(
+                return cls._handle_unsupported(
+                    ignore_unsupported,
                     f"Unsupported layer 4 protocol in frame {frame_idx}: {decapsulated_pkt}. Must be TCP or UDP.",
-                    ImportException.INVALID_LAYER4
+                    ImportException.INVALID_LAYER4,
                 )
             if not payload:
                 return None  # Skip pure ACKs / empty L4 payloads
