@@ -669,28 +669,29 @@ class SegmentClusterContainer(MutableSequence):
         self._clusters = splitClusters
         return splitClusters
 
-    def merge_on_density(self):
-        """Merge nearby (single-linked) clusters with very similar densities."""
-        import warnings
+    def _compute_linked_cluster_metrics(self):
+        """
+        Compute pairwise intra-cluster and link-neighborhood density metrics for all cluster pairs.
 
-        epsilonDensityThreshold = 0.01
-        neighborDensityThreshold = 0.002
+        :return: List of ``(i, j, trils[i], trils[j], minmedians[i], minmedians[j], cpDists[(i, j)], densityi, densityj)``.
+        """
+        import warnings
 
         # median values for the 1-nearest neighbor ("minimum" dissimilarity).
         minmedians = [numpy.median([self._distanceCalculator.neighbors(ce, self.cluster_elements(i))[1][1]
-                                  for ce in self.cluster_elements(i)])
-                    for i in self.cluster_indices]
+                                    for ce in self.cluster_elements(i)])
+                      for i in self.cluster_indices]
         maxdists = [self.max_dist(i) for i in self.cluster_indices]
 
         trils = [self.tril_flat(i) for i in self.cluster_indices]
-        cpDists = { (i, j): self._distanceCalculator.distances_subset(self.cluster_elements(i), self.cluster_elements(j))
-            for i, j in combinations(self.cluster_indices, 2) }
+        cpDists = {(i, j): self._distanceCalculator.distances_subset(self.cluster_elements(i), self.cluster_elements(j))
+                   for i, j in combinations(self.cluster_indices, 2)}
 
+        metrics = list()
         # In case of empty dissimilarities, the median may be requested from an empty list.
         #   This is no problem, thus ignore.
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=RuntimeWarning)
-            vals = list()
             for i, j in combinations(self.cluster_indices, 2):
                 # density in $\epsilon$-neighborhood around nearest points between similar clusters
                 #   $\epsilon$-neighborhood: link segments (closest in two clusters) s_lc_ic_j
@@ -706,24 +707,45 @@ class SegmentClusterContainer(MutableSequence):
                 dists2linkj = numpy.delete(self.dc_sub_matrix(j)[coordmin[1]], coordmin[1])
                 densityi = numpy.median(dists2linki[dists2linki <= smallClusterExtent / 2])
                 densityj = numpy.median(dists2linkj[dists2linkj <= smallClusterExtent / 2])
+                metrics.append((i, j, trils[i], trils[j], minmedians[i], minmedians[j], cpDists[(i, j)], densityi, densityj))
+        return metrics
 
-                vals.append((
-                    (i,j),                                # 0: indices tuple
-                    trils[i].mean(), None, minmedians[i], # 1*, 2, 3*: of dissimilarities in cluster i
-                    None,                                 # 4
-                    trils[j].mean(), None, minmedians[j], # 5*, 6, 7*: of dissimilarities in cluster j
-                    cpDists[(i, j)].min(),                # 8*: min of dissimilarities between i and j
-                    None,                                 # 9
-                    densityi,                             # 10*: density within epsilon around link segment in i
-                    densityj                              # 11*: density within epsilon around link segment in j
-                ))
+    @staticmethod
+    def _evaluate_density_merge_conditions(
+        vals, epsilon_density_threshold: float = 0.01, neighbor_density_threshold: float = 0.002
+    ):
+        """Evaluate the four density-based cluster merge predicates over pairwise cluster metric tuples."""
+        areVeryCloseBy = [bool(v[8] < v[1] or v[8] < v[5]) for v in vals]
+        linkHasSimilarEpsilonDensity = [bool(abs(v[10] - v[11]) < epsilon_density_threshold) for v in vals]
+        # closer as the mean between both cluster's "densities" normalized to the extent of the cluster
+        areSomewhatCloseBy = [bool(v[8] < numpy.mean([v[3] / v[1], v[7] / v[5]])) for v in vals]
+        haveSimilarDensity = [bool(abs(v[3] - v[7]) < neighbor_density_threshold) for v in vals]
+        return areVeryCloseBy, linkHasSimilarEpsilonDensity, areSomewhatCloseBy, haveSimilarDensity
+
+    def merge_on_density(self):
+        """Merge nearby (single-linked) clusters with very similar densities."""
+        epsilonDensityThreshold = 0.01
+        neighborDensityThreshold = 0.002
+
+        vals = [
+            (
+                (i, j),                       # 0: indices tuple
+                trili.mean(), None, mmedi,    # 1*, 2, 3*: of dissimilarities in cluster i
+                None,                         # 4
+                trilj.mean(), None, mmedj,    # 5*, 6, 7*: of dissimilarities in cluster j
+                cpdist.min(),                 # 8*: min of dissimilarities between i and j
+                None,                         # 9
+                densityi,                     # 10*: density within epsilon around link segment in i
+                densityj,                     # 11*: density within epsilon around link segment in j
+            )
+            for i, j, trili, trilj, mmedi, mmedj, cpdist, densityi, densityj
+            in self._compute_linked_cluster_metrics()
+        ]
 
         # merge cluster conditions: areVeryCloseBy and linkHasSimilarEpsilonDensity or areSomewhatCloseBy and haveSimilarDensity
-        areVeryCloseBy =                [bool(v[8] < v[1] or v[8] < v[5]) for v in vals]
-        linkHasSimilarEpsilonDensity =  [bool(abs(v[10] - v[11]) < epsilonDensityThreshold) for v in vals]
-        # closer as the mean between both cluster's "densities" normalized to the extent of the cluster
-        areSomewhatCloseBy =            [bool(v[8] < numpy.mean([v[3] / v[1], v[7] / v[5]])) for v in vals]
-        haveSimilarDensity =            [bool(abs(v[3] - v[7]) < neighborDensityThreshold) for v in vals]
+        areVeryCloseBy, linkHasSimilarEpsilonDensity, areSomewhatCloseBy, haveSimilarDensity = (
+            self._evaluate_density_merge_conditions(vals, epsilonDensityThreshold, neighborDensityThreshold)
+        )
 
         # filter pairs of clusters to merge that
         #  areVeryCloseBy and linkHasSimilarEpsilonDensity
@@ -1560,60 +1582,29 @@ class SegmentClusters(SegmentClusterContainer):
 
         :return: The values used to determine whether to merge clusters.
         """
-        # median values for the 1-nearest neighbor ("minimum" dissimilarity).
-        minmedians = [numpy.median([self._distanceCalculator.neighbors(ce, self.cluster_elements(i))[1][1]
-                                  for ce in self.cluster_elements(i)])
-                    for i in self.cluster_indices]
-        # minmeans = [numpy.mean([self._distanceCalculator.neighbors(ce, self.clusterElements(i))[1][1]
-        #                         for ce in self.clusterElements(i)])
-        #             for i in self.clusterIndices()]
-        maxdists = [self.max_dist(i) for i in self.cluster_indices]
-
-        trils = [self.tril_flat(i) for i in self.cluster_indices]
-        cpDists = { (i, j): self._distanceCalculator.distances_subset(self.cluster_elements(i), self.cluster_elements(j))
-            for i, j in combinations(self.cluster_indices, 2) }
-        # plt.plot(*ecdf(next(iter(cpDists.values())).flat))
-
-        vals = list()
-        for i, j in combinations(self.cluster_indices, 2):
-            # density in $\epsilon$-neighborhood around nearest points between similar clusters
-            #   $\epsilon$-neighborhood: link segments (closest in two clusters) s_lc_ic_j
-            #   d(s_lc_ic_j, s_k) <= $\epsilon$ for all (s_k in c_i) != s_lc_ic_j
-            # the nearest points between the clusters
-            coordmin = numpy.unravel_index(cpDists[(i, j)].argmin(), cpDists[(i, j)].shape)
-            # index of the smaller cluster
-            smallCluster = i if maxdists[i] < maxdists[j] else j
-            # extent of the smaller cluster
-            smallClusterExtent = maxdists[smallCluster]
-            # density as median dissimilarities in $\epsilon$-neighborhood with smallClusterExtent as $\epsilon$
-            dists2linki = numpy.delete(self.dc_sub_matrix(i)[coordmin[0]], coordmin[0])
-            dists2linkj = numpy.delete(self.dc_sub_matrix(j)[coordmin[1]], coordmin[1])
-            densityi = numpy.median(dists2linki[dists2linki <= smallClusterExtent / 2])
-            densityj = numpy.median(dists2linkj[dists2linkj <= smallClusterExtent / 2])
-
-            trili = trils[i]
-            trilj = trils[j]
-            vals.append((
-                self.cluster_label(i),                       # 0
-                trili.mean(), trili.std(), minmedians[i],   # 1, 2, 3
-                self.cluster_label(j),                       # 4
-                trilj.mean(), trilj.std(), minmedians[j],   # 5, 6, 7
-                cpDists[(i, j)].min(),                      # 8
-                cpDists[(i, j)].max(),                      # 9
-                densityi,                                   # 10
-                densityj                                    # 11
-            ))
+        vals = [
+            (
+                self.cluster_label(i),                # 0
+                trili.mean(), trili.std(), mmedi,     # 1, 2, 3
+                self.cluster_label(j),                # 4
+                trilj.mean(), trilj.std(), mmedj,     # 5, 6, 7
+                cpdist.min(),                         # 8
+                cpdist.max(),                         # 9
+                densityi,                             # 10
+                densityj,                             # 11
+            )
+            for i, j, trili, trilj, mmedi, mmedj, cpdist, densityi, densityj
+            in self._compute_linked_cluster_metrics()
+        ]
 
         # merge cluster condition!! working on nbns with no FP!
-        areVeryCloseBy = [bool(v[8] < v[1] or v[8] < v[5]) for v in vals]
-        linkHasSimilarEpsilonDensity = [bool(abs(v[10] - v[11]) < 0.01) for v in vals]
-        # closer as the mean between both cluster's "densities" normalized to the extent of the cluster
-        areSomewhatCloseBy = [bool(v[8] < numpy.mean([v[3] / v[1], v[7] / v[5]])) for v in vals]
-        haveSimilarDensity = [bool(abs(v[3] - v[7]) < 0.002) for v in vals]
+        areVeryCloseBy, linkHasSimilarEpsilonDensity, areSomewhatCloseBy, haveSimilarDensity = (
+            self._evaluate_density_merge_conditions(vals)
+        )
 
         print(tabulate([
-            ( *v, areVeryCloseBy[ij], linkHasSimilarEpsilonDensity[ij],
-              areSomewhatCloseBy[ij], haveSimilarDensity[ij] ) for ij, v in enumerate(vals)]))
+            (*v, areVeryCloseBy[ij], linkHasSimilarEpsilonDensity[ij],
+             areSomewhatCloseBy[ij], haveSimilarDensity[ij]) for ij, v in enumerate(vals)]))
         # works with test traces:
         #  nbns! smb!
         #  dhcp: no! => + linkHasSimilarEpsilonDensity

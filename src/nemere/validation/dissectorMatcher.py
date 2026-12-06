@@ -514,19 +514,28 @@ class AbstractDissectorMatcher(ABC):
         """
         return [dife for dife in self._dissectionFields[:-1] if dife in self._inferredFields[:-1]]
 
+    def _collect_inferred_in_scopes(
+        self, difescopes: Dict[int, Tuple[int, int]]
+    ) -> Dict[int, List[int]]:
+        """Collect interior inferred field ends falling inside each dissector field-end scope."""
+        msglen = len(self._message.data)
+        interior_inferred = [infe for infe in self._inferredFields if 0 < infe < msglen]
+        in_scopes = dict()
+        for dife, piv in difescopes.items():
+            ininscope = [infe for infe in interior_inferred if piv[0] <= infe <= piv[1]]
+            if len(ininscope) == 0:
+                continue
+            in_scopes[dife] = ininscope
+        return in_scopes
+
     def near_matches(self) -> Dict[int, int]:
         """
         :return: near matches of field ends in dissection and inference (excluding beginning and end of message).
             Depends on the scopes returned by self.dissectorFieldEndScopes()
         """
-        msglen = len(self._message.data)
-        interior_inferred = [infe for infe in self._inferredFields if 0 < infe < msglen]
-        difescopes = self.dissector_field_end_scopes()
+        in_scopes = self._collect_inferred_in_scopes(self.dissector_field_end_scopes())
         nearmatches = dict()  # dife : nearest infe if in scope
-        for dife, piv in difescopes.items():
-            ininscope = [infe for infe in interior_inferred if piv[0] <= infe <= piv[1]]
-            if len(ininscope) == 0:
-                continue
+        for dife, ininscope in in_scopes.items():
             closest = numpy.argmin([abs(dife - infe) for infe in ininscope]).astype(int)
             # noinspection PyTypeChecker
             nearmatches[dife] = ininscope[closest]
@@ -535,30 +544,13 @@ class AbstractDissectorMatcher(ABC):
     def dissector_field_end_scopes(self) -> Dict[int, Tuple[int, int]]:
         """
         :return: Byte position ranges (scopes) of field ends that are no exact matches and are longer than zero.
-        Implementation is independent from allDissectorFieldEndScopes!
         """
-        exactMatches = self.exact_matches()
-
-        difescopes = dict()
-        for idxl in range(len(self._dissectionFields) - 1):
-            center = self._dissectionFields[idxl]
-            if center in exactMatches:
-                continue # if there is an exact match on this field,
-                # do not consider any other inferred field ends in its scope.
-
-            left = self._dissectionFields[idxl - 1]
-            right = self._dissectionFields[idxl + 1]
-
-            # single byte fields never can have near matches, therefore the if ... else
-            pivl = left + (center - left) // 2 if center - left > 1 else center
-            pivr = center - 1 + (right - center) // 2 if right - center > 1 else center # shift the right pivot
-            # one byte towards the center to have unique assignments of pivots to field ends.
-
-            if pivl == pivr:
-                continue # omit the field end in the search for near matches if its surrounded by 1-byte fields.
-
-            difescopes[center] = (pivl, pivr)
-        return difescopes
+        exact_matches = set(self.exact_matches())
+        return {
+            center: (pivl, pivr)
+            for center, (pivl, pivr) in self.all_dissector_field_end_scopes().items()
+            if center not in exact_matches and pivl != pivr
+        }
 
     def all_dissector_field_end_scopes(self) -> Dict[int, Tuple[int, int]]:
         """
@@ -572,7 +564,7 @@ class AbstractDissectorMatcher(ABC):
 
             # single byte fields never can have near matches, therefore the if ... else
             pivl = left + (center - left) // 2 if center - left > 1 else center
-            pivr = center - 1 + (right - center) // 2 if right - center > 1 else center # shift the right pivot
+            pivr = center - 1 + (right - center) // 2 if right - center > 1 else center  # shift the right pivot
             # one byte towards the center to have unique assignments of pivots to field ends.
 
             difescopes[center] = (pivl, pivr)
@@ -584,16 +576,7 @@ class AbstractDissectorMatcher(ABC):
         :return: any matches of field ends in dissection and inference (excluding beginning and end of message).
             Depends on the scopes returned by self.allDissectorFieldEndScopes()
         """
-        msglen = len(self._message.data)
-        interior_inferred = [infe for infe in self._inferredFields if 0 < infe < msglen]
-        difescopes = self.all_dissector_field_end_scopes()
-        nearmatches = dict()  # dife : nearest infe if in scope
-        for dife, piv in difescopes.items():
-            ininscope = [infe for infe in interior_inferred if piv[0] <= infe <= piv[1]]
-            if len(ininscope) == 0:
-                continue
-            nearmatches[dife] = ininscope
-        return nearmatches
+        return self._collect_inferred_in_scopes(self.all_dissector_field_end_scopes())
 
     def distances_from_dissector_field_ends(self) -> Dict[int, List[int]]:
         """
