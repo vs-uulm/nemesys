@@ -738,6 +738,51 @@ def _match_log_for_run(
     return None
 
 
+def _build_cluster_run_record(
+    batch_id: str,
+    trace_name: str,
+    trace_info: Dict[str, Any],
+    run_dir: Path,
+    output_dir: Path,
+    combined_filename: str,
+    cluster_filename: str,
+) -> Dict[str, Any]:
+    ts_match = _RUN_DIR_TS_RE.match(run_dir.name)
+    ts_raw = ts_match.group("ts") if ts_match else None
+    ts_iso = _parse_timestamp_compact(ts_raw)
+    combined_path = run_dir / combined_filename
+    cluster_path = run_dir / cluster_filename
+    combined_rows = parse_nemetyl_combined_statistics(combined_path)
+    precisions = [r["precision"] for r in combined_rows if r["precision"] is not None]
+    recalls = [r["recall"] for r in combined_rows if r["recall"] is not None]
+    return {
+        "id": f"{batch_id}/{trace_name}/{run_dir.name}",
+        "batchId": batch_id,
+        "trace": trace_name,
+        "protocol": trace_info["protocol"],
+        "traceSize": trace_info["traceSize"],
+        "folderName": run_dir.name,
+        "href": _to_href(run_dir, output_dir, is_dir=True),
+        "timestamp": ts_iso,
+        "timestampRaw": ts_raw,
+        "combinedStatsHref": _to_href(combined_path, output_dir) if combined_path.is_file() else None,
+        "clusterStatsHref": _to_href(cluster_path, output_dir) if cluster_path.is_file() else None,
+        "stageCount": len(combined_rows),
+        "bestPrecision": max(precisions) if precisions else None,
+        "bestRecall": max(recalls) if recalls else None,
+        "rows": combined_rows,
+        "files": _list_files_in_dir(run_dir, output_dir),
+    }
+
+
+def _build_incomplete_run_record(run_dir: Path, output_dir: Path) -> Dict[str, Any]:
+    return {
+        "name": run_dir.name,
+        "href": _to_href(run_dir, output_dir, is_dir=True),
+        "fileCount": sum(1 for c in run_dir.iterdir() if c.is_file()),
+    }
+
+
 def _collect_runs_in_trace(
     batch_id: str,
     trace_dir: Path,
@@ -758,82 +803,26 @@ def _collect_runs_in_trace(
         score_path = run_dir / SCORE_STATS_FILENAME
         if not score_path.is_file():
             if _is_nemetyl_run_dir(run_dir):
-                ts_match = _RUN_DIR_TS_RE.match(run_dir.name)
-                ts_raw = ts_match.group("ts") if ts_match else None
-                ts_iso = _parse_timestamp_compact(ts_raw)
-                combined_path = run_dir / NEMETYL_COMBINED_STATS_FILENAME
-                cluster_path = run_dir / NEMETYL_CLUSTER_STATS_FILENAME
-                combined_rows = parse_nemetyl_combined_statistics(combined_path)
-                precisions = [r["precision"] for r in combined_rows if r["precision"] is not None]
-                recalls = [r["recall"] for r in combined_rows if r["recall"] is not None]
                 clustering_runs.append(
-                    {
-                        "id": f"{batch_id}/{trace_name}/{run_dir.name}",
-                        "batchId": batch_id,
-                        "trace": trace_name,
-                        "protocol": trace_info["protocol"],
-                        "traceSize": trace_info["traceSize"],
-                        "folderName": run_dir.name,
-                        "href": _to_href(run_dir, output_dir, is_dir=True),
-                        "timestamp": ts_iso,
-                        "timestampRaw": ts_raw,
-                        "combinedStatsHref": _to_href(combined_path, output_dir) if combined_path.is_file() else None,
-                        "clusterStatsHref": _to_href(cluster_path, output_dir) if cluster_path.is_file() else None,
-                        "stageCount": len(combined_rows),
-                        "bestPrecision": max(precisions) if precisions else None,
-                        "bestRecall": max(recalls) if recalls else None,
-                        "rows": combined_rows,
-                        "files": _list_files_in_dir(run_dir, output_dir),
-                    }
+                    _build_cluster_run_record(
+                        batch_id, trace_name, trace_info, run_dir, output_dir,
+                        NEMETYL_COMBINED_STATS_FILENAME, NEMETYL_CLUSTER_STATS_FILENAME,
+                    )
                 )
                 continue
             if _is_nemeftr_run_dir(run_dir):
-                ts_match = _RUN_DIR_TS_RE.match(run_dir.name)
-                ts_raw = ts_match.group("ts") if ts_match else None
-                ts_iso = _parse_timestamp_compact(ts_raw)
-                combined_path = run_dir / NEMEFTR_COMBINED_STATS_FILENAME
-                cluster_path = run_dir / NEMEFTR_CLUSTER_STATS_FILENAME
-                combined_rows = parse_nemetyl_combined_statistics(combined_path)
-                precisions = [r["precision"] for r in combined_rows if r["precision"] is not None]
-                recalls = [r["recall"] for r in combined_rows if r["recall"] is not None]
                 field_type_runs.append(
-                    {
-                        "id": f"{batch_id}/{trace_name}/{run_dir.name}",
-                        "batchId": batch_id,
-                        "trace": trace_name,
-                        "protocol": trace_info["protocol"],
-                        "traceSize": trace_info["traceSize"],
-                        "folderName": run_dir.name,
-                        "href": _to_href(run_dir, output_dir, is_dir=True),
-                        "timestamp": ts_iso,
-                        "timestampRaw": ts_raw,
-                        "combinedStatsHref": _to_href(combined_path, output_dir) if combined_path.is_file() else None,
-                        "clusterStatsHref": _to_href(cluster_path, output_dir) if cluster_path.is_file() else None,
-                        "stageCount": len(combined_rows),
-                        "bestPrecision": max(precisions) if precisions else None,
-                        "bestRecall": max(recalls) if recalls else None,
-                        "rows": combined_rows,
-                        "files": _list_files_in_dir(run_dir, output_dir),
-                    }
+                    _build_cluster_run_record(
+                        batch_id, trace_name, trace_info, run_dir, output_dir,
+                        NEMEFTR_COMBINED_STATS_FILENAME, NEMEFTR_CLUSTER_STATS_FILENAME,
+                    )
                 )
                 continue
-            incomplete_run_folders.append(
-                {
-                    "name": run_dir.name,
-                    "href": _to_href(run_dir, output_dir, is_dir=True),
-                    "fileCount": sum(1 for c in run_dir.iterdir() if c.is_file()),
-                }
-            )
+            incomplete_run_folders.append(_build_incomplete_run_record(run_dir, output_dir))
             continue
         score_rows = parse_score_statistics(score_path)
         if not score_rows:
-            incomplete_run_folders.append(
-                {
-                    "name": run_dir.name,
-                    "href": _to_href(run_dir, output_dir, is_dir=True),
-                    "fileCount": sum(1 for c in run_dir.iterdir() if c.is_file()),
-                }
-            )
+            incomplete_run_folders.append(_build_incomplete_run_record(run_dir, output_dir))
             continue
 
         ts_match = _RUN_DIR_TS_RE.match(run_dir.name)

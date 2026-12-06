@@ -13,7 +13,7 @@ Thin unified CLI delegating all combining logic to ``nemere.core.reportCombiner`
 import argparse
 import sys
 from os.path import isdir
-from typing import Iterable, Optional, Sequence
+from typing import Callable, Iterable, Optional, Sequence
 
 from tabulate import tabulate
 
@@ -47,19 +47,22 @@ NEMEFTR_SCORETABLE_OUTPUT = DEFAULT_NEMEFTR_SCORETABLE_OUTPUT
 NEMEFTR_STAT_FILES = tuple(DEFAULT_NEMEFTR_STATS_FILES)
 
 
-def combine_nemesys_fms(basefolder: str, force: bool = False, quiet: bool = False) -> int:
-    """
-    Combine all ``ScoreStatistics.csv`` files under ``basefolder`` into
-    ``ScoreStatistics-combined.xls``.
-    """
+def _combine_tabular_report(
+    combiner_fn: Callable,
+    input_name: str,
+    basefolder: str,
+    force: bool = False,
+    quiet: bool = False,
+    **kwargs,
+) -> int:
     try:
-        header, rows, out_fn = combine_fms_reports(basefolder, overwrite=force)
+        header, rows, out_fn = combiner_fn(basefolder, overwrite=force, **kwargs)
     except FileExistsError as err:
         print(f"{err} Aborting (use --force to overwrite).")
         return 1
 
     if not rows:
-        print(f"No {NEMESYS_FMS_INPUT} files with content found. Aborting.")
+        print(f"No {input_name} files with content found. Aborting.")
         return 2
 
     if not quiet:
@@ -67,6 +70,31 @@ def combine_nemesys_fms(basefolder: str, force: bool = False, quiet: bool = Fals
     if out_fn:
         print(f"Wrote {out_fn}")
     return 0
+
+
+def _combine_stats_csvs(
+    combiner_fn: Callable,
+    basefolder: str,
+    stat_names: Iterable[str],
+    label: str,
+    quiet: bool = False,
+) -> int:
+    combined = combiner_fn(basefolder, csv_file_stems=list(stat_names))
+    if not quiet:
+        if not combined:
+            print(f"No {label} CSV files found to combine.")
+        else:
+            for stem, out_fn in combined.items():
+                print(f"Writing all {stem}.csv to {out_fn}")
+    return 0
+
+
+def combine_nemesys_fms(basefolder: str, force: bool = False, quiet: bool = False) -> int:
+    """
+    Combine all ``ScoreStatistics.csv`` files under ``basefolder`` into
+    ``ScoreStatistics-combined.xls``.
+    """
+    return _combine_tabular_report(combine_fms_reports, NEMESYS_FMS_INPUT, basefolder, force=force, quiet=quiet)
 
 
 def combine_pca_stats(
@@ -78,14 +106,9 @@ def combine_pca_stats(
     Combine PCA refinement condition and subcluster statistics CSVs found in
     ``basefolder`` subfolders into ``<name>-combined.csv`` files at ``basefolder``.
     """
-    combined = combine_condition_statistics(basefolder, csv_file_stems=list(stat_names))
-    if not quiet:
-        if not combined:
-            print("No PCA statistics CSV files found to combine.")
-        else:
-            for stem, out_fn in combined.items():
-                print(f"Writing all {stem}.csv to {out_fn}")
-    return 0
+    return _combine_stats_csvs(
+        combine_condition_statistics, basefolder, stat_names, "PCA statistics", quiet=quiet
+    )
 
 
 def combine_nemetyl_stats(
@@ -97,14 +120,9 @@ def combine_nemetyl_stats(
     Combine auxiliary NEMETYL statistics CSVs (per-cluster stats, exotic values,
     performance stats) found under ``basefolder`` into ``<name>-combined.csv``.
     """
-    combined = combine_nemetyl_statistics(basefolder, csv_file_stems=list(stat_names))
-    if not quiet:
-        if not combined:
-            print("No NEMETYL auxiliary statistics CSV files found to combine.")
-        else:
-            for stem, out_fn in combined.items():
-                print(f"Writing all {stem}.csv to {out_fn}")
-    return 0
+    return _combine_stats_csvs(
+        combine_nemetyl_statistics, basefolder, stat_names, "NEMETYL auxiliary statistics", quiet=quiet
+    )
 
 
 def combine_nemetyl_results(basefolder: str, force: bool = False, quiet: bool = False) -> int:
@@ -112,23 +130,9 @@ def combine_nemetyl_results(basefolder: str, force: bool = False, quiet: bool = 
     Collect ``messagetype-combined-cluster-statistics.csv`` from multiple
     NEMETYL runs under ``basefolder`` into ``messagetype-overall-cluster-statistics.xls``.
     """
-    try:
-        header, data, out_fn = _combine_nemetyl_results(
-            basefolder, overwrite=force, strict_headers=True
-        )
-    except FileExistsError as err:
-        print(f"{err} Aborting (use --force to overwrite).")
-        return 1
-
-    if not data:
-        print(f"No {NEMETYL_INPUT} files with content found. Aborting.")
-        return 2
-
-    if not quiet:
-        print(tabulate(data, headers=header or ()))
-    if out_fn:
-        print(f"Wrote {out_fn}")
-    return 0
+    return _combine_tabular_report(
+        _combine_nemetyl_results, NEMETYL_INPUT, basefolder, force=force, quiet=quiet, strict_headers=True
+    )
 
 
 def combine_nemeftr_results(basefolder: str, force: bool = False, quiet: bool = False) -> int:
