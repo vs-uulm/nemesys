@@ -1776,7 +1776,7 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
         # pandas cov allows for nans, numpy not
         if segment_values_array.shape[0] > 1:
             values_df = DataFrame(segment_values_array.astype(float))
-            self._cov = values_df.cov().values
+            self._cov = values_df.cov().to_numpy(copy=True)
             if numpy.isnan(self._cov).any():
                 self._cov = numpy.nan_to_num(self._cov, nan=0.0)
             # For components with stdev == 0, assign deterministic analytical scintillation variance
