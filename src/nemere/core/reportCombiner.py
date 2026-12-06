@@ -403,52 +403,8 @@ def combine_condition_statistics(
     :param csv_file_stems: Stems of CSV files to combine (without .csv extension).
     :return: Mapping of file stem to output combined CSV path for files that were generated.
     """
-    if not isdir(base_folder):
-        raise NotADirectoryError(f"Base folder '{base_folder}' is not a directory.")
-
     stems = list(csv_file_stems or DEFAULT_CONDITION_STATS_FILES)
-    target_map = {f"{stem}.csv": stem for stem in stems}
-    matching_files: Dict[str, List[str]] = {stem: [] for stem in stems}
-
-    for dirpath, dirnames, filenames in os.walk(base_folder):
-        dirnames.sort()
-        for fname in filenames:
-            stem = target_map.get(fname)
-            if stem is not None:
-                matching_files[stem].append(join(dirpath, fname))
-
-    results: Dict[str, str] = {}
-
-    for stem in stems:
-        out_filename = f"{stem}-combined.csv"
-        out_path = join(base_folder, out_filename)
-
-        header: Optional[List[str]] = None
-        data_rows: List[List[str]] = []
-
-        for file_path in sorted(matching_files[stem]):
-            with open(file_path, "r", newline="", encoding="utf-8", errors="replace") as f:
-                reader = csv.reader(f)
-                for row in reader:
-                    if not row:
-                        continue
-                    if row[0] == "trace":
-                        if header is None:
-                            header = row
-                    else:
-                        data_rows.append(row)
-
-        if data_rows:
-            # Sort data rows deterministically
-            data_rows = sorted(data_rows, key=lambda r: [str(c) for c in r])
-            with open(out_path, "w", newline="", encoding="utf-8") as f:
-                writer = csv.writer(f)
-                if header:
-                    writer.writerow(header)
-                writer.writerows(data_rows)
-            results[stem] = out_path
-
-    return results
+    return _combine_csv_stems(base_folder, stems, header_markers=("trace",))
 
 
 def _combine_csv_stems(
