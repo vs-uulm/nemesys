@@ -161,7 +161,7 @@ def autoconfigure_dbscan(neighbors: List[List[Tuple[int, float]]]):
         (with id in order of outer list and distance) sorted from nearest to furtherst
     :return: epsilon, min_samples, k
     """
-    from scipy.ndimage.filters import gaussian_filter1d
+    from scipy.ndimage import gaussian_filter1d
     from math import log, ceil
 
     sigma = log(len(neighbors))

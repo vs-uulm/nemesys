@@ -299,16 +299,12 @@ class ClusterMerger(ClusterAligner):
     def _generate_matching_conditions(self, alignedFieldClasses):
         return self._generate_matching_conditions_alt1(alignedFieldClasses)
 
-    def _generate_matching_conditions_alt1(self, alignedFieldClasses):
-        """
-        fixed threshold for DYN-STA mix: 0.7 > aligned_field_class_a.dist_to_nearest(aligned_field_class_b)
-
-        :param alignedFieldClasses:
-        :return:
-        """
+    def _build_matching_conditions(self, alignedFieldClasses, dyn_sta_col: str, dyn_sta_predicate):
+        """Build per-field matching condition tuples for each aligned cluster pair."""
         # noinspection PyTypeChecker
-        #                                   0      1       2       3       4         5       6       7          8
-        return {(cluster_a, cluster_b): [("Agap", "Bgap", "equal", "Azero", "Bzero", "BinA", "AinB", "DSdist", "SSdist")] + [
+        #                                   0      1       2       3       4         5       6       7            8
+        header = ("Agap", "Bgap", "equal", "Azero", "Bzero", "BinA", "AinB", dyn_sta_col, "SSdist")
+        return {(cluster_a, cluster_b): [header] + [
             (aligned_field_class_a == ClusterMerger.FC_GAP, aligned_field_class_b == ClusterMerger.FC_GAP,
              isinstance(aligned_field_class_a, (MessageSegment, Template))
              and isinstance(aligned_field_class_b, (MessageSegment, Template))
@@ -319,9 +315,9 @@ class ClusterMerger(ClusterAligner):
              and aligned_field_class_b.bytes in [base_segment.bytes for base_segment in aligned_field_class_a.base_segments],
              isinstance(aligned_field_class_b, Template) and isinstance(aligned_field_class_a, MessageSegment)
              and aligned_field_class_a.bytes in [base_segment.bytes for base_segment in aligned_field_class_b.base_segments],
-             self.dyn_sta_dist_threshold > aligned_field_class_a.dist_to_nearest(aligned_field_class_b, self.distance_calc)
+             dyn_sta_predicate(aligned_field_class_a, aligned_field_class_b)
                  if isinstance(aligned_field_class_a, Template) and isinstance(aligned_field_class_b, MessageSegment)
-                 else self.dyn_sta_dist_threshold > aligned_field_class_b.dist_to_nearest(aligned_field_class_a, self.distance_calc)
+                 else dyn_sta_predicate(aligned_field_class_b, aligned_field_class_a)
                  if isinstance(aligned_field_class_b, Template) and isinstance(aligned_field_class_a, MessageSegment)
                  else False,
 
@@ -331,6 +327,19 @@ class ClusterMerger(ClusterAligner):
              )
             for aligned_field_class_a, aligned_field_class_b in zip(*alignedFieldClasses[(cluster_a, cluster_b)])
         ] for cluster_a, cluster_b in alignedFieldClasses.keys()}
+
+    def _generate_matching_conditions_alt1(self, alignedFieldClasses):
+        """
+        fixed threshold for DYN-STA mix: 0.7 > aligned_field_class_a.dist_to_nearest(aligned_field_class_b)
+
+        :param alignedFieldClasses:
+        :return:
+        """
+        return self._build_matching_conditions(
+            alignedFieldClasses,
+            "DSdist",
+            lambda tmpl, seg: self.dyn_sta_dist_threshold > tmpl.dist_to_nearest(seg, self.distance_calc),
+        )
 
     def _generate_matching_conditions_alt2(self, alignedFieldClasses):
         """
@@ -341,36 +350,15 @@ class ClusterMerger(ClusterAligner):
         """
         # TODO *mismatchGrace:
         #  DHCP has rather large distances for some cluster pairs here - other protocols are good with .2
-
-        # noinspection PyTypeChecker
-        #                                   0      1       2       3       4         5       6       7          8
-        return {(cluster_a, cluster_b): [("Agap", "Bgap", "equal", "Azero", "Bzero", "BinA", "AinB", "MSdist", "SSdist")] + [
-            (aligned_field_class_a == ClusterMerger.FC_GAP, aligned_field_class_b == ClusterMerger.FC_GAP,
-             isinstance(aligned_field_class_a, (MessageSegment, Template))
-             and isinstance(aligned_field_class_b, (MessageSegment, Template))
-             and aligned_field_class_a.bytes == aligned_field_class_b.bytes,
-             isinstance(aligned_field_class_a, MessageSegment) and set(aligned_field_class_a.bytes) == {0},
-             isinstance(aligned_field_class_b, MessageSegment) and set(aligned_field_class_b.bytes) == {0},
-             isinstance(aligned_field_class_a, Template) and isinstance(aligned_field_class_b, MessageSegment)
-             and aligned_field_class_b.bytes in [base_segment.bytes for base_segment in aligned_field_class_a.base_segments],
-             isinstance(aligned_field_class_b, Template) and isinstance(aligned_field_class_a, MessageSegment)
-             and aligned_field_class_a.bytes in [base_segment.bytes for base_segment in aligned_field_class_b.base_segments],
-             (aligned_field_class_a.max_dist_to_medoid(self.distance_calc)
-              + (1 - aligned_field_class_a.max_dist_to_medoid(self.distance_calc)) * self.mismatch_grace >
-                   self.distance_calc.pair_distance(aligned_field_class_a.medoid, aligned_field_class_b))
-                 if isinstance(aligned_field_class_a, Template) and isinstance(aligned_field_class_b, MessageSegment)
-                 else (aligned_field_class_b.max_dist_to_medoid(self.distance_calc)
-                       + (1 - aligned_field_class_b.max_dist_to_medoid(self.distance_calc)) * self.mismatch_grace >
-                       self.distance_calc.pair_distance(aligned_field_class_b.medoid, aligned_field_class_a))
-                 if isinstance(aligned_field_class_b, Template) and isinstance(aligned_field_class_a, MessageSegment)
-                 else False,
-
-             self.mismatch_grace > self.distance_calc.pair_distance(aligned_field_class_a, aligned_field_class_b)
-                 if isinstance(aligned_field_class_a, MessageSegment) and isinstance(aligned_field_class_b, MessageSegment)
-                 else False
-             )
-            for aligned_field_class_a, aligned_field_class_b in zip(*alignedFieldClasses[(cluster_a, cluster_b)])
-        ] for cluster_a, cluster_b in alignedFieldClasses.keys()}
+        return self._build_matching_conditions(
+            alignedFieldClasses,
+            "MSdist",
+            lambda tmpl, seg: (
+                tmpl.max_dist_to_medoid(self.distance_calc)
+                + (1 - tmpl.max_dist_to_medoid(self.distance_calc)) * self.mismatch_grace
+                > self.distance_calc.pair_distance(tmpl.medoid, seg)
+            ),
+        )
 
     @staticmethod
     def _select_matching_clusters(alignedFieldClasses, matchingConditions):
@@ -706,33 +694,9 @@ class ClusterClusterer(ClusterAligner):
 
         :return: minpts, epsilon
         """
-        from scipy.ndimage import gaussian_filter1d
-        from math import log, ceil
+        from nemere.core.baseAlgorithms import autoconfigure_dbscan
 
-        neighbors = self.neighbors()
-        sigma = log(len(neighbors))
-        k_nearest = dict()
-        smoothed_k_nearest = dict()
-        second_diff = dict()
-        second_diff_max = (0, 0, 0)
-        # can we omit k = 0 ?
-        # No - recall and even more so precision deteriorates for dns and dhcp (1000s)
-        for k in range(0, ceil(log(len(neighbors) ** 2))):  # first log(n^2)   alt.: // 10 first 10% of k-neighbors
-            k_nearest[k] = sorted([neighbor_list[k][1] for neighbor_list in neighbors])
-            smoothed_k_nearest[k] = gaussian_filter1d(k_nearest[k], sigma)
-            # max of second difference (maximum positive curvature) as knee (this not actually the knee!)
-            second_diff[k] = numpy.diff(smoothed_k_nearest[k], 2)
-            second_diff_argmax = second_diff[k].argmax()
-            # noinspection PyArgumentList
-            diff_rel_max = second_diff[k].max() / smoothed_k_nearest[k][second_diff_argmax]
-            if 2 * sigma < second_diff_argmax < len(neighbors) - 2 * sigma and diff_rel_max > second_diff_max[2]:
-                second_diff_max = (k, second_diff_argmax, diff_rel_max)
-
-        k = second_diff_max[0]
-        knee_idx = second_diff_max[1] + 1
-
-        epsilon = smoothed_k_nearest[k][knee_idx]
-        min_samples = round(sigma)
+        epsilon, min_samples, k = autoconfigure_dbscan(self.neighbors())
         print("eps {:0.3f} autoconfigured from k {}".format(epsilon, k))
         return epsilon, min_samples
 

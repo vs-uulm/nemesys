@@ -293,6 +293,14 @@ class SegmentedMessages(object):
         assert distanceMatrix.min() >= 0, "prevent negative values for highly mismatching messages"
         return distanceMatrix
 
+    def _fit_and_group_clusters(self, clusterer):
+        """Fit a precomputed-distance clusterer and group segmented messages by cluster label."""
+        clusterer.fit(self._distances.astype(numpy.float64))
+        messageClusters = dict()
+        for label, msg in zip(clusterer.labels_, self._segmentedMessages):
+            messageClusters.setdefault(label, list()).append(msg)
+        return messageClusters, clusterer.labels_, clusterer
+
     def cluster_message_types_hdbscan(self, min_cluster_size=2) -> Tuple[Dict[int, List[Tuple[MessageSegment]]], numpy.ndarray, HDBSCAN]:
         """
         HDBSCAN clustering of messages using the pairwise distances calculated before.
@@ -301,13 +309,7 @@ class SegmentedMessages(object):
         :return: Mapping of cluster label to message, cluster label for each message, HDBSCAN object
         """
         clusterer = HDBSCAN(metric='precomputed', min_cluster_size=min_cluster_size)
-        clusterer.fit(self._distances.astype(numpy.float64))
-
-        # create dict of clusters
-        messageClusters = dict()
-        for label, msg in zip(clusterer.labels_, self._segmentedMessages):
-            messageClusters.setdefault(label, list()).append(msg)
-        return messageClusters, clusterer.labels_, clusterer
+        return self._fit_and_group_clusters(clusterer)
 
     def cluster_message_types_dbscan(self, eps=0.5, min_samples=2) -> Tuple[Dict[int, List[Tuple[MessageSegment]]], numpy.ndarray, DBSCAN]:
         """
@@ -318,13 +320,7 @@ class SegmentedMessages(object):
         :return: Mapping of cluster label to message, cluster label for each message, DBSCAN object
         """
         clusterer = DBSCAN(metric='precomputed', eps=eps, min_samples=min_samples)
-        clusterer.fit(self._distances.astype(numpy.float64))
-
-        # create dict of clusters
-        messageClusters = dict()
-        for label, msg in zip(clusterer.labels_, self._segmentedMessages):
-            messageClusters.setdefault(label, list()).append(msg)
-        return messageClusters, clusterer.labels_, clusterer
+        return self._fit_and_group_clusters(clusterer)
 
     def similarities_subset(self, clusterI: Sequence[Tuple[MessageSegment]], clusterJ: Sequence[Tuple[MessageSegment]] = None):
         """

@@ -133,6 +133,23 @@ class ClusterSplitter(object):
                         exoticcsv.writerow(fieldParameters + [""] * 10)
 
 
+    def _pre_filter_pivot_candidates(self, fields: List[List[MessageSegment]], freqThresh: int):
+        """Compute per-field value counts and pre-filter candidate pivot field IDs."""
+        valCounts4fields = {fidx: Counter(tuple(seg.values) for seg in segs if seg is not None)
+                            for fidx, segs in enumerate(fields)}  # type: Dict[int, Counter]
+        valAmount4fields = [len(valCounts4fields[fidx]) for fidx in range(len(fields))]
+        candidates = [
+            fidx for fidx, vCnt in enumerate(valAmount4fields)
+            if 1 < vCnt <= freqThresh
+            # omit fields that have many (more than freqThresh) gaps
+            and len([True for val in fields[fidx] if val is None]) <= freqThresh
+            # omit fields longer than fieldLenThresh
+            and not any(val.length > self._fieldLenThresh for val in fields[fidx] if val is not None)
+            # omit fields that have zeros
+            and not any(set(val.values) == {0} for val in fields[fidx] if val is not None)
+        ]
+        return valCounts4fields, valAmount4fields, candidates
+
     def _get_pivot_field_ids(self, fields: List[List[MessageSegment]], freqThresh: int, aNum = None):
         """
         Determine fields that should be used as pivots to split the cluster. Fields that contain only frequent
@@ -143,24 +160,12 @@ class ClusterSplitter(object):
         :param aNum: Cluster label
         :return: Pivots to split the cluster.
         """
-        valCounts4fields = {fidx: Counter(tuple(seg.values) for seg in segs if seg is not None)
-                            for fidx, segs in enumerate(fields)}  # type: Dict[int, Counter]
-        distinctVals4fields = [{tuple(val.values) for val in fld if val is not None} for fld in fields]
-        # amount of distinct values per field
-        valAmount4fields = [len(valSet) for valSet in distinctVals4fields]
-
+        valCounts4fields, _valAmount4fields, candidates = self._pre_filter_pivot_candidates(fields, freqThresh)
         pivotFieldIds = [
-            fidx for fidx, vCnt in enumerate(valAmount4fields)
-                if 1 < vCnt <= freqThresh
-                    # omit fields that have many gaps
-                    and len([True for val in fields[fidx] if val is None]) <= freqThresh
-                    # omit fields longer than fieldLenThresh
-                    and not any(val.length > self._fieldLenThresh for val in fields[fidx] if val is not None)
-                    # omit fields that have zeros
-                    and not any(set(val.values) == {0} for val in fields[fidx] if val is not None)
-                    # remove fields with exotic values
-                    and not any(cnt <= freqThresh for cnt in valCounts4fields[fidx].values())
-            ]
+            fidx for fidx in candidates
+            # remove fields with exotic values
+            if not any(cnt <= freqThresh for cnt in valCounts4fields[fidx].values())
+        ]
 
         self._write_csv_line(aNum, len(fields[0]), pivotFieldIds, valCounts4fields)
 
@@ -292,22 +297,7 @@ class RelaxedExoticClusterSplitter(ClusterSplitter):
         :return: Pivots to split the cluster.
         """
         clusterSize = len(fields[0])
-        valCounts4fields = {fidx: Counter(tuple(seg.values) for seg in segs if seg is not None)
-                            for fidx, segs in enumerate(fields)}
-        distinctVals4fields = [{tuple(val.values) for val in fld if val is not None} for fld in fields]
-        # amount of distinct values per field
-        valAmount4fields = [len(valSet) for valSet in distinctVals4fields]
-
-        preExotic = [
-            fidx for fidx, vCnt in enumerate(valAmount4fields)
-                if 1 < vCnt <= freqThresh
-                    # omit fields that have many (more than freqThresh) gaps
-                    and len([True for val in fields[fidx] if val is None]) <= freqThresh
-                    # omit fields longer than fieldLenThresh
-                    and not any([val.length > self._fieldLenThresh for val in fields[fidx] if val is not None])
-                    # omit fields that have zeros
-                    and not any([set(val.values) == {0} for val in fields[fidx] if val is not None])
-            ]
+        valCounts4fields, valAmount4fields, preExotic = self._pre_filter_pivot_candidates(fields, freqThresh)
 
         self._write_csv_line(aNum, clusterSize, preExotic, valCounts4fields)
 
