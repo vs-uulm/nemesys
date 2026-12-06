@@ -143,71 +143,11 @@ class SMB(ParsingConstants):
 
 class SMB325(SMB):
     COMPATIBLE_TO = Version('3.2.5')
-    MESSAGE_TYPE_IDS = MTID_SMB
-
-    IGNORE_FIELDS = []
-    EXCLUDE_SUB_FIELDS = []
-    INCLUDE_SUBFIELDS = [
-        'SMB Header', 'Negotiate Protocol Response (0x72)', 'Session Setup AndX Request (0x73)',
-        'Session Setup AndX Response (0x73)', 'Tree Connect AndX Request (0x75)', 'Tree Connect AndX Response (0x75)',
-        'Maximal Share Access Rights', 'Guest Maximal Share Access Rights',
-        'Trans Request (0x25)', 'Trans Response (0x25)', 'Trans2 Request (0x32)', 'Trans2 Response (0x32)',
-        'GET_DFS_REFERRAL Parameters', 'GET_DFS_REFERRAL Da', 'Referrals', 'Referral',
-        'Logoff AndX Request (0x74)', 'Logoff AndX Response (0x74)',
-        'Tree Disconnect Request (0x71)', 'Tree Disconnect Response (0x71)', 'Negotiate Protocol Request (0x72)',
-        'Requested Dialects', 'QUERY_PATH_INFO Parameters', 'QUERY_PATH_INFO Data', 'QUERY_FILE_INFO Parameters',
-        'QUERY_FILE_INFO Data', 'FIND_FIRST2 Parameters', 'FIND_FIRST2 Data',
-        'NT Create AndX Request (0xa2)', 'NT Create AndX Response (0xa2)',
-        'Maximal Access Rights', 'Guest Maximal Access Rights',
-        'Read AndX Request (0x2e)', 'Read AndX Response (0x2e)', 'QUERY_FS_INFO Parameters', 'QUERY_FS_INFO Data',
-        'Close Request (0x04)', 'Close Response (0x04)', 'NT Cancel Request (0xa4)', 'NT Trans Request (0xa0)',
-        'NT NOTIFY Setup', 'NT NOTIFY Parameters',
-        'NT Trans Response (0xa0)', 'Trans2 Response (0x32)', 'NT IOCTL Setup', 'NT IOCTL Data', 'Range',
-        'Write AndX Request (0x2f)', 'Write AndX Response (0x2f)',
-        'Locking AndX Request (0x24)', 'Locking AndX Response (0x24)', 'Echo Request (0x2b)', 'Echo Response (0x2b)',
-        'Unlocks', 'Unlock', 'Locks', 'Lock', 'SET_FILE_INFO Parameters', 'SET_FILE_INFO Data',
-        'NT QUERY SECURITY DESC Parameters', 'NT QUERY SECURITY DESC Data', 'NT Security Descriptor',
-        'NT User (DACL) ACL',
-    ]
-    INCLUDE_SUBFIELDS_RE = [re.compile(pattern) for pattern in [
-        'NT ACE: .*'
-    ]]
-    RECORD_STRUCTURE = []
-
-    PSEUDOFIELDS = []
-    IGNORE_WHEN_FLATTENING = []
-    IGNORE_IN_PROTOCOL_STACK = []
-    INCOMPLETEFIELDS = []
-    KNOWNNONCOVERED = []
-    IGNORENONCOVERED = []
-    FLATTEN_SUBFIELDS_WITH_GAPS = ['nbss']
 
     # mapping of field names to general value types.
-    TYPELOOKUP: Dict[str, str] = dict()
-
     # see https://www.wireshark.org/docs/dfref/s/smb.html
-
     # smb has mostly little endian numbers
-    TYPELOOKUP['browser.server_type'] = 'int_le'
-
-    TYPELOOKUP['lanman.available_count'] = 'int_le'
-    TYPELOOKUP['lanman.convert'] = 'int_le'
-    TYPELOOKUP['lanman.entry_count'] = 'int_le'
-    TYPELOOKUP['lanman.server.comment'] = 'chars'
-    TYPELOOKUP['lanman.server.major'] = 'int'
-    TYPELOOKUP['lanman.server.minor'] = 'int'
-    TYPELOOKUP['lanman.server.name'] = 'chars'
-    TYPELOOKUP['lanman.status'] = 'int_le'
-
-    TYPELOOKUP['nbdgm.destination_name'] = 'chars'
-    TYPELOOKUP['nbdgm.dgram_id'] = 'id'
-    TYPELOOKUP['nbdgm.dgram_len'] = 'len'
-    TYPELOOKUP['nbdgm.flags'] = 'flags'
-    TYPELOOKUP['nbdgm.pkt_offset'] = 'int'
-    TYPELOOKUP['nbdgm.source_name'] = 'chars'
-    TYPELOOKUP['nbdgm.src.ip'] = 'addr'
-    TYPELOOKUP['nbdgm.src.port'] = 'addr'
-    TYPELOOKUP['nbdgm.type'] = 'enum'
+    TYPELOOKUP: Dict[str, str] = dict()
 
     TYPELOOKUP['nbss.continuation_data'] = 'bytes'
     TYPELOOKUP['nbss.flags'] = 'flags'

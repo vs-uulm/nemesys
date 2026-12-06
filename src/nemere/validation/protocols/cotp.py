@@ -131,24 +131,3 @@ class COTP422(COTP362):
     Compatibility for tshark 4.2.2
     """
     COMPATIBLE_TO = Version('4.2.2')
-
-    PSEUDOFIELDS = [
-        'cotp.destref',
-        'cotp.segment.count',
-        'cotp.reassembled.length',
-        'cotp.segment',
-        'data.len',
-    ]
-    INCOMPLETEFIELDS = [
-        'cotp.destref',
-        'cotp.segment.count',
-        'cotp.reassembled.length',
-        'cotp.segment',
-        'data.len',
-    ]
-    IGNORE_WHEN_FLATTENING = [
-        'cotp.segments',
-    ]
-    IGNORE_IN_PROTOCOL_STACK = [
-        'cotp.segments',
-    ]

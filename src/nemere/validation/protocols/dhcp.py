@@ -48,16 +48,9 @@ def _hook_first_byte_dhcp(value, siblings: List[Tuple[str, str]]) -> List[Tuple[
     return [('dhcp.option.type', value[:2])]
 
 
-def _hook_dhcp_option_type(field: Field) -> List[Field]:
-    """Hook to adjust dhcp.option.type subfields and handle gaps."""
-    if len(field.subfields) == 1 and field.subfields[0].name == 'dhcp.option.end' and field.raw == 'ff':
-        return field.subfields
-
-    filteredSubfields = [
-        subfield for subfield in field.subfields
-        if not subfield.name == 'dhcp.option.value'
-    ]
-    newfields = [replace(field), *filteredSubfields]
+def _finalize_dhcp_option_type(field: Field, subfields: List[Field]) -> List[Field]:
+    """Finalize a ``dhcp.option.type`` field header, heal offset gaps, and verify raw bytes."""
+    newfields = [replace(field), *subfields]
     newfields[0].subfields = None
     newfields[0].length = 1
     newfields[0].original_raw = newfields[0].raw
@@ -74,6 +67,18 @@ def _hook_dhcp_option_type(field: Field) -> List[Field]:
         )
 
     return newfields
+
+
+def _hook_dhcp_option_type(field: Field) -> List[Field]:
+    """Hook to adjust dhcp.option.type subfields and handle gaps."""
+    if len(field.subfields) == 1 and field.subfields[0].name == 'dhcp.option.end' and field.raw == 'ff':
+        return field.subfields
+
+    filtered_subfields = [
+        subfield for subfield in field.subfields
+        if not subfield.name == 'dhcp.option.value'
+    ]
+    return _finalize_dhcp_option_type(field, filtered_subfields)
 
 
 def _hook_dhcp_option_type_460(field: Field) -> List[Field]:
@@ -84,35 +89,19 @@ def _hook_dhcp_option_type_460(field: Field) -> List[Field]:
     if len(field.subfields) == 1 and field.subfields[0].name == 'dhcp.option.end' and field.raw == 'ff':
         return field.subfields
 
-    expandedSubfields: List[Field] = []
+    expanded_subfields: List[Field] = []
     for subfield in field.subfields:
         if subfield.name == 'dhcp.option.value':
             continue
         if subfield.name == 'dhcp.option.vendor.suboption' and subfield.subfields:
             sub_header = replace(subfield)
             sub_header.subfields = None
-            expandedSubfields.append(sub_header)
-            expandedSubfields.extend(subfield.subfields)
+            expanded_subfields.append(sub_header)
+            expanded_subfields.extend(subfield.subfields)
         else:
-            expandedSubfields.append(subfield)
+            expanded_subfields.append(subfield)
 
-    newfields = [replace(field), *expandedSubfields]
-    newfields[0].subfields = None
-    newfields[0].length = 1
-    newfields[0].original_raw = newfields[0].raw
-    newfields[0].raw = newfields[0].raw[:2]
-
-    offsetmap = OffsetMap(field, newfields)
-    if offsetmap.has_gaps():
-        newfields.extend(offsetmap.heal_uncovered_fields())
-        newfields.sort(key=lambda newfield: newfield.offset)
-
-    if not field.raw == "".join(newfield.raw for newfield in newfields):
-        raise DissectionInvalidError(
-            f"The byte values of the corrected field {field.name} do not match the dissected field."
-        )
-
-    return newfields
+    return _finalize_dhcp_option_type(field, expanded_subfields)
 
 
 class DHCP(ParsingConstants):

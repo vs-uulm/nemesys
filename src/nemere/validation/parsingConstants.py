@@ -436,8 +436,8 @@ class ParsingConstants(object):
         else:
             retList = list()
         for pc in reversed(supers):
-            if issubclass(pc, ParsingConstants) and hasattr(pc, attribute):
-                pcattr = getattr(pc, attribute)
+            if issubclass(pc, ParsingConstants) and attribute in pc.__dict__:
+                pcattr = pc.__dict__[attribute]
                 if isinstance(pcattr, dict):
                     retList.update(pcattr)
                 else:
@@ -597,43 +597,12 @@ class ParsingConstants226(ParsingConstants):
     COMPATIBLE_TO = Version('2.2.6')
     MESSAGE_TYPE_IDS = MessageTypeIdentifiers226
 
-    IGNORE_FIELDS = []
-    EXCLUDE_SUB_FIELDS = []
-    INCLUDE_SUBFIELDS = []
-    RECORD_STRUCTURE = []
-
-    PSEUDOFIELDS = []
-    IGNORE_WHEN_FLATTENING = []
-    IGNORE_IN_PROTOCOL_STACK = []
-    INCOMPLETEFIELDS = []
-    KNOWNNONCOVERED = []
-    IGNORENONCOVERED = []
-    FLATTEN_SUBFIELDS_WITH_GAPS = []
-
-    TYPELOOKUP = {}
-    prehooks = {}
-    posthooks = {}
-    hooks = {}
-
 
 class ParsingConstants263(ParsingConstants226):
     """
     Compatibility for tshark 2.6.3 to 2.6.5
     """
     COMPATIBLE_TO = Version('2.6.5')
-
-    IGNORE_FIELDS = []
-    EXCLUDE_SUB_FIELDS = []
-    INCLUDE_SUBFIELDS = []
-    RECORD_STRUCTURE = []
-
-    PSEUDOFIELDS = []
-    IGNORE_WHEN_FLATTENING = []
-    IGNORE_IN_PROTOCOL_STACK = []
-    INCOMPLETEFIELDS = []
-    KNOWNNONCOVERED = []
-    IGNORENONCOVERED = []
-    FLATTEN_SUBFIELDS_WITH_GAPS = []
 
 
 class ParsingConstants325(ParsingConstants263):
@@ -643,48 +612,18 @@ class ParsingConstants325(ParsingConstants263):
     COMPATIBLE_TO = Version('3.2.5')
     MESSAGE_TYPE_IDS = MessageTypeIdentifiers325
 
-    IGNORE_FIELDS = []
-    EXCLUDE_SUB_FIELDS = []
-    INCLUDE_SUBFIELDS = []
-    RECORD_STRUCTURE = []
-
-    PSEUDOFIELDS = []
-    IGNORE_WHEN_FLATTENING = []
-    IGNORE_IN_PROTOCOL_STACK = []
-    INCOMPLETEFIELDS = []
-    KNOWNNONCOVERED = []
-    IGNORENONCOVERED = []
-    FLATTEN_SUBFIELDS_WITH_GAPS = []
-
-    TYPELOOKUP = {}
-    prehooks = {}
-    posthooks = {}
-    hooks = {}
-
 
 class ParsingConstants422(ParsingConstants325):
     """
     Compatibility for tshark 4.2.2
     """
     COMPATIBLE_TO = Version('4.2.2')
-    MESSAGE_TYPE_IDS = MessageTypeIdentifiers325
 
-    IGNORE_FIELDS = []
     EXCLUDE_SUB_FIELDS = ['Timestamps']
-    INCLUDE_SUBFIELDS = []
-    RECORD_STRUCTURE = []
-
-    PSEUDOFIELDS = []
-    IGNORE_WHEN_FLATTENING = []
     IGNORE_IN_PROTOCOL_STACK = ['data']
     INCOMPLETEFIELDS = [
         '_ws.expert.message', '_ws.expert.severity', '_ws.expert.group',
     ]
-    KNOWNNONCOVERED = []
-    IGNORENONCOVERED = []
-    FLATTEN_SUBFIELDS_WITH_GAPS = []
-
-    TYPELOOKUP = {}
 
 
 class ParsingConstants440(ParsingConstants422):
@@ -695,22 +634,6 @@ class ParsingConstants440(ParsingConstants422):
     """
     COMPATIBLE_FROM = Version('4.4.0')
     COMPATIBLE_TO = Version('4.4.0')
-    MESSAGE_TYPE_IDS = MessageTypeIdentifiers325
-
-    IGNORE_FIELDS = []
-    EXCLUDE_SUB_FIELDS = []
-    INCLUDE_SUBFIELDS = []
-    RECORD_STRUCTURE = []
-
-    PSEUDOFIELDS = []
-    IGNORE_WHEN_FLATTENING = []
-    IGNORE_IN_PROTOCOL_STACK = []
-    INCOMPLETEFIELDS = []
-    KNOWNNONCOVERED = []
-    IGNORENONCOVERED = []
-    FLATTEN_SUBFIELDS_WITH_GAPS = []
-
-    TYPELOOKUP = {}
 
 
 class ParsingConstants460(ParsingConstants440):
@@ -722,23 +645,7 @@ class ParsingConstants460(ParsingConstants440):
     """
     COMPATIBLE_FROM = Version('4.6.0')
     COMPATIBLE_TO = Version('4.6.0')
-    MESSAGE_TYPE_IDS = MessageTypeIdentifiers325
 
     RAW_FIELD_LENGTH = 6
     RAW_FIELD_SUPPORTED_LENGTHS = (5, 6)
     TIME_EPOCH_ISO8601 = True
-
-    IGNORE_FIELDS = []
-    EXCLUDE_SUB_FIELDS = []
-    INCLUDE_SUBFIELDS = []
-    RECORD_STRUCTURE = []
-
-    PSEUDOFIELDS = []
-    IGNORE_WHEN_FLATTENING = []
-    IGNORE_IN_PROTOCOL_STACK = []
-    INCOMPLETEFIELDS = []
-    KNOWNNONCOVERED = []
-    IGNORENONCOVERED = []
-    FLATTEN_SUBFIELDS_WITH_GAPS = []
-
-    TYPELOOKUP = {}
