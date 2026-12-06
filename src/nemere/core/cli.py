@@ -16,19 +16,6 @@ from nemere.core.evaluationHelpers import (
 )
 from nemere.core.loader import SpecimenLoader
 from nemere.core.pcapImporter import TOP_LAYER
-from nemere.inference.segmentHandler import (
-    original_refinements,
-    base_refinements,
-    nemetyl_refinements,
-    pca_refinements,
-    pca_pca_refinements,
-    zero_base_refinements,
-    zerochar_pca_moco_sf_refinements,
-    pca_moco_refinements,
-    pca_moco_sf_refinements,
-    zerochar_pca_moco_refinements,
-    entropymerge_zero_char_pca_moco_sf_refinements,
-)
 
 
 # Standard tokenizers
@@ -162,6 +149,31 @@ def add_disable_cache_argument(parser: argparse.ArgumentParser,
     parser.add_argument("-c", "--disable-cache", action="store_true", help=help_text)
 
 
+def add_no_cache_argument(parser: argparse.ArgumentParser,
+                          help_text: str = "Disable DistanceCalculator filesystem caching.") -> None:
+    """Add disable cache argument (--no-cache/-c/--disable-cache, dest='no_cache')."""
+    parser.add_argument(
+        "--no-cache", "-c", "--disable-cache",
+        dest="no_cache",
+        action="store_true",
+        help=help_text,
+    )
+
+
+def add_output_dir_argument(
+    parser: argparse.ArgumentParser,
+    help_text: str = "Optional output directory for reports and CSVs (default: reports/<trace>).",
+) -> None:
+    """Add output directory argument (-o/--output-dir)."""
+    parser.add_argument("-o", "--output-dir", default=None, help=help_text)
+
+
+def add_debug_argument(parser: argparse.ArgumentParser,
+                       help_text: str = "Enable verbose debug output.") -> None:
+    """Add verbose debug flag (--debug)."""
+    parser.add_argument("--debug", action="store_true", help=help_text)
+
+
 def add_merging_arguments(parser: argparse.ArgumentParser) -> None:
     """Add configurable heuristics arguments for cluster merging."""
     parser.add_argument("--chain-merge-ratio", "--chainmergeratio", type=float, default=0.66,
@@ -174,6 +186,17 @@ def add_merging_arguments(parser: argparse.ArgumentParser) -> None:
                         help="Distance threshold for DYN-STA matching conditions (default: 0.7).")
     parser.add_argument("--sta-mismatch-dist", "--stamismatchdist", type=float, default=0.1,
                         help="Pairwise distance threshold to detect static field value conflicts (default: 0.1).")
+
+
+def extract_merging_params(args: argparse.Namespace) -> Dict[str, float]:
+    """Extract TypeIdentificationByAlignment merging heuristic kwargs from parsed CLI args."""
+    return {
+        "mismatchGrace": getattr(args, "mismatch_grace", 0.2),
+        "chainMergeRatio": getattr(args, "chain_merge_ratio", 0.66),
+        "maxGapRatio": getattr(args, "max_gap_ratio", 0.4),
+        "dynStaDistThreshold": getattr(args, "dyn_sta_dist", 0.7),
+        "staMismatchDistThreshold": getattr(args, "sta_mismatch_dist", 0.1),
+    }
 
 
 def add_analyzer_arguments(parser: argparse.ArgumentParser) -> None:
@@ -262,6 +285,17 @@ def resolve_sigma(pcap_basename: str, sigma: Optional[float] = None,
     return float(lookup.get(pcap_basename, default))
 
 
+_ZEROS_REFINEMENT_ALIASES: Dict[str, str] = {
+    "zero": "zero",
+    "base": "zero",
+    "zeroPCA": "PCA",
+    "PCA1": "PCA1",
+    "PCAmocoSF": "PCAmocoSF",
+    "zerocharPCAmocoSF": "zerocharPCAmocoSF",
+    "emzcPCAmocoSF": "emzcPCAmocoSF",
+}
+
+
 def configure_refinement_by_name(
     from_cache: CachedDistances,
     refinement_name: Optional[str],
@@ -277,73 +311,33 @@ def configure_refinement_by_name(
     if not refinement_name or refinement_name == "none":
         return
 
-    is_nemesys_or_bide = tokenizer.startswith("nemesys") or tokenizer.startswith("bide")
+    is_nemesys_or_bide = tokenizer.startswith(("nemesys", "bide"))
     is_zeros = tokenizer.startswith("zeros")
+    if not (is_nemesys_or_bide or is_zeros):
+        return
 
-    def _build_kwargs() -> Dict[str, Any]:
-        kw: Dict[str, Any] = {"littleEndian": little_endian}
-        if trace_name is not None:
-            kw["trace"] = trace_name
-        if report_folder is not None:
-            kw["reportFolder"] = report_folder
-        if collected_subclusters is not None:
-            kw["collectedSubclusters"] = collected_subclusters
-        return kw
+    from nemere.inference.pipeline import REFINEMENT_REGISTRY
 
-    if is_nemesys_or_bide:
-        if refinement_name == "original":
-            from_cache.configure_refinement(original_refinements)
-        elif refinement_name == "base":
-            from_cache.configure_refinement(base_refinements)
-        elif refinement_name == "nemetyl":
-            from_cache.configure_refinement(nemetyl_refinements)
-        elif refinement_name == "zero":
-            from_cache.configure_refinement(zero_base_refinements)
-        elif refinement_name == "zeroPCA":
-            kw = _build_kwargs()
-            from_cache.configure_refinement(
-                lambda i: pca_refinements(zero_base_refinements(i), **kw)
-            )
-        elif refinement_name == "PCA":
-            kw = _build_kwargs()
-            kw.pop("trace", None)
-            from_cache.configure_refinement(pca_pca_refinements, **kw)
-        elif refinement_name == "PCA1":
-            kw = _build_kwargs()
-            kw.pop("trace", None)
-            from_cache.configure_refinement(pca_refinements, **kw)
-        elif refinement_name == "PCAmoco":
-            kw = _build_kwargs()
-            kw.pop("trace", None)
-            from_cache.configure_refinement(pca_moco_refinements, **kw)
-        elif refinement_name == "PCAmocoSF":
-            kw = _build_kwargs()
-            kw.pop("trace", None)
-            from_cache.configure_refinement(pca_moco_sf_refinements, **kw)
-        elif refinement_name == "zerocharPCAmoco":
-            from_cache.configure_refinement(zerochar_pca_moco_refinements, **_build_kwargs())
-        elif refinement_name == "zerocharPCAmocoSF":
-            from_cache.configure_refinement(zerochar_pca_moco_sf_refinements, **_build_kwargs())
-        elif refinement_name == "emzcPCAmocoSF":
-            from_cache.configure_refinement(entropymerge_zero_char_pca_moco_sf_refinements, **_build_kwargs())
-    elif is_zeros:
-        if refinement_name == "zero" or refinement_name == "base":
-            from_cache.configure_refinement(zero_base_refinements)
-        elif refinement_name == "zeroPCA":
-            kw = _build_kwargs()
-            from_cache.configure_refinement(pca_pca_refinements, **kw)
-        elif refinement_name == "PCA1":
-            kw = _build_kwargs()
-            kw.pop("trace", None)
-            from_cache.configure_refinement(pca_refinements, **kw)
-        elif refinement_name == "PCAmocoSF":
-            kw = _build_kwargs()
-            kw.pop("trace", None)
-            from_cache.configure_refinement(pca_moco_sf_refinements, **kw)
-        elif refinement_name == "zerocharPCAmocoSF":
-            from_cache.configure_refinement(zerochar_pca_moco_sf_refinements, **_build_kwargs())
-        elif refinement_name == "emzcPCAmocoSF":
-            from_cache.configure_refinement(entropymerge_zero_char_pca_moco_sf_refinements, **_build_kwargs())
+    if is_zeros:
+        registry_key = _ZEROS_REFINEMENT_ALIASES.get(refinement_name)
+    else:
+        registry_key = refinement_name
+    spec = REFINEMENT_REGISTRY.get(registry_key) if registry_key is not None else None
+    if spec is None:
+        return
+
+    if not spec.uses_pca:
+        from_cache.configure_refinement(spec.func)
+        return
+
+    kw: Dict[str, Any] = {"littleEndian": little_endian}
+    if spec.accepts_trace and trace_name is not None:
+        kw["trace"] = trace_name
+    if report_folder is not None:
+        kw["reportFolder"] = report_folder
+    if collected_subclusters is not None:
+        kw["collectedSubclusters"] = collected_subclusters
+    from_cache.configure_refinement(spec.func, **kw)
 
 
 @dataclass
@@ -425,13 +419,12 @@ def bootstrap_runner(
                 collected_subclusters=collected_subclusters,
             )
 
-    merging_params = {
-        "mismatchGrace": getattr(args, "mismatch_grace", 0.2),
-        "chainMergeRatio": getattr(args, "chain_merge_ratio", 0.66),
-        "maxGapRatio": getattr(args, "max_gap_ratio", 0.4),
-        "dynStaDistThreshold": getattr(args, "dyn_sta_dist", 0.7),
-        "staMismatchDistThreshold": getattr(args, "sta_mismatch_dist", 0.1),
-    } if hasattr(args, "chain_merge_ratio") or hasattr(args, "mismatch_grace") else None
+    merging_params = (
+        extract_merging_params(args)
+        if hasattr(args, "chain_merge_ratio") or hasattr(args, "mismatch_grace")
+        else None
+    )
+
 
     raw_steepness = getattr(args, "value_steepness", None)
     analyzer_params = {

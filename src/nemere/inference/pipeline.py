@@ -10,10 +10,18 @@ from dataclasses import dataclass, field
 from os.path import basename
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
+from nemere.core.cli import (
+    add_endian_argument,
+    add_header_only_argument,
+    add_interactive_argument,
+    add_layer_argument,
+    add_pcap_argument,
+    add_sigma_argument,
+    resolve_sigma as _resolve_sigma_basename,
+)
 from nemere.core.evaluationHelpers import (
     CachedDistances,
     StartupFilecheck,
-    sigmapertrace,
 )
 from nemere.core.loader import SpecimenLoader
 from nemere.core.pcapImporter import TOP_LAYER
@@ -148,13 +156,12 @@ def resolve_sigma(
     use_trace_lookup: bool = True,
 ) -> float:
     """Resolve Gaussian smoothing sigma from CLI override, per-trace lookup table, or default."""
-    if sigma is not None:
-        return sigma
-    if use_trace_lookup:
-        pcap_base = basename(pcap_filename)
-        if pcap_base in sigmapertrace:
-            return sigmapertrace[pcap_base]
-    return default
+    return _resolve_sigma_basename(
+        basename(pcap_filename),
+        sigma,
+        default=default,
+        sigma_dict=None if use_trace_lookup else {},
+    )
 
 
 def resolve_tokenizer(tokenizer: str, little_endian: bool) -> str:
@@ -162,6 +169,13 @@ def resolve_tokenizer(tokenizer: str, little_endian: bool) -> str:
     if little_endian and tokenizer in ("nemesys", "zeros"):
         return tokenizer + "le"
     return tokenizer
+
+
+def format_tokenizer_base(resolved_tokenizer: str, sigma: Optional[float]) -> str:
+    """Format the base tokenizer title segment, including sigma for NEMESYS tokenizers."""
+    if resolved_tokenizer.startswith("nemesys") and sigma is not None:
+        return f"{resolved_tokenizer}-s{sigma:.1f}"
+    return resolved_tokenizer
 
 
 def build_titles(
@@ -175,10 +189,7 @@ def build_titles(
     Build standardized ``(inference_title, refinement_title)`` labels for report directories
     and CSV outputs.
     """
-    if tokenizer.startswith("nemesys") and sigma is not None:
-        inference_title = f"{tokenizer}-s{sigma:.1f}"
-    else:
-        inference_title = tokenizer
+    inference_title = format_tokenizer_base(tokenizer, sigma)
 
     ref_label = "un" if (refinement is None or refinement == "none") else refinement
     if tokenizer.startswith("zeros") and little_endian and is_pca_refinement(refinement):
@@ -257,6 +268,37 @@ class PipelineResult:
     pca_clusterers: List[DBSCANsegmentClusterer] = field(default_factory=list)
 
 
+def create_cached_distances(
+    pcap_filename: str,
+    analysis_title: str,
+    layer: int,
+    *,
+    resolved_tokenizer: str,
+    sigma: Optional[float],
+    dissect_groundtruth: bool = True,
+    disable_cache: bool = False,
+    debug: bool = False,
+    header_only: bool = False,
+    analysis_args: Optional[Tuple[Any, ...]] = None,
+    filter_segments: Optional[bool] = None,
+) -> CachedDistances:
+    """Instantiate and configure a ``CachedDistances`` (or ``HeaderOnlyCachedDistances``) loader."""
+    if header_only:
+        from nemere.core.headerOnlyEvaluation import HeaderOnlyCachedDistances
+        from_cache: CachedDistances = HeaderOnlyCachedDistances(pcap_filename, analysis_title, layer)
+    else:
+        from_cache = CachedDistances(pcap_filename, analysis_title, layer)
+    from_cache.dissect_groundtruth = dissect_groundtruth
+    from_cache.disable_cache = disable_cache
+    from_cache.debug = debug
+    if filter_segments is not None:
+        from_cache.filter = filter_segments
+    if analysis_args is not None:
+        from_cache.configure_analysis(*analysis_args)
+    from_cache.configure_tokenizer(resolved_tokenizer, sigma)
+    return from_cache
+
+
 def run_cached_pipeline(
     pcap_filename: str,
     filechecker: StartupFilecheck,
@@ -281,17 +323,18 @@ def run_cached_pipeline(
     collected_subclusters: List[Union[RelocatePCA, FieldTypeContext]] = []
     pca_clusterers: List[DBSCANsegmentClusterer] = []
 
-    if header_only:
-        from nemere.core.headerOnlyEvaluation import HeaderOnlyCachedDistances
-        from_cache: CachedDistances = HeaderOnlyCachedDistances(pcap_filename, analysis_title, layer)
-    else:
-        from_cache = CachedDistances(pcap_filename, analysis_title, layer)
-    from_cache.dissect_groundtruth = dissect_groundtruth
-    from_cache.disable_cache = disable_cache
-    from_cache.debug = debug
-    if analysis_args is not None:
-        from_cache.configure_analysis(*analysis_args)
-    from_cache.configure_tokenizer(resolved_tokenizer, sigma)
+    from_cache = create_cached_distances(
+        pcap_filename,
+        analysis_title,
+        layer,
+        resolved_tokenizer=resolved_tokenizer,
+        sigma=sigma,
+        dissect_groundtruth=dissect_groundtruth,
+        disable_cache=disable_cache,
+        debug=debug,
+        header_only=header_only,
+        analysis_args=analysis_args,
+    )
 
     inference_title, refinement_title = build_titles(
         resolved_tokenizer,
@@ -424,37 +467,20 @@ def add_common_cli_args(
     interactive_help: str = "Open an IPython prompt after finishing the analysis.",
 ) -> None:
     """Register common CLI arguments shared across NEMESYS entry points."""
-    parser.add_argument("pcapfilename", help="Filename of the PCAP/PCAPNG trace to analyze.")
-    parser.add_argument(
-        "-i", "--interactive",
-        action="store_true",
-        help=interactive_help,
-    )
+    add_pcap_argument(parser, help_text="Filename of the PCAP/PCAPNG trace to analyze.")
+    add_interactive_argument(parser, help_text=interactive_help)
     if include_sigma:
-        parser.add_argument(
-            "-s", "--sigma",
-            type=float,
+        add_sigma_argument(
+            parser,
             default=default_sigma,
-            help=sigma_help or "Sigma for Gaussian smoothing in NEMESYS BCDG segmentation.",
+            help_text=sigma_help or "Sigma for Gaussian smoothing in NEMESYS BCDG segmentation.",
         )
-    parser.add_argument(
-        "-l", "--layer",
-        type=int,
+    add_layer_argument(
+        parser,
         default=default_layer,
-        help="Protocol layer to extract (default: top layer -1).",
+        help_text="Protocol layer to extract (default: top layer -1).",
     )
-    parser.add_argument(
-        "--header-only",
-        dest="header_only",
-        action="store_true",
-        help=(
-            "Analyze and validate only the header of the selected L2-L4 layer "
-            "(layers 1, 2, or 3), omitting all encapsulated payloads."
-        ),
-    )
+    add_header_only_argument(parser)
     if include_endian:
-        parser.add_argument(
-            "-e", "--littleendian",
-            action="store_true",
-            help="Toggle presumed endianness to little-endian.",
-        )
+        add_endian_argument(parser, help_text="Toggle presumed endianness to little-endian.")
+

@@ -15,12 +15,28 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import matplotlib.pyplot as plt
 import numpy
 
+from nemere.core.cli import (
+    add_debug_argument,
+    add_endian_argument,
+    add_header_only_argument,
+    add_interactive_argument,
+    add_layer_argument,
+    add_no_cache_argument,
+    add_output_dir_argument,
+    add_pcap_argument,
+    add_plots_argument,
+    add_refinement_argument,
+    add_sigma_argument,
+    add_tokenizer_argument,
+)
 from nemere.core.evaluationHelpers import CachedDistances, StartupFilecheck
 from nemere.core.loader import SpecimenLoader
 from nemere.core.pcapImporter import TOP_LAYER
 from nemere.inference.pipeline import (
     REFINEMENT_METHODS,
     configure_refinement,
+    create_cached_distances,
+    format_tokenizer_base,
     resolve_sigma,
     resolve_tokenizer,
 )
@@ -90,50 +106,28 @@ def add_nemeftr_common_args(
     interactive_help: str = "Open an IPython prompt after finishing the analysis.",
 ) -> None:
     """Register common CLI arguments shared across NEMEFTR entry points."""
-    parser.add_argument("pcapfilename", help="Filename of the PCAP/PCAPNG trace to analyze.")
-    parser.add_argument(
-        "-i", "--interactive",
-        action="store_true",
-        help=interactive_help,
-    )
-    parser.add_argument(
-        "-l", "--layer",
-        type=int,
-        default=TOP_LAYER,
-        help="Protocol layer to extract (default: top layer -1).",
-    )
-    parser.add_argument(
-        "--header-only",
-        dest="header_only",
-        action="store_true",
-        help=(
-            "Analyze and validate only the header of the selected L2-L4 layer "
-            "(layers 1, 2, or 3), omitting all encapsulated payloads."
-        ),
-    )
+    add_pcap_argument(parser, help_text="Filename of the PCAP/PCAPNG trace to analyze.")
+    add_interactive_argument(parser, help_text=interactive_help)
+    add_layer_argument(parser, default=TOP_LAYER, help_text="Protocol layer to extract (default: top layer -1).")
+    add_header_only_argument(parser)
     if include_tokenizer:
-        parser.add_argument(
-            "-e", "--littleendian",
-            action="store_true",
-            help="Toggle presumed endianness to little-endian.",
-        )
-        parser.add_argument(
-            "-t", "--tokenizer",
+        add_endian_argument(parser, help_text="Toggle presumed endianness to little-endian.")
+        add_tokenizer_argument(
+            parser,
             choices=tuple(tokenizers),
             default=default_tokenizer,
-            help=f"Segmentation tokenizer to use (default: {default_tokenizer}).",
+            help_text=f"Segmentation tokenizer to use (default: {default_tokenizer}).",
         )
-        parser.add_argument(
-            "-s", "--sigma",
-            type=float,
+        add_sigma_argument(
+            parser,
             default=default_sigma,
-            help=f"Sigma for Gaussian smoothing in NEMESYS segmentation (default: {default_sigma}).",
+            help_text=f"Sigma for Gaussian smoothing in NEMESYS segmentation (default: {default_sigma}).",
         )
-        parser.add_argument(
-            "-f", "--refinement",
+        add_refinement_argument(
+            parser,
             choices=REFINEMENT_METHODS,
             default=default_refinement,
-            help=f"Segment refinement method (default: {default_refinement}).",
+            help_text=f"Segment refinement method (default: {default_refinement}).",
         )
     if include_sensitivity:
         parser.add_argument(
@@ -143,28 +137,13 @@ def add_nemeftr_common_args(
             help=f"Kneedle sensitivity S for DBSCAN epsilon autoconfiguration (default: {DEFAULT_KNEEDLE_SENSITIVITY}).",
         )
     if include_plots:
-        parser.add_argument(
-            "-p", "--with-plots",
-            dest="with_plots",
-            action="store_true",
-            help=plots_help,
-        )
-    parser.add_argument(
-        "--no-cache", "-c", "--disable-cache",
-        dest="no_cache",
-        action="store_true",
-        help="Disable DistanceCalculator filesystem caching.",
+        add_plots_argument(parser, help_text=plots_help)
+    add_no_cache_argument(parser)
+    add_output_dir_argument(
+        parser,
+        help_text="Optional output directory for reports, CSVs, and plots (default: reports/<trace>).",
     )
-    parser.add_argument(
-        "-o", "--output-dir",
-        default=None,
-        help="Optional output directory for reports, CSVs, and plots (default: reports/<trace>).",
-    )
-    parser.add_argument(
-        "--debug",
-        action="store_true",
-        help="Enable verbose debug output.",
-    )
+    add_debug_argument(parser)
 
 
 def add_eps_range_args(parser: argparse.ArgumentParser) -> None:
@@ -211,10 +190,7 @@ def build_nemeftr_run_title(
     if not resolved_tokenizer:
         title = mode
     else:
-        if resolved_tokenizer.startswith("nemesys") and sigma is not None:
-            base = f"{resolved_tokenizer}-s{sigma:.1f}"
-        else:
-            base = resolved_tokenizer
+        base = format_tokenizer_base(resolved_tokenizer, sigma)
         if resolved_tokenizer.startswith(("nemesys", "zeros")):
             ref_label = refinement if refinement else "none"
             title = f"{mode}_{base}_{ref_label}"
@@ -243,16 +219,18 @@ def load_nemeftr_segments(
     resolved_tok = resolve_tokenizer(tokenizer, little_endian)
     resolved_sig = resolve_sigma(pcap_filename, sigma, default=0.9) if tokenizer == "nemesys" else None
 
-    if header_only:
-        from nemere.core.headerOnlyEvaluation import HeaderOnlyCachedDistances
-        from_cache: CachedDistances = HeaderOnlyCachedDistances(pcap_filename, ANALYSIS_METHOD, layer)
-    else:
-        from_cache = CachedDistances(pcap_filename, ANALYSIS_METHOD, layer)
-    from_cache.dissect_groundtruth = dissect_groundtruth
-    from_cache.disable_cache = disable_cache
-    from_cache.debug = debug
-    from_cache.filter = filter_segments
-    from_cache.configure_tokenizer(resolved_tok, resolved_sig)
+    from_cache = create_cached_distances(
+        pcap_filename,
+        ANALYSIS_METHOD,
+        layer,
+        resolved_tokenizer=resolved_tok,
+        sigma=resolved_sig,
+        dissect_groundtruth=dissect_groundtruth,
+        disable_cache=disable_cache,
+        debug=debug,
+        header_only=header_only,
+        filter_segments=filter_segments,
+    )
 
     effective_refinement = refinement if tokenizer in ("nemesys", "zeros") else None
     if effective_refinement is not None:
