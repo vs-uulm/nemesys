@@ -1360,7 +1360,6 @@ class Template(AbstractSegment):
         ...     print("Dissimilarities and offsets for a medoid center:")
         ...     print(tabulate(template.distances_to_mixed_length(distance_calc)))
         Calculated distances for 37 segment pairs in ... seconds.
-        Calculated distances for 46 segment pairs in ... seconds.
         Dissimilarity to Segment 0: 0.24615384615384617
              ... from the function: 0.2461
         Matches: True
@@ -1389,7 +1388,6 @@ class Template(AbstractSegment):
         0.125      0
         --------  --
         Calculated distances for 37 segment pairs in ... seconds.
-        Calculated distances for 46 segment pairs in ... seconds.
         Dissimilarity to Segment 0: 0.24615384615384617
              ... from the function: 0.2461
         Matches: True
