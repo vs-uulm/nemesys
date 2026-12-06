@@ -546,6 +546,8 @@ class AbstractDissectorMatcher(ABC):
         :return: Byte position ranges (scopes) of field ends that are no exact matches and are longer than zero.
         """
         exact_matches = set(self.exact_matches())
+        # If there is an exact match on a field end, do not consider any other inferred field ends in its scope.
+        # Omit a field end in the search for near matches if it is surrounded by 1-byte fields (pivl == pivr).
         return {
             center: (pivl, pivr)
             for center, (pivl, pivr) in self.all_dissector_field_end_scopes().items()

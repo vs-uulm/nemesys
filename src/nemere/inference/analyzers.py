@@ -87,6 +87,7 @@ def _build_segments_from_cuts(
     """Construct contiguous MessageSegments from cut candidates."""
     msg_len = len(analyzer.message.data)
     if filter_single_bytes:
+        # cut only where a segment is of a length larger than 1
         candidates = [0] + [int(c) for c in cut_candidates] + [msg_len]
         cut_positions = _filter_cut_positions(candidates)
     else:
@@ -97,6 +98,7 @@ def _build_segments_from_cuts(
             cut_positions = cut_positions + [msg_len]
 
     if reverse:
+        # here we reverse the index order again, to reinstate the actual byte offsets
         total_len = len(analyzer.values)
         return [
             MessageSegment(analyzer, total_len - cut_curr, cut_curr - cut_next)
@@ -348,6 +350,13 @@ class BitCongruenceDeltaGauss(BitCongruenceDelta):
         # cut one byte before the inflection
         inflectionPoints = self.inflection_points()
         inflectionCuts = [int(i) - 1 for i in inflectionPoints[0]]
+        # # cut one byte before the plateau
+        # # | has yielded mixed quality results (was better for dhcp, much worse for ntp and dns)
+        # # | TODO probably having some kind of precedence whether inflection or plateau is to be kept
+        # # | if both cut positions are near to each other might make this worthwhile.
+        # highPlats = self.bc_high_plateaus()
+        # highPlatCuts = [int(i) - 1 for i in highPlats[0]]
+        # # below: sorted(inflectionCuts + highPlatCuts)
         return _build_segments_from_cuts(self, inflectionCuts, reverse=self._reverse_segmentation)
 
     def extrema(self) -> List[Tuple[int, bool]]:
@@ -455,6 +464,9 @@ class BitCongruenceDeltaLE(BitCongruenceLE, BitCongruenceDelta):
         return self._bcvalues[::-1] + [numpy.nan] * 1
 
 class BitCongruenceDeltaGaussLE(BitCongruenceDeltaLE, BitCongruenceDeltaGauss):
+    # CAVE: segmentation, extrema, rising deltas, inflection points, and plateaus
+    # operate in reversed index order (via _oriented and _reverse_segmentation = True);
+    # message_segmentation reverses the cut positions back to actual byte offsets.
     _reverse_segmentation: bool = True
 
     @property
@@ -468,6 +480,7 @@ class BitCongruenceDeltaGaussLE(BitCongruenceDeltaLE, BitCongruenceDeltaGauss):
         return self._bcdvalues[::-1] + [numpy.nan] * tail_margin
 
     def _oriented(self, sequence):
+        # property series (values, bcdeltas, bitcongruences) are in message byte order with added NaNs for missing values
         return sequence[::-1]
 
     def _inflection_value_series(self):
@@ -734,6 +747,7 @@ class PivotBitCongruence(BitCongruence):
             # use the segments splitted at selected pivot: search max diff in splits
             splitdiffmax = max(segmentSplit.keys())
             leftSegment, rightSegment = segmentSplit[splitdiffmax]
+            # weightedThresh = 0.5 * parent_stat * min(leftSegment.length, rightSegment.length) / segment.length
             weightedThresh = threshold_factor * parent_stat
             if self.__debug:
                 print(f'parent segment {stat_name}:', parent_stat)

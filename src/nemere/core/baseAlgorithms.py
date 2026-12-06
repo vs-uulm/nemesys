@@ -173,6 +173,8 @@ def autoconfigure_dbscan(neighbors: List[List[Tuple[int, float]]]):
     smoothknearest = dict()
     seconddiff = dict()
     seconddiffMax = (0, 0, 0)
+    # can we omit k = 0 ?
+    # No - recall and even more so precision deteriorates for dns and dhcp (1000s)
     for k in range(0, ceil(log(len(neighbors)**2))):  # first log(n^2)   alt.: // 10 first 10% of k-neighbors
         knearest[k] = sorted([nfori[k][1] for nfori in neighbors])
         smoothknearest[k] = gaussian_filter1d(knearest[k], sigma)

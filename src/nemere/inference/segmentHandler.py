@@ -341,6 +341,7 @@ def _apply_char_merge_resplit(
             raise refine.InvalidSegmentSequenceError(
                 "Encountered empty segment partition in base_refinements input."
             )
+        # merge consecutive segments of printable-char values (\t, \n, \r, >= 0x20 and <= 0x7e) into one text field.
         chars_merged = refine.MergeConsecutiveChars(msg).merge()
         char_split = refine.ResplitConsecutiveChars(chars_merged).split()
         if validate == "base":
@@ -585,7 +586,13 @@ def zerochar_pca_moco_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegme
     print("Refine segmentation (zero-slices, char, 2xPCA, moco refinements)...")
     pcaRound = _apply_zero_char_crop(segmentsPerMsg, littleEndian)
     pcaRound = _run_pca_passes(pcaRound, 2, MemmapDC, **kwargs)
-    return _apply_moco_crop(pcaRound, print_moco=True)
+    refinedSM = _apply_moco_crop(pcaRound, print_moco=True)
+
+    # decreases FMS slightly for dhcp and smb
+    # refinedSM = char_refinements(refinedSM)
+
+    return refinedSM
+    # now needs recalculation of segment distances in dc
 
 
 def pca_moco_sf_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
