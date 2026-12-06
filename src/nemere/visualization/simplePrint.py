@@ -17,6 +17,27 @@ from nemere.validation.dissectorMatcher import MessageComparator, BaseComparator
 from nemere.visualization import bcolors as bcolors
 
 
+def _build_color_hash_styles(labels: Iterable[str]):
+    """Build TikZ style definitions, label->style mapping, style->color mapping, and color definitions."""
+    ftstyles = {lab: "fts" + lab.replace("_", "").replace(" ", "") for lab in labels}
+    ftcolornames = {tag: "col" + tag[3:] for tag in ftstyles.values()}
+    ftcolors = list()
+    for tag in ftcolornames.values():
+        red, green, blue = [tint / 256 for tint in ColorHash(tag[3:], lightness=(0.5, 0.6, 0.7, 0.8)).rgb]
+        ftcolors.append(f"\\definecolor{{{tag}}}{{rgb}}{{{red},{green},{blue}}}")
+    styles = [f"{sty}/.style={{fill={ftcolornames[sty]}}}" for sty in ftstyles.values()]
+    return styles, ftstyles, ftcolornames, ftcolors
+
+
+def _format_tikz_color_legend(title: str, ftstyles: Dict[str, str], ftcolornames: Dict[str, str]) -> str:
+    """Format a TikZ LaTeX color legend block for field-type styles."""
+    lines = [f"{title}:\\\\\n"]
+    for lab, tag in ftstyles.items():
+        texlab = lab.replace("_", "\\_")
+        lines.append(f"\\colorbox{{{ftcolornames[tag]}}}{{{texlab}}}\\\\\n")
+    return "".join(lines) + "\n"
+
+
 def print_matrix(lines: Iterable[Iterable], headers: Iterable=None):
     """
     Print the two-dimensional Iterable in lines as table, optionally with the given headers.
@@ -261,6 +282,10 @@ class SegmentPrinter(object):
         ife = [seg.next_offset for seg in self._segmentedMessages[message]]
         return ife
 
+    def _make_console_segment_styler(self, msg: AbstractMessage):
+        """Return a callable ``(po, prev_seg_end) -> (ansi_color_code, use_bold)`` for ``to_console``."""
+        return lambda po, _prev_seg_end: (po % 231 + 1, False)
+
     def to_console(self, selectMessages: Iterable[AbstractMessage]=None, mark: Union[Tuple[int,int], MessageSegment]=None,
                   messageSlice: Tuple[Union[int,None],Union[int,None]]=None):
         """
@@ -280,16 +305,20 @@ class SegmentPrinter(object):
             # inferred segments starts and ends (not necessarily covering the whole message!)
             ifs = self._inferred_field_starts(msg)
             ife = self._inferred_field_ends(msg)
+            segment_styler = self._make_console_segment_styler(msg)
 
             hexdata = list()  # type: List[str]
-            lastcolor = None
+            last_style = None  # Optional[Tuple[int, bool]]
+            last_seg_end = None
             for po, by in enumerate(dataSnip, absSlice[0]):
                 # end mark
                 if mark is not None and po == mark[1]:
                     hexdata.append(bc.ENDC)
-                    # restart color after mark end
-                    if lastcolor is not None and lastcolor < po and po not in ifs and po not in ife:
-                        hexdata.append(bc.eight_bit_color(lastcolor % 231 + 1))
+                    # restart color (and bold if active) after mark end
+                    if last_style is not None and po not in ifs and po not in ife:
+                        if last_style[1]:
+                            hexdata.append(bc.BOLD)
+                        hexdata.append(bc.eight_bit_color(last_style[0]))
 
                 # have a space in place of each true field end in the hex data.
                 if po in tfe:
@@ -297,18 +326,22 @@ class SegmentPrinter(object):
 
                 # clear color at segment end
                 if po in ife:
-                    lastcolor = None
+                    last_style = None
+                    last_seg_end = po
                     hexdata.append(bc.ENDC)
                     # restart mark after color change
                     if mark is not None and mark[0] < po < mark[1]:
                         hexdata.append(bc.UNDERLINE)
 
-                # have a different color per each inferred field
+                # style each inferred field
                 if po in ifs:
-                    assert lastcolor is None, "Some segment overlap prevented unambiguous coloring."
+                    assert last_style is None, "Some segment overlap prevented unambiguous coloring."
                     if po < absSlice[1]:
-                        lastcolor = po
-                        hexdata.append(bc.eight_bit_color(po % 231 + 1))
+                        curr_color, use_bold = segment_styler(po, last_seg_end)
+                        last_style = (curr_color, use_bold)
+                        if use_bold:
+                            hexdata.append(bc.BOLD)
+                        hexdata.append(bc.eight_bit_color(curr_color))
 
                 # start mark
                 if mark is not None and po == mark[0]:
@@ -434,15 +467,10 @@ class ComparingPrinter(SegmentPrinter):
                 self._comparator.parsed_messages[self._comparator.messages[msg]].get_type_sequence()}
 
     def _color_hash_styles(self, selectMessages: List[AbstractMessage]):
-        ftstyles = {lab: "fts" + lab.replace("_", "").replace(" ", "")
-                    for lab in self.__colorlabels(selectMessages)}  # field-type label to style name
-        ftcolornames = {tag: "col" + tag[3:] for lab, tag in ftstyles.items()}  # style name to color name
-        ftcolors = list()  # color definition
-        for tag in ftcolornames.values():
-            red, green, blue = [tint / 256 for tint in ColorHash(tag[3:], lightness=(0.5, 0.6, 0.7, 0.8)).rgb]
-            ftcolors.append(f"\\definecolor{{{tag}}}{{rgb}}{{{red},{green},{blue}}}")
-        styles = [f"{sty}/.style={{fill={ftcolornames[sty]}}}" for sty in ftstyles.values()]
-        return styles, ftstyles, ftcolornames, ftcolors
+        return _build_color_hash_styles(self.__colorlabels(selectMessages))
+
+    def _get_ftstyles(self) -> Dict[str, str]:
+        return self.__ftstyles
 
     def _offset_to_color_label(self, message):
         """offset2type: style label for the field type"""
@@ -452,6 +480,10 @@ class ComparingPrinter(SegmentPrinter):
         typeSequence = pm.get_type_sequence()
         return list(chain.from_iterable([lab] * lgt for lab, lgt in typeSequence))
 
+    def _text_label_sequence(self, pm):
+        """Return ``(name, length)`` tuples used to build offset-to-text labels."""
+        return pm.get_field_sequence()
+
     def _offset_to_text_label(self, message):
         """offset2name: true field name as labels"""
         if not isinstance(self._comparator, MessageComparator):
@@ -459,7 +491,7 @@ class ComparingPrinter(SegmentPrinter):
         pm = self._comparator.parsed_messages[self._comparator.messages[message]]
         trueFieldNameMap = dict()
         offset = 0
-        for name, lgt in pm.get_field_sequence():
+        for name, lgt in self._text_label_sequence(pm):
             trueFieldNameMap[offset] = name.replace("_", "\\_")
             offset += lgt
         return trueFieldNameMap
@@ -473,7 +505,8 @@ class ComparingPrinter(SegmentPrinter):
         labels = list()
         color_labels = self._offset2color[msg]
         color_lab = color_labels[po - 1] if po - 1 < len(color_labels) else None
-        labels.append(self.__ftstyles[color_lab] if color_lab in self.__ftstyles else "nonelabel")
+        ftstyles = self._get_ftstyles()
+        labels.append(ftstyles[color_lab] if color_lab in ftstyles else "nonelabel")
         if po - 1 in self._offset2text[msg]:
             labels.append(f"label={{[tfelabel]below:\\sffamily\\tiny {self._offset2text[msg][po - 1]}}}")
 
@@ -497,11 +530,7 @@ class ComparingPrinter(SegmentPrinter):
         texcode += super().to_tikz(selectMessagesList, autostyles)
 
         if self.__ftstyles:
-            texcode += "True field type colors:\\\\\n"
-            for lab, tag in self.__ftstyles.items():
-                texlab = lab.replace("_", "\\_")
-                texcode += f"\\colorbox{{{ftcolornames[tag]}}}{{{texlab}}}\\\\\n"
-            return texcode + "\n"
+            texcode += _format_tikz_color_legend("True field type colors", self.__ftstyles, ftcolornames)
         return texcode
 
     _texfoot = """
@@ -574,16 +603,7 @@ class FieldtypeHelper(object):
         Returns two lists and two dicts:
         :return: List of tikz style definitions; map of label to style name; map of color name to style name; list of color definitions
         """
-        # define labels, colors, styles
-        ftstyles = {lab: "fts" + lab.replace("_", "").replace(" ", "")
-                          for lab in self._colorlabels(selectMessages)}  # field-type label to style name
-        ftcolornames = {tag: "col" + tag[3:] for lab, tag in ftstyles.items() }  # style name to color name
-        ftcolors = list()  # color definition
-        for tag in ftcolornames.values():
-            red, green, blue = [tint/256 for tint in ColorHash(tag[3:], lightness=(0.5, 0.6, 0.7, 0.8)).rgb]
-            ftcolors.append( f"\\definecolor{{{tag}}}{{rgb}}{{{red},{green},{blue}}}" )
-        styles = [f"{sty}/.style={{fill={ftcolornames[sty]}}}" for sty in ftstyles.values() ]
-        return styles, ftstyles, ftcolornames, ftcolors
+        return _build_color_hash_styles(self._colorlabels(selectMessages))
 
     def _colorlabels(self, selectMessages: Optional[Iterable[AbstractMessage]] = None):
         """
@@ -618,123 +638,38 @@ class FieldtypeComparingPrinter(ComparingPrinter):
         self._offset2text = dict()
         self.__ftstyles = dict()
 
+    def _get_ftstyles(self) -> Dict[str, str]:
+        return self.__ftstyles
+
     def _offset_to_color_label(self, message):
         return self._ftHelper.offset_to_color_label(message)
 
-    def _offset_to_text_label(self, message):
-        """
-        true data types as labels
-        """
-        pm = self._comparator.parsed_messages[self._comparator.messages[message]]
-        trueDatatypeMap = dict()
-        offset = 0
-        for name, lgt in pm.get_type_sequence():
-            trueDatatypeMap[offset] = name.replace("_", "\\_")
-            offset += lgt
-        return trueDatatypeMap
+    def _text_label_sequence(self, pm):
+        """True data types as labels."""
+        return pm.get_type_sequence()
 
-    def _msg_offs_to_label(self, msg, po):
-        # place offset labels in caches
-        if msg not in self._offset2color:
-            self._offset2color[msg] = self._offset_to_color_label(msg)
-        if msg not in self._offset2text:
-            self._offset2text[msg] = self._offset_to_text_label(msg)
-
-        labels = list()
-        # style for the color label
-        labels.append(self.__ftstyles[self._offset2color[msg][po - 1]]
-                      if self._offset2color[msg][po - 1] is not None else "nonelabel"),
-        # text label below the offset
-        if po - 1 in self._offset2text[msg]:
-            labels.append(f"label={{[tfelabel]below:\\sffamily\\tiny {self._offset2text[msg][po - 1]}}}")
-
-        return ", ".join(labels)
-
-    def to_console(self, selectMessages: Iterable[AbstractMessage] = None,
-                  mark: Union[Tuple[int, int], MessageSegment] = None,
-                  messageSlice: Tuple[Union[int, None], Union[int, None]] = None):
-        """
-        Print the byte hex values of selected messages to the console, coloring each inferred segment by its
-        field type and toggling bold text (`bc.BOLD`) on adjacent inferred segments that share the same field type.
-
-        :param selectMessages: The messages from which to print the byte hex values. Also used to look up the
-            true field boundaries, if any, to mark by spaces between in the printed byte hex values.
-        :param mark: Start and end indices of a range to mark by underlining.
-        :param messageSlice: Tuple used as parameters of the slice builtin to select a subset of all messages to print.
-            Use None to create an open slice (up to the beginning or end of the message).
-        """
+    def _make_console_segment_styler(self, msg: AbstractMessage):
+        """Color each inferred segment by field type and toggle BOLD on adjacent same-type segments."""
         import hashlib
-        import nemere.visualization.bcolors as bc
 
-        def _color_for_type(label: Optional[str], fallback_offset: int) -> int:
-            if label is None:
-                return fallback_offset % 231 + 1
-            digest = int.from_bytes(hashlib.md5(label.encode('utf-8')).digest()[:4], 'big')
-            return digest % 231 + 1
+        offset_labels = self._offset_to_color_label(msg)
+        state = {"last_label": None, "use_bold": False}
 
-        for msg in selectMessages if selectMessages is not None else self._segmentedMessages.keys():
-            dataSnip, absSlice = SegmentPrinter._slice_message_data(msg, messageSlice)
-            mark = SegmentPrinter._prepare_mark(mark, absSlice)
+        def _style(po: int, prev_seg_end: Optional[int]):
+            curr_label = offset_labels[po] if po < len(offset_labels) else None
+            if curr_label is None:
+                curr_color = po % 231 + 1
+            else:
+                digest = int.from_bytes(hashlib.md5(curr_label.encode('utf-8')).digest()[:4], 'big')
+                curr_color = digest % 231 + 1
+            if prev_seg_end == po and curr_label is not None and curr_label == state["last_label"]:
+                state["use_bold"] = not state["use_bold"]
+            else:
+                state["use_bold"] = False
+            state["last_label"] = curr_label
+            return curr_color, state["use_bold"]
 
-            tfe = self._true_field_ends(msg)
-            ifs = self._inferred_field_starts(msg)
-            ife = self._inferred_field_ends(msg)
-            offset_labels = self._offset_to_color_label(msg)
-
-            hexdata = list()  # type: List[str]
-            lastcolor = None
-            last_label = None
-            last_seg_end = None
-            use_bold = False
-
-            for po, by in enumerate(dataSnip, absSlice[0]):
-                # end mark
-                if mark is not None and po == mark[1]:
-                    hexdata.append(bc.ENDC)
-                    # restart color (and bold if active) after mark end
-                    if lastcolor is not None and po not in ifs and po not in ife:
-                        if use_bold:
-                            hexdata.append(bc.BOLD)
-                        hexdata.append(bc.eight_bit_color(lastcolor))
-
-                # have a space in place of each true field end in the hex data.
-                if po in tfe:
-                    hexdata.append(' ')
-
-                # clear color at segment end
-                if po in ife:
-                    lastcolor = None
-                    last_seg_end = po
-                    hexdata.append(bc.ENDC)
-                    # restart mark after color change
-                    if mark is not None and mark[0] < po < mark[1]:
-                        hexdata.append(bc.UNDERLINE)
-
-                # color each inferred field by its field type, toggling BOLD on adjacent same-type segments
-                if po in ifs:
-                    assert lastcolor is None, "Some segment overlap prevented unambiguous coloring."
-                    if po < absSlice[1]:
-                        curr_label = offset_labels[po] if po < len(offset_labels) else None
-                        curr_color = _color_for_type(curr_label, po)
-                        if last_seg_end == po and curr_label is not None and curr_label == last_label:
-                            use_bold = not use_bold
-                        else:
-                            use_bold = False
-                        lastcolor = curr_color
-                        last_label = curr_label
-                        if use_bold:
-                            hexdata.append(bc.BOLD)
-                        hexdata.append(bc.eight_bit_color(curr_color))
-
-                # start mark
-                if mark is not None and po == mark[0]:
-                    hexdata.append(bc.UNDERLINE)
-
-                # add the actual value
-                hexdata.append('{:02x}'.format(by))
-            hexdata.append(bc.ENDC)
-
-            print(''.join(hexdata).strip())
+        return _style
 
     def fieldtypes(self, selectMessages: List[AbstractMessage]):
         """
@@ -753,17 +688,13 @@ class FieldtypeComparingPrinter(ComparingPrinter):
         # define labels, colors, styles
         styles, self.__ftstyles, ftcolornames, ftcolors = self._ftHelper.color_hash_styles(selectMessages)
 
-         # start filling the texcode variable
+        # start filling the texcode variable
         texcode = "\n        ".join(ftcolors) + "\n"
         texcode += self.to_tikz(selectMessages, styles)
 
         # color legend
-        texcode += "Field type colors:\\\\\n"
-        for lab, tag in self.__ftstyles.items():
-            texlab = lab.replace("_", "\\_")
-            texcode += f"\\colorbox{{{ftcolornames[tag]}}}{{{texlab}}}\\\\\n"
-
-        return texcode + "\n"
+        texcode += _format_tikz_color_legend("Field type colors", self.__ftstyles, ftcolornames)
+        return texcode
 
     def to_tikz(self, selectMessages: Iterable[AbstractMessage] = None, styles = None):
         selectMessages = list(selectMessages) if selectMessages is not None else None
@@ -813,14 +744,12 @@ class FieldClassesPrinter(SegmentPrinter):
         # define labels, colors, styles
         styles, self.__ftstyles, ftcolornames, ftcolors = self._ftHelper.color_hash_styles(selectMessagesList)
 
-         # start filling the texcode variable
+        # start filling the texcode variable
         texcode = "\n        ".join(ftcolors) + "\n"
         texcode += super().to_tikz(selectMessagesList, styles)
 
         # color legend
-        texcode += "Field type (from classification) colors:\\\\\n"
-        for lab, tag in self.__ftstyles.items():
-            texlab = lab.replace("_", "\\_")
-            texcode += f"\\colorbox{{{ftcolornames[tag]}}}{{{texlab}}}\\\\\n"
-
-        return texcode + "\n"
+        texcode += _format_tikz_color_legend(
+            "Field type (from classification) colors", self.__ftstyles, ftcolornames
+        )
+        return texcode
