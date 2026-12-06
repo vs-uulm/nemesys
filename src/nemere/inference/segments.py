@@ -1,4 +1,5 @@
 import math
+import operator
 from typing import Dict, List, Union, Type, Any, Tuple, Iterable, Sequence, TypeVar
 from abc import ABC, abstractmethod
 import numpy
@@ -254,6 +255,25 @@ class MessageAnalyzer(ABC):
 
 
     @staticmethod
+    def _local_extrema(sequence, op) -> Tuple[List, List]:
+        """Determine local extrema of ``sequence`` using comparison operator ``op``."""
+        extrema = ([], [])
+        if op(sequence[0], sequence[1]):  # boundary value
+            extrema[0].append(0)
+            extrema[1].append(sequence[0])
+        for index, center in enumerate(sequence[1:-1], 1):
+            before = sequence[index - 1]
+            after = sequence[index + 1]
+            if (op(center, before) and op(center, after)) or (numpy.isnan(before) and op(center, after)):
+                extrema[0].append(index)
+                extrema[1].append(center)
+        if op(sequence[-1], sequence[-2]):  # boundary value
+            extrema[0].append(len(sequence) - 1)
+            extrema[1].append(sequence[-1])
+        return extrema
+
+
+    @staticmethod
     def local_maxima(sequence) -> Tuple[List, List]:
         """
         Determine local maxima of sequence.
@@ -263,20 +283,7 @@ class MessageAnalyzer(ABC):
             One of the sequence indices of the maxima,
             and one of the corresponding maxium values.
         """
-        localmaxima = ([], [])
-        if sequence[0] > sequence[1]:  # boundary value
-            localmaxima[0].append(0)
-            localmaxima[1].append(sequence[0])
-        for index, center in enumerate(sequence[1:-1], 1):
-            before = sequence[index - 1]
-            after = sequence[index + 1]
-            if before < center > after or numpy.isnan(before) and center > after:
-                localmaxima[0].append(index)
-                localmaxima[1].append(center)
-        if sequence[-1] > sequence[-2]:  # boundary value
-            localmaxima[0].append(len(sequence) - 1)
-            localmaxima[1].append(sequence[-1])
-        return localmaxima
+        return MessageAnalyzer._local_extrema(sequence, operator.gt)
 
 
     @staticmethod
@@ -289,20 +296,7 @@ class MessageAnalyzer(ABC):
             One of the sequence indices of the minima,
             and one of the corresponding minium values.
         """
-        localminima = ([], [])
-        if sequence[0] < sequence[1]:  # boundary value
-            localminima[0].append(0)
-            localminima[1].append(sequence[0])
-        for index, center in enumerate(sequence[1:-1], 1):
-            before = sequence[index - 1]
-            after = sequence[index + 1]
-            if before > center < after or numpy.isnan(before) and center < after:
-                localminima[0].append(index)
-                localminima[1].append(center)
-        if sequence[-1] < sequence[-2]:  # boundary value
-            localminima[0].append(len(sequence) - 1)
-            localminima[1].append(sequence[-1])
-        return localminima
+        return MessageAnalyzer._local_extrema(sequence, operator.lt)
 
 
     @staticmethod
