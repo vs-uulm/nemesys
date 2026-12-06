@@ -425,9 +425,9 @@ class DistanceCalculator(object):
         """
         row_segments = segments_a
         col_segments = segments_a if segments_b is None else segments_b
-        row_indices = [self._segment_to_index[segment] for segment in row_segments]
+        row_indices = list(self.segments_to_index(row_segments))
         if segments_b is not None:
-            col_indices = [self._segment_to_index[segment] for segment in col_segments]
+            col_indices = list(self.segments_to_index(col_segments))
         else:
             col_indices = row_indices
 
@@ -549,15 +549,10 @@ class DistanceCalculator(object):
         return method, segment_values_matrix
 
     @staticmethod
-    def _calc_cosine_distance_with_nan(
+    def _prepare_nan_distance_vectors(
         values_a: Sequence[float], values_b: Sequence[float]
-    ) -> float:
-        """
-        Calculate cosine distance between two value sequences when at least one contains NaN values.
-        Valid overlapping components are compared via cosine distance (or 1D Canberra fallback for a single
-        overlapping component), and mismatched NaN positions (where one sequence has a value and the other
-        has NaN) contribute maximum cosine distance (1.0) weighted by the number of compared positions.
-        """
+    ) -> Tuple[numpy.ndarray, numpy.ndarray, bool, bool, numpy.ndarray, int, int, int, int]:
+        """Pad value sequences with NaN to equal length and compute shared NaN-mask metadata."""
         len_a, len_b = len(values_a), len(values_b)
         max_len = max(len_a, len_b)
         if len_a == len_b:
@@ -571,18 +566,42 @@ class DistanceCalculator(object):
 
         nan_a = numpy.isnan(vec_a)
         nan_b = numpy.isnan(vec_b)
-        if values_a == values_b or (nan_a.all() and nan_b.all()) or numpy.array_equal(vec_a, vec_b, equal_nan=True):
-            return 0.0
-        if not (nan_a.any() or nan_b.any()):
-            raise ValueError(
-                'An unresolved zero-values vector could not be handled by method cosine'
-                ' the segment values are: {}\nand {}'.format(values_a, values_b)
-            )
-
+        is_identical = bool(
+            values_a == values_b
+            or (nan_a.all() and nan_b.all())
+            or numpy.array_equal(vec_a, vec_b, equal_nan=True)
+        )
+        has_any_nan = bool(nan_a.any() or nan_b.any())
         valid_mask = ~(nan_a | nan_b)
         valid_count = int(numpy.sum(valid_mask))
         mismatched_nan_count = int(numpy.sum(nan_a ^ nan_b))
         compared_len = valid_count + mismatched_nan_count
+        return (
+            vec_a, vec_b, is_identical, has_any_nan,
+            valid_mask, valid_count, mismatched_nan_count, compared_len, max_len,
+        )
+
+    @staticmethod
+    def _calc_cosine_distance_with_nan(
+        values_a: Sequence[float], values_b: Sequence[float]
+    ) -> float:
+        """
+        Calculate cosine distance between two value sequences when at least one contains NaN values.
+        Valid overlapping components are compared via cosine distance (or 1D Canberra fallback for a single
+        overlapping component), and mismatched NaN positions (where one sequence has a value and the other
+        has NaN) contribute maximum cosine distance (1.0) weighted by the number of compared positions.
+        """
+        (
+            vec_a, vec_b, is_identical, has_any_nan,
+            valid_mask, valid_count, mismatched_nan_count, compared_len, _,
+        ) = DistanceCalculator._prepare_nan_distance_vectors(values_a, values_b)
+        if is_identical:
+            return 0.0
+        if not has_any_nan:
+            raise ValueError(
+                'An unresolved zero-values vector could not be handled by method cosine'
+                ' the segment values are: {}\nand {}'.format(values_a, values_b)
+            )
         if valid_count == 0 or compared_len == 0:
             return 1.0
 
@@ -611,27 +630,11 @@ class DistanceCalculator(object):
         term (1.0), scaled to the vector dimensionality so norm_factor('canberra', dimensions)
         normalizes the distance to [0, 1].
         """
-        len_a, len_b = len(values_a), len(values_b)
-        max_len = max(len_a, len_b)
-        if len_a == len_b:
-            vec_a = numpy.asarray(values_a, dtype=float)
-            vec_b = numpy.asarray(values_b, dtype=float)
-        else:
-            vec_a = numpy.full(max_len, numpy.nan, dtype=float)
-            vec_b = numpy.full(max_len, numpy.nan, dtype=float)
-            vec_a[:len_a] = values_a
-            vec_b[:len_b] = values_b
-
-        nan_a = numpy.isnan(vec_a)
-        nan_b = numpy.isnan(vec_b)
-        if values_a == values_b or (nan_a.all() and nan_b.all()) or numpy.array_equal(vec_a, vec_b, equal_nan=True):
-            return 0.0
-
-        valid_mask = ~(nan_a | nan_b)
-        valid_count = int(numpy.sum(valid_mask))
-        mismatched_nan_count = int(numpy.sum(nan_a ^ nan_b))
-        compared_len = valid_count + mismatched_nan_count
-        if compared_len == 0:
+        (
+            vec_a, vec_b, is_identical, _,
+            valid_mask, valid_count, mismatched_nan_count, compared_len, max_len,
+        ) = DistanceCalculator._prepare_nan_distance_vectors(values_a, values_b)
+        if is_identical or compared_len == 0:
             return 0.0
         if valid_count == 0:
             return float(max_len)
@@ -653,26 +656,12 @@ class DistanceCalculator(object):
         (2.0) weighted by the number of compared positions so norm_factor('correlation') = 0.5 normalizes
         the distance to [0, 1].
         """
-        len_a, len_b = len(values_a), len(values_b)
-        max_len = max(len_a, len_b)
-        if len_a == len_b:
-            vec_a = numpy.asarray(values_a, dtype=float)
-            vec_b = numpy.asarray(values_b, dtype=float)
-        else:
-            vec_a = numpy.full(max_len, numpy.nan, dtype=float)
-            vec_b = numpy.full(max_len, numpy.nan, dtype=float)
-            vec_a[:len_a] = values_a
-            vec_b[:len_b] = values_b
-
-        nan_a = numpy.isnan(vec_a)
-        nan_b = numpy.isnan(vec_b)
-        if values_a == values_b or (nan_a.all() and nan_b.all()) or numpy.array_equal(vec_a, vec_b, equal_nan=True):
+        (
+            vec_a, vec_b, is_identical, _,
+            valid_mask, valid_count, mismatched_nan_count, compared_len, _,
+        ) = DistanceCalculator._prepare_nan_distance_vectors(values_a, values_b)
+        if is_identical:
             return 0.0
-
-        valid_mask = ~(nan_a | nan_b)
-        valid_count = int(numpy.sum(valid_mask))
-        mismatched_nan_count = int(numpy.sum(nan_a ^ nan_b))
-        compared_len = valid_count + mismatched_nan_count
         if valid_count == 0 or compared_len == 0:
             return 2.0
 
@@ -3117,34 +3106,6 @@ class DelegatingDC(DistanceCalculator):
         )
         return self._distances[index_a, index_b]
 
-    def distances_subset(self, segments_a: Sequence[AbstractSegment], segments_b: Sequence[AbstractSegment] = None) \
-            -> numpy.ndarray:
-        """
-        Retrieve a matrix of pairwise distances for two lists of segments, resolving representatives internally if necessary.
-
-        >>> from tabulate import tabulate
-        >>> segments = __testing_generate_test_segments_with_duplicates()
-        >>> distance_calc, delegating_dc = __testing_generate_test_dc_and_ddc(segments)
-        >>> (delegating_dc.distances_subset(segments) == distance_calc.distance_matrix).all()
-        np.True_
-
-        :param segments_a: List of row segments
-        :param segments_b: List of column segments
-        :return: Matrix of distances: segments_a are rows, segments_b are columns.
-        """
-        row_segments = segments_a
-        col_segments = segments_a if segments_b is None else segments_b
-        row_indices = list(self.segments_to_index(row_segments))
-        if segments_b is not None:
-            col_indices = list(self.segments_to_index(col_segments))
-        else:
-            col_indices = row_indices
-
-        if len(row_indices) == 0 or len(col_indices) == 0:
-            return MemmapDC.large_filled((len(row_indices), len(col_indices)))
-
-        return numpy.ascontiguousarray(self._distances[numpy.ix_(row_indices, col_indices)])
-
     def representatives_subset(self, segments_a: Sequence[MessageSegment], segments_b: Sequence[MessageSegment] = None) \
             -> Tuple[numpy.ndarray, List[AbstractSegment], List[AbstractSegment]]:
         # noinspection PyUnresolvedReferences
@@ -3246,51 +3207,7 @@ class MemmapDC(DelegatingDC):
 
     @staticmethod
     def _get_distance_matrix(distances: Iterable[Tuple[int, int, float]], segment_count: int) -> numpy.ndarray:
-        # noinspection PyProtectedMember
-        """
-        Arrange the representation of the pairwise similarities of the input parameter in an symmetric array.
-        The order of the matrix elements in each row and column is the same as in self._segments.
-
-        Distances for pair not included in the list parameter are considered incomparable and set to -1 in the
-        resulting matrix.
-
-        Used in constructor.
-
-        >>> from tabulate import tabulate
-        >>> from nemere.inference.templates import DistanceCalculator
-        >>> testdata =  [(3, 3, 0.0),
-        ...              (0, 3, 0.80835755871765202),
-        ...              (5, 3, 1.0),
-        ...              (1, 3, 0.78816607689353413),
-        ...              (4, 3, 0.57661277498012198),
-        ...              (2, 3, 0.7091107871720117),
-        ...              (0, 5, 1.0),
-        ...              (1, 0, 0.21437499999999998),
-        ...              (1, 5, 1.0),
-        ...              (4, 0, 0.74803614550403941),
-        ...              (4, 5, 1.0),
-        ...              (2, 0, 0.39749999999999996),
-        ...              (2, 5, 1.0),
-        ...              (1, 4, 0.67928228544666891),
-        ...              (2, 1, 0.2974074074074074),
-        ...              (2, 4, 0.70049738841405507),
-        ...              (2, 2, 0.0)]
-        >>> distance_matrix = DistanceCalculator._get_distance_matrix(testdata, 7)
-        >>> print(tabulate(distance_matrix, floatfmt=".2f"))
-        -----  -----  -----  -----  -----  -----  -----
-         0.00   0.21   0.40   0.81   0.75   1.00  -1.00
-         0.21   0.00   0.30   0.79   0.68   1.00  -1.00
-         0.40   0.30   0.00   0.71   0.70   1.00  -1.00
-         0.81   0.79   0.71   0.00   0.58   1.00  -1.00
-         0.75   0.68   0.70   0.58   0.00   1.00  -1.00
-         1.00   1.00   1.00   1.00   1.00   0.00  -1.00
-        -1.00  -1.00  -1.00  -1.00  -1.00  -1.00   0.00
-        -----  -----  -----  -----  -----  -----  -----
-
-        :param distances: The pairwise similarities to arrange.
-        :return: The distance matrix for the given similarities.
-            -1 for each undefined element, 0 in the diagonal, even if not given in the input.
-        """
+        """Memmap-backed variant of :meth:`DistanceCalculator._get_distance_matrix`."""
         from tempfile import NamedTemporaryFile
         from nemere.inference.segmentHandler import matrix_from_tpairs
 
@@ -3325,8 +3242,7 @@ def __testing_generate_test_segments_with_duplicates():
 
     :return: List of message segments.
     """
-    from nemere.core.message import RawMessage
-    from nemere.inference.analyzers import Value
+    from nemere.core.baseAlgorithms import segments_from_bytes
     bytedata = [
         bytes([1, 2, 3, 4]),
         bytes([2, 3, 4]),
@@ -3339,10 +3255,7 @@ def __testing_generate_test_segments_with_duplicates():
         bytes([20, 30, 37, 50, 69, 2, 30]),
         bytes([3, 2, 3, 4])
     ]
-    messages = [RawMessage(bd) for bd in bytedata]
-    analyzers = [Value(message) for message in messages]
-    segments = [MessageSegment(analyzer, 0, len(analyzer.message.data)) for analyzer in analyzers]
-    return segments
+    return segments_from_bytes(bytedata)
 
 def __testing_generate_test_dc_and_ddc(segments: List[MessageSegment]):
     """

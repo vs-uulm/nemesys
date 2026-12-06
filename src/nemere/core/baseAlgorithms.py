@@ -131,11 +131,18 @@ def tril_nan(distances: numpy.ndarray):
     dist[~mask] = numpy.nan
     return dist
 
-def generate_test_segments():
+def segments_from_bytes(bytedata: Sequence[bytes]):
+    """Build Value-analyzed full-message MessageSegments from raw byte sequences."""
     from nemere.core.message import RawMessage
     from nemere.inference.analyzers import Value
     from nemere.inference.segments import MessageSegment
 
+    messages = [RawMessage(bd) for bd in bytedata]
+    analyzers = [Value(message) for message in messages]
+    return [MessageSegment(analyzer, 0, len(analyzer.message.data)) for analyzer in analyzers]
+
+
+def generate_test_segments():
     bytedata = [
         bytes([1, 2, 3, 4]),
         bytes([2, 3, 4]),
@@ -147,10 +154,7 @@ def generate_test_segments():
         bytes([0, 0, 0, 0]),
         bytes([3, 2, 3, 4])
     ]
-    messages = [RawMessage(bd) for bd in bytedata]
-    analyzers = [Value(message) for message in messages]
-    segments = [MessageSegment(analyzer, 0, len(analyzer.message.data)) for analyzer in analyzers]
-    return segments
+    return segments_from_bytes(bytedata)
 
 
 def autoconfigure_dbscan(neighbors: List[List[Tuple[int, float]]]):
