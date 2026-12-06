@@ -5,7 +5,6 @@ scripts/nemesys_eval.py).
 """
 from __future__ import annotations
 
-import importlib.util
 import os
 from pathlib import Path
 
@@ -15,6 +14,7 @@ matplotlib.use("Agg")
 import pytest
 import scapy.all as scapy
 
+from helpers import PROJECT_ROOT, load_script_module as _load_script_module
 from nemere.core.evaluationHelpers import CachedDistances
 from nemere.core.loader import SpecimenLoader
 from nemere.core.pcapImporter import RAW_LAYER
@@ -30,17 +30,7 @@ from nemere.inference.pipeline import (
 )
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DNS_SAMPLE_PCAP = PROJECT_ROOT / "data" / "maxdiff-fromOrig" / "dns_ictf2010-new_maxdiff-100.pcap"
-
-
-def _load_script_module(script_name: str):
-    script_path = PROJECT_ROOT / "scripts" / script_name
-    spec = importlib.util.spec_from_file_location(script_name.replace(".py", ""), script_path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 @pytest.fixture(scope="module")

@@ -1,10 +1,9 @@
-import unittest, sys, re
+import unittest, re
 
-from contextlib import contextmanager
-from io import StringIO
 from itertools import islice
 from typing import List, Optional
 
+from helpers import captured_output
 from nemere.core.loader import SpecimenLoader, BaseLoader
 from nemere.core.message import RawMessage
 from nemere.core.pcapImporter import TOP_LAYER
@@ -12,23 +11,6 @@ from nemere.core.symbol import Symbol
 from nemere.inference.segmentHandler import bc_delta_gauss_message_segmentation, original_refinements, \
     symbols_from_segments, zerochar_pca_moco_sf_refinements
 import nemere.visualization.simplePrint as sP
-
-
-@contextmanager
-def captured_output():
-    """
-    Temporarily capture output to be evaluated in assert afterwards.
-
-    shamelssly copied and adapted from
-    https://stackoverflow.com/questions/4219717/how-to-assert-output-with-nosetest-unittest-in-python
-    """
-    new_out, new_err = StringIO(), StringIO()
-    old_out, old_err = sys.stdout, sys.stderr
-    try:
-        sys.stdout, sys.stderr = new_out, new_err
-        yield sys.stdout, sys.stderr
-    finally:
-        sys.stdout, sys.stderr = old_out, old_err
 
 
 class BaseNemesysTest(unittest.TestCase):

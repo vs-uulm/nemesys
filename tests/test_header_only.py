@@ -4,7 +4,6 @@ Comprehensive unit and integration tests for the isolated header-only analysis p
 """
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 import matplotlib
@@ -16,6 +15,7 @@ from scapy.layers.inet import ICMP, IP, IPOption_NOP, IPOption_RR, TCP, UDP
 from scapy.layers.inet6 import IPv6
 from scapy.layers.l2 import ARP, Dot1Q, Ether
 
+from helpers import PROJECT_ROOT, load_script_module as _load_script_module
 from nemere.alignment.pipeline import build_nemetyl_run_title
 from nemere.core.cli import build_argument_parser
 from nemere.core.evaluationHelpers import CachedDistances, StartupFilecheck
@@ -51,19 +51,9 @@ from nemere.validation.headerOnlyDissection import (
 from nemere.validation.tsharkParser import Frame, Layer, Field
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DHCP_PCAP = PROJECT_ROOT / "data" / "deduped-orig" / "dhcp_SMIA2011101X_deduped-100.pcap"
 SMB_PCAP = PROJECT_ROOT / "data" / "deduped-orig" / "smb_SMIA20111010-one_deduped-100.pcap"
 DNS_RAWIP_PCAP = PROJECT_ROOT / "data" / "deduped-orig" / "dns_ictf2010-new-deduped-100.pcap"
-
-
-def _load_script_module(script_name: str):
-    script_path = PROJECT_ROOT / "scripts" / script_name
-    spec = importlib.util.spec_from_file_location(script_name.replace(".py", ""), script_path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 # ---------------------------------------------------------------------------
