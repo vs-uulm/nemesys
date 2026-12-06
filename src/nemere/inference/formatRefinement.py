@@ -1485,25 +1485,17 @@ class RelocatePCA(object):
 
             # # # # # # # # # # # # # # # # # # # # # # # #
             # write statistics
-            if reportFolder is not None and trace is not None:
-                fn = join(reportFolder, "subcluster-parameters.csv")
-                writeheader = not exists(fn)
-                with open(fn, "a") as segfile:
-                    segcsv = csv.writer(segfile)
-                    if writeheader:
-                        segcsv.writerow(
-                            ["trace", "cluster label", "cluster size",
-                             "max segment length", "# principals",
-                             "max principal value",
-                             "# subclusters", "noise", "Kneedle S", "DBSCAN eps", "DBSCAN min_samples"
-                             ]
-                        )
-                    segcsv.writerow([
-                        trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
-                        self.similar_segments.length, sum(self.principal_components),
-                        self._eigen[0][self._principalComponents].max(),
-                        len(clusters), len(noise), clusterer.S, clusterer.eps, clusterer.min_samples
-                    ])
+            self._append_csv_stat(
+                reportFolder, "subcluster-parameters.csv", trace,
+                [
+                    "max principal value",
+                    "# subclusters", "noise", "Kneedle S", "DBSCAN eps", "DBSCAN min_samples",
+                ],
+                [
+                    self._eigen[0][self._principalComponents].max(),
+                    len(clusters), len(noise), clusterer.S, clusterer.eps, clusterer.min_samples,
+                ],
+            )
 
             # if there remains only noise, ignore cluster
             if len(clusters) == 0:
@@ -1550,6 +1542,33 @@ class RelocatePCA(object):
             print(e)
             return [self]
 
+    def _append_csv_stat(
+        self,
+        report_folder: Optional[str],
+        filename: str,
+        trace: Optional[str],
+        extra_headers: Sequence[str],
+        extra_values: Sequence,
+    ) -> None:
+        """Append a single PCA/subcluster diagnostic row with standard prefix columns to ``filename``."""
+        if report_folder is None or trace is None:
+            return
+        fn = join(report_folder, filename)
+        write_header = not exists(fn)
+        with open(fn, "a") as segfile:
+            segcsv = csv.writer(segfile)
+            if write_header:
+                segcsv.writerow([
+                    "trace", "cluster label", "cluster size",
+                    "max segment length", "# principals",
+                    *extra_headers,
+                ])
+            segcsv.writerow([
+                trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
+                self.similar_segments.length, sum(self.principal_components),
+                *extra_values,
+            ])
+
     def relocate_offsets(self, reportFolder:str = None, trace:str = None, comparator: MessageComparator = None,
                         conditionA = True, conditionE1 = False, conditionE2 = True,
                         conditionF = False, conditionG = False):
@@ -1568,8 +1587,6 @@ class RelocatePCA(object):
         :return: positions to be relocated if the PCA for the current cluster has meaningful result,
             otherwise sub-cluster and return the PCA and relocation positions for each sub-cluster.
         """
-        import csv
-
         # # # # # # # # # # # # # # # # # # # # # # # #
         # Count true boundaries for the segments' relative positions
         if comparator:
@@ -1630,31 +1647,24 @@ class RelocatePCA(object):
 
                     # # # # # # # # # # # # # # # # # # # # # # # #
                     # write statistics
-                    if reportFolder is not None and trace is not None:
-                        fn = join(reportFolder, "pca-conditions-a.csv")
-                        writeheader = not exists(fn)
-                        with open(fn, "a") as segfile:
-                            segcsv = csv.writer(segfile)
-                            if writeheader:
-                                segcsv.writerow(
-                                    ["trace", "cluster label", "cluster size",
-                                     "max segment length", "# principals",
-                                     "max principal value",
-                                     "is FP",
-                                     "first boundary true",
-                                     "final boundary true",
-                                     "offset", "max contribution before offset", "max contribution at offset"]
-                                )
-                            # noinspection PyUnboundLocalVariable
-                            segcsv.writerow([
-                                trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
-                                self.similar_segments.length, sum(self.principal_components),
-                                self._eigen[0][self._principalComponents].max(),
-                                repr(offset not in mostCommonTrueBounds) if comparator else "",
-                                repr(0 in mostCommonTrueBounds) if comparator else "",
-                                repr(self.similar_segments.length in mostCommonTrueBounds) if comparator else "",
-                                offset, abs(contribution[lc - 1]).max(), abs(contribution[lc]).max()
-                            ])
+                    # noinspection PyUnboundLocalVariable
+                    self._append_csv_stat(
+                        reportFolder, "pca-conditions-a.csv", trace,
+                        [
+                            "max principal value",
+                            "is FP",
+                            "first boundary true",
+                            "final boundary true",
+                            "offset", "max contribution before offset", "max contribution at offset",
+                        ],
+                        [
+                            self._eigen[0][self._principalComponents].max(),
+                            repr(offset not in mostCommonTrueBounds) if comparator else "",
+                            repr(0 in mostCommonTrueBounds) if comparator else "",
+                            repr(self.similar_segments.length in mostCommonTrueBounds) if comparator else "",
+                            offset, abs(contribution[lc - 1]).max(), abs(contribution[lc]).max(),
+                        ],
+                    )
 
         # # # Condition b: Loadings peak in the middle a segment
         # principalLoadingPeak = abs(self._eigen[1][:, self._eigen[0].argmax()]).argmax()
@@ -1718,29 +1728,21 @@ class RelocatePCA(object):
                     offset = lc
                 # # # # # # # # # # # # # # # # # # # # # # # #
                 # write statistics
-                if reportFolder is not None and trace is not None:
-                    fn = join(reportFolder, "pca-conditions-e1.csv")
-                    writeheader = not exists(fn)
-                    with open(fn, "a") as segfile:
-                        segcsv = csv.writer(segfile)
-                        if writeheader:
-                            segcsv.writerow(
-                                ["trace", "cluster label", "cluster size",
-                                 "max segment length", "# principals",
-                                 "rank", "rank principal value",
-                                 "is FP",
-                                 "near new bound",
-                                 "offset", "principal contribution before offset", "principal contribution at offset"]
-                            )
-                        segcsv.writerow([
-                            trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
-                            self.similar_segments.length, sum(self.principal_components),
-                            # rank, eigVsorted[rank][0],
-                            "all", "-",
-                            repr(offset not in mostCommonTrueBounds) if comparator else "",
-                            repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
-                            offset, max(abs(pcLoadings[lc - 1])), max(abs(pcLoadings[lc]))
-                        ])
+                self._append_csv_stat(
+                    reportFolder, "pca-conditions-e1.csv", trace,
+                    [
+                        "rank", "rank principal value",
+                        "is FP",
+                        "near new bound",
+                        "offset", "principal contribution before offset", "principal contribution at offset",
+                    ],
+                    [
+                        "all", "-",
+                        repr(offset not in mostCommonTrueBounds) if comparator else "",
+                        repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
+                        offset, max(abs(pcLoadings[lc - 1])), max(abs(pcLoadings[lc])),
+                    ],
+                )
                 relocate.append(offset)
 
             # has been close to zero for at least the previous **relaxedNZlength** bytes
@@ -1760,28 +1762,21 @@ class RelocatePCA(object):
                     offset = lc
                 # # # # # # # # # # # # # # # # # # # # # # # #
                 # write statistics
-                if reportFolder is not None and trace is not None:
-                    fn = join(reportFolder, "pca-conditions-e2.csv")
-                    writeheader = not exists(fn)
-                    with open(fn, "a") as segfile:
-                        segcsv = csv.writer(segfile)
-                        if writeheader:
-                            segcsv.writerow(
-                                ["trace", "cluster label", "cluster size",
-                                 "max segment length", "# principals",
-                                 "rank", "rnzCount",
-                                 "is FP",
-                                 "near new bound",
-                                 "offset", "principal contribution before offset", "principal contribution at offset"]
-                            )
-                        segcsv.writerow([
-                            trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
-                            self.similar_segments.length, sum(self.principal_components),
-                            "all", rnzCount,
-                            repr(offset not in mostCommonTrueBounds) if comparator else "",
-                            repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
-                            offset, max(abs(pcLoadings[lc - 1])), max(abs(pcLoadings[lc]))
-                        ])
+                self._append_csv_stat(
+                    reportFolder, "pca-conditions-e2.csv", trace,
+                    [
+                        "rank", "rnzCount",
+                        "is FP",
+                        "near new bound",
+                        "offset", "principal contribution before offset", "principal contribution at offset",
+                    ],
+                    [
+                        "all", rnzCount,
+                        repr(offset not in mostCommonTrueBounds) if comparator else "",
+                        repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
+                        offset, max(abs(pcLoadings[lc - 1])), max(abs(pcLoadings[lc])),
+                    ],
+                )
                 relocate.append(offset)
 
         # # To search for a case of the "caveat: precision of numerical method" (see above):
@@ -1803,29 +1798,22 @@ class RelocatePCA(object):
 
                     # # # # # # # # # # # # # # # # # # # # # # # #
                     # write statistics
-                    if reportFolder is not None and trace is not None:
-                        fn = join(reportFolder, "pca-conditions-f.csv")
-                        writeheader = not exists(fn)
-                        with open(fn, "a") as segfile:
-                            segcsv = csv.writer(segfile)
-                            if writeheader:
-                                segcsv.writerow(
-                                    ["trace", "cluster label", "cluster size",
-                                     "max segment length", "# principals",
-                                     "rank principal value",
-                                     "is FP",
-                                     "near new bound",
-                                     "offset", "principal contribution before offset",
-                                     "principal contribution at offset"]
-                                )
-                            segcsv.writerow([
-                                trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
-                                self.similar_segments.length, sum(self.principal_components),
-                                eigVsorted[0][0],
-                                repr(offset not in mostCommonTrueBounds) if comparator else "",
-                                repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
-                                offset, abs(pcLoadingsF[lc - 1]), abs(pcLoadingsF[lc])
-                            ])
+                    self._append_csv_stat(
+                        reportFolder, "pca-conditions-f.csv", trace,
+                        [
+                            "rank principal value",
+                            "is FP",
+                            "near new bound",
+                            "offset", "principal contribution before offset",
+                            "principal contribution at offset",
+                        ],
+                        [
+                            eigVsorted[0][0],
+                            repr(offset not in mostCommonTrueBounds) if comparator else "",
+                            repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
+                            offset, abs(pcLoadingsF[lc - 1]), abs(pcLoadingsF[lc]),
+                        ],
+                    )
 
                     relocate.append(offset)
 
@@ -1842,33 +1830,25 @@ class RelocatePCA(object):
 
                     # # # # # # # # # # # # # # # # # # # # # # # #
                     # write statistics
-                    if reportFolder is not None and trace is not None:
-                        fn = join(reportFolder, "pca-conditions-g.csv")
-                        writeheader = not exists(fn)
-                        with open(fn, "a") as segfile:
-                            segcsv = csv.writer(segfile)
-                            if writeheader:
-                                segcsv.writerow(
-                                    ["trace", "cluster label", "cluster size",
-                                     "max segment length", "# principals",
-                                     "is FP",
-                                     "near new bound",
-                                     "offset",
-                                     "contribution delta before offset",
-                                     "contribution delta at offset",
-                                     "contribution shift at offset",
-                                     ]
-                                )
-                            segcsv.writerow([
-                                trace, self.similar_segments.fieldtype, len(self.similar_segments.base_segments),
-                                self.similar_segments.length, sum(self.principal_components),
-                                repr(offset not in mostCommonTrueBounds) if comparator else "",
-                                repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
-                                offset,
-                                max(pcLoadingsG[lc - 1]) - min(pcLoadingsG[lc - 1]),
-                                max(pcLoadingsG[lc]) - min(pcLoadingsG[lc]),
-                                pcLoadingsG[lc - 1].mean() - pcLoadingsG[lc].mean()
-                            ])
+                    self._append_csv_stat(
+                        reportFolder, "pca-conditions-g.csv", trace,
+                        [
+                            "is FP",
+                            "near new bound",
+                            "offset",
+                            "contribution delta before offset",
+                            "contribution delta at offset",
+                            "contribution shift at offset",
+                        ],
+                        [
+                            repr(offset not in mostCommonTrueBounds) if comparator else "",
+                            repr(any(nearBound in relocate for nearBound in [offset, offset - 1, offset + 1])),
+                            offset,
+                            max(pcLoadingsG[lc - 1]) - min(pcLoadingsG[lc - 1]),
+                            max(pcLoadingsG[lc]) - min(pcLoadingsG[lc]),
+                            pcLoadingsG[lc - 1].mean() - pcLoadingsG[lc].mean(),
+                        ],
+                    )
 
                     relocate.append(offset)
 

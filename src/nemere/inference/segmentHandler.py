@@ -232,6 +232,24 @@ def segments_to_types(segments: Iterable[TypedSegment]) -> Dict[str, List[TypedS
     return typegroups
 
 
+def _bc_delta_gauss_segmentation(specimens, sigma: float = 0.6, little_endian: bool = False) -> List[List[MessageSegment]]:
+    """Segment messages using inflection points of gauss-filtered bit congruence deltas."""
+    from nemere.inference.analyzers import BitCongruenceDeltaGauss, BitCongruenceDeltaGaussLE
+
+    analyzer_cls = BitCongruenceDeltaGaussLE if little_endian else BitCongruenceDeltaGauss
+    suffix = ' for little endian' if little_endian else ''
+    print('Segmentation by inflections of sigma-{:.1f}-gauss-filtered bit-variance{}.'.format(
+        sigma, suffix
+    ))
+    msgSeg = list()
+    for l4msg, _rmsg in specimens.message_pool.items():
+        analyzer = analyzer_cls(l4msg)
+        analyzer.set_analysis_params(sigma)
+        analyzer.analyze()
+        msgSeg.append(analyzer.message_segmentation())
+    return msgSeg
+
+
 def bc_delta_gauss_message_segmentation(specimens, sigma=0.6) -> List[List[MessageSegment]]:
     """
     Segment message by determining inflection points of gauss-filtered bit congruence deltas.
@@ -247,18 +265,8 @@ def bc_delta_gauss_message_segmentation(specimens, sigma=0.6) -> List[List[Messa
 
     :return: Segmentation of the specimens in the pool.
     """
-    from nemere.inference.analyzers import BitCongruenceDeltaGauss
+    return _bc_delta_gauss_segmentation(specimens, sigma=sigma, little_endian=False)
 
-    print('Segmentation by inflections of sigma-{:.1f}-gauss-filtered bit-variance.'.format(
-        sigma
-    ))
-    msgSeg = list()
-    for l4msg, rmsg in specimens.message_pool.items():
-        analyzer = BitCongruenceDeltaGauss(l4msg)
-        analyzer.set_analysis_params(sigma)
-        analyzer.analyze()
-        msgSeg.append(analyzer.message_segmentation())
-    return msgSeg
 
 def bc_delta_gauss_message_segmentation_le(specimens, sigma=0.6) -> List[List[MessageSegment]]:
     """
@@ -275,23 +283,93 @@ def bc_delta_gauss_message_segmentation_le(specimens, sigma=0.6) -> List[List[Me
 
     :return: Segmentation of the specimens in the pool.
     """
-    from nemere.inference.analyzers import BitCongruenceDeltaGaussLE
-
-    print('Segmentation by inflections of sigma-{:.1f}-gauss-filtered bit-variance for little endian.'.format(
-        sigma
-    ))
-    msgSeg = list()
-    for l4msg, rmsg in specimens.message_pool.items():
-        analyzer = BitCongruenceDeltaGaussLE(l4msg)
-        analyzer.set_analysis_params(sigma)
-        analyzer.analyze()
-        msgSeg.append(analyzer.message_segmentation())
-    return msgSeg
+    return _bc_delta_gauss_segmentation(specimens, sigma=sigma, little_endian=True)
 
 
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 # # # # # # # # # # # # # #  Start: Refinements # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+
+
+def _normalize_pca_kwargs(kwargs: dict) -> dict:
+    """Translate legacy ``collectedSubclusters`` kwarg to ``collectEvaluationData``."""
+    normalized = dict(kwargs)
+    if "collectedSubclusters" in normalized:
+        normalized["collectEvaluationData"] = normalized.pop("collectedSubclusters")
+    return normalized
+
+
+def _run_pca_passes(
+    segments_per_msg: Sequence[Sequence[MessageSegment]],
+    passes: int,
+    dc_cls=DelegatingDC,
+    **kwargs,
+) -> List[List[MessageSegment]]:
+    """Run ``passes`` rounds of RelocatePCA refinement using ``dc_cls`` distance calculators."""
+    import nemere.inference.formatRefinement as refine
+
+    pca_round = segments_per_msg
+    for _ in range(passes):
+        refinement_dc = dc_cls(list(chain.from_iterable(pca_round)))
+        pca_round = refine.RelocatePCA.refine_segments(pca_round, refinement_dc, **kwargs)
+    return pca_round
+
+
+def _apply_moco_crop(
+    segments_per_msg: Sequence[Sequence[MessageSegment]],
+    print_moco: bool = True,
+) -> List[List[MessageSegment]]:
+    """Apply CropDistinct using corpus-wide most common values."""
+    import nemere.inference.formatRefinement as refine
+
+    moco = refine.CropDistinct.count_common_values(segments_per_msg)
+    if print_moco:
+        print([m.hex() for m in moco])
+    return [refine.CropDistinct(msg, moco).split() for msg in segments_per_msg]
+
+
+def _apply_char_merge_resplit(
+    segments_per_msg: Sequence[Sequence[MessageSegment]],
+    validate: str = None,
+) -> List[List[MessageSegment]]:
+    """Merge and resplit consecutive printable-character segments per message."""
+    import nemere.inference.formatRefinement as refine
+
+    refined_per_msg = list()
+    for msg in segments_per_msg:
+        if validate == "base" and len(msg) < 1:
+            raise refine.InvalidSegmentSequenceError(
+                "Encountered empty segment partition in base_refinements input."
+            )
+        chars_merged = refine.MergeConsecutiveChars(msg).merge()
+        char_split = refine.ResplitConsecutiveChars(chars_merged).split()
+        if validate == "base":
+            if (
+                len(char_split) < 1
+                or msg[0].offset != char_split[0].offset
+                or msg[-1].next_offset != char_split[-1].next_offset
+            ):
+                raise refine.InvalidSegmentSequenceError(
+                    "Character refinement produced an empty or truncated segment partition."
+                )
+        elif validate == "char":
+            if msg[0].offset != char_split[0].offset or msg[-1].next_offset != char_split[-1].next_offset:
+                raise RuntimeError("Segment bytes where lost!")
+        refined_per_msg.append(char_split)
+    return refined_per_msg
+
+
+def _apply_zero_char_crop(
+    segments_per_msg: Sequence[Sequence[MessageSegment]],
+    little_endian: bool = False,
+) -> List[List[MessageSegment]]:
+    """Convert analyzers to Value, blend zero slices, and crop character runs."""
+    import nemere.inference.formatRefinement as refine
+
+    value_segs_per_msg = MessageAnalyzer.convert_analyzers(segments_per_msg, Value)
+    # .blend(True) to omit single zeros: in most cases (dns, nbns, smb), quality deteriorates.
+    zero_sliced = [refine.BlendZeroSlices(list(msg)).blend(False, little_endian) for msg in value_segs_per_msg]
+    return [refine.CropChars(segs).split() for segs in zero_sliced]
 
 
 def pca_moco_refinements(segmentsPerMsg: List[List[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
@@ -302,35 +380,12 @@ def pca_moco_refinements(segmentsPerMsg: List[List[MessageSegment]], **kwargs) -
     :param segmentsPerMsg: a list of one list of segments per message.
     :return: refined segments in list per message
     """
-    from itertools import chain
-    from nemere.inference.formatRefinement import RelocatePCA, CropDistinct
-
     print("Refine segmentation (2xPCA, moco refinements)...")
-
-    if "collectedSubclusters" in kwargs:
-        kwargs["collectEvaluationData"] = kwargs["collectedSubclusters"]
-        del kwargs["collectedSubclusters"]
-
-    # charPass1 = charRefinements(segmentsPerMsg)
-    # refinedSegmentedMessages = RelocatePCA.refineSegments(charPass1, dc)
-
-    # pcaRound = charRefinements(segmentsPerMsg)
+    kwargs = _normalize_pca_kwargs(kwargs)
     pcaRound = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
-    for _ in range(2):
-        refinementDC = DelegatingDC(list(chain.from_iterable(pcaRound)))
-        pcaRound = RelocatePCA.refine_segments(pcaRound, refinementDC, **kwargs)
-
-    # additionally perform most common values refinement
-    moco = CropDistinct.count_common_values(pcaRound)
-    print([m.hex() for m in moco])
-    refinedSM = list()
-    for msg in pcaRound:
-        croppedMsg = CropDistinct(msg, moco).split()
-        refinedSM.append(croppedMsg)
-
-    charPass2 = char_refinements(refinedSM)
-
-    return charPass2
+    pcaRound = _run_pca_passes(pcaRound, 2, DelegatingDC, **kwargs)
+    refinedSM = _apply_moco_crop(pcaRound, print_moco=True)
+    return char_refinements(refinedSM)
 
 
 def pca_moco_double_char_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
@@ -343,28 +398,12 @@ def pca_moco_double_char_refinements(segmentsPerMsg: Sequence[Sequence[MessageSe
     :param kwargs: Arguments to forward to the `RelocatePCA.refineSegments()` function
     :return: refined segments in list per message
     """
-    import nemere.inference.formatRefinement as refine
-
     print("Refine segmentation (2xPCA, moco refinements)...")
-
-    if "collectedSubclusters" in kwargs:
-        kwargs["collectEvaluationData"] = kwargs["collectedSubclusters"]
-        del kwargs["collectedSubclusters"]
-
+    kwargs = _normalize_pca_kwargs(kwargs)
     valueSegsPerMsg = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
-
     pcaRound = char_refinements(valueSegsPerMsg)
-    for _ in range(2):
-        refinementDC = DelegatingDC(list(chain.from_iterable(pcaRound)))
-        pcaRound = refine.RelocatePCA.refine_segments(pcaRound, refinementDC, **kwargs)
-
-    # additionally perform most common values refinement
-    moco = refine.CropDistinct.count_common_values(pcaRound)
-    print([m.hex() for m in moco])
-    refinedSM = list()
-    for msg in pcaRound:
-        croppedMsg = refine.CropDistinct(msg, moco).split()
-        refinedSM.append(croppedMsg)
+    pcaRound = _run_pca_passes(pcaRound, 2, DelegatingDC, **kwargs)
+    refinedSM = _apply_moco_crop(pcaRound, print_moco=True)
     return char_refinements(refinedSM)
 
 
@@ -377,24 +416,13 @@ def pca_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
     :param kwargs: Is forwarded to `RelocatePCA.refineSegments()`
     :return: refined segments in list per message
     """
-    from itertools import chain
-    from nemere.inference.formatRefinement import RelocatePCA
-
-    if "collectedSubclusters" in kwargs:
-        kwargs["collectEvaluationData"] = kwargs["collectedSubclusters"]
-        del kwargs["collectedSubclusters"]
-
+    kwargs = _normalize_pca_kwargs(kwargs)
     print("Refine segmentation (PCA refinements)...")
-
     valueSegsPerMsg = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
-
     # char refinement before and after
     charPass1 = char_refinements(valueSegsPerMsg)
-    refinementDC = DelegatingDC(list(chain.from_iterable(charPass1)))
-    refinedSM = RelocatePCA.refine_segments(charPass1, refinementDC, **kwargs)
-    charPass2 = char_refinements(refinedSM)
-
-    return charPass2
+    refinedSM = _run_pca_passes(charPass1, 1, DelegatingDC, **kwargs)
+    return char_refinements(refinedSM)
 
 
 def pca_pca_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs) -> List[List[MessageSegment]]:
@@ -406,25 +434,11 @@ def pca_pca_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kw
     :param kwargs: is forwarded to `RelocatePCA.refineSegments()`
     :return: refined segments in list per message
     """
-    from itertools import chain
-    from nemere.inference.formatRefinement import RelocatePCA
-
-    if "collectedSubclusters" in kwargs:
-        kwargs["collectEvaluationData"] = kwargs["collectedSubclusters"]
-        del kwargs["collectedSubclusters"]
-
+    kwargs = _normalize_pca_kwargs(kwargs)
     print("Refine segmentation (2xPCA refinements)...")
-
-    # char refinement before and after
-    # pcaRound = charRefinements(segmentsPerMsg)
     pcaRound = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
-
-    for _ in range(2):
-        refinementDC = DelegatingDC(list(chain.from_iterable(pcaRound)))
-        pcaRound = RelocatePCA.refine_segments(pcaRound, refinementDC, **kwargs)
-    refinedSM = char_refinements(pcaRound)
-
-    return refinedSM
+    pcaRound = _run_pca_passes(pcaRound, 2, DelegatingDC, **kwargs)
+    return char_refinements(pcaRound)
 
 
 def base_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[List[MessageSegment]]:
@@ -438,30 +452,10 @@ def base_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List
     import nemere.inference.formatRefinement as refine
 
     print("Refine segmentation (base refinements)...")
-
-    refinedPerMsg = list()
-    for msg in segmentsPerMsg:
-        if len(msg) < 1:
-            raise refine.InvalidSegmentSequenceError(
-                "Encountered empty segment partition in base_refinements input."
-            )
-        # merge consecutive segments of printable-char values (\t, \n, \r, >= 0x20 and <= 0x7e) into one text field.
-        charsMerged = refine.MergeConsecutiveChars(msg).merge()
-        charSplited = refine.ResplitConsecutiveChars(charsMerged).split()
-        if (
-            len(charSplited) < 1
-            or msg[0].offset != charSplited[0].offset
-            or msg[-1].next_offset != charSplited[-1].next_offset
-        ):
-            raise refine.InvalidSegmentSequenceError(
-                "Character refinement produced an empty or truncated segment partition."
-            )
-        refinedPerMsg.append(charSplited)
-
-    moco = refine.CropDistinct.count_common_values(refinedPerMsg)
+    refinedPerMsg = _apply_char_merge_resplit(segmentsPerMsg, validate="base")
+    croppedPerMsg = _apply_moco_crop(refinedPerMsg, print_moco=False)
     newstuff = list()
-    for msg in refinedPerMsg:
-        croppedMsg = refine.CropDistinct(msg, moco).split()
+    for msg, croppedMsg in zip(refinedPerMsg, croppedPerMsg):
         charmerged = refine.CumulativeCharMerger(croppedMsg).merge()
         if (
             len(charmerged) < 1
@@ -472,7 +466,6 @@ def base_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List
                 "CropDistinct/CumulativeCharMerger produced an empty or truncated segment partition."
             )
         newstuff.append(charmerged)
-
     return newstuff
 
 
@@ -488,15 +481,11 @@ def zero_base_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **
     """
     import nemere.inference.formatRefinement as refine
 
-    if "collectedSubclusters" in kwargs:
-        kwargs["collectEvaluationData"] = kwargs["collectedSubclusters"]
-        del kwargs["collectedSubclusters"]
+    kwargs = _normalize_pca_kwargs(kwargs)
     littleEndian = "littleEndian" in kwargs and kwargs["littleEndian"] == True
 
     print("Refine segmentation (zero-slices refinements)...")
-
     valueSegsPerMsg = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
-
     combinedRefinedSegments = [refine.BlendZeroSlices(list(msg)).blend(littleEndian=littleEndian)
                                for msg in valueSegsPerMsg]
     return base_refinements(combinedRefinedSegments)
@@ -528,23 +517,12 @@ def nemetyl_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> L
     import nemere.inference.formatRefinement as refine
 
     print("Refine segmentation (nemetyl refinements)...")
-
-    refinedPerMsg = list()
-    for msg in segmentsPerMsg:
-        # merge consecutive segments of printable-char values (\t, \n, \r, >= 0x20 and <= 0x7e) into one text field.
-        charsMerged = refine.MergeConsecutiveChars(msg).merge()
-        charSplited = refine.ResplitConsecutiveChars(charsMerged).split()
-        refinedPerMsg.append(charSplited)
-
-    moco = refine.CropDistinct.count_common_values(refinedPerMsg)
-    newstuff = list()
-    for msg in refinedPerMsg:
-        croppedMsg = refine.CropDistinct(msg, moco).split()
-        charmerged = refine.CumulativeCharMerger(croppedMsg).merge()
-        splitfixed = refine.SplitFixed(charmerged).split(0, 1)
-        newstuff.append(splitfixed)
-
-    return newstuff
+    refinedPerMsg = _apply_char_merge_resplit(segmentsPerMsg)
+    croppedPerMsg = _apply_moco_crop(refinedPerMsg, print_moco=False)
+    return [
+        refine.SplitFixed(refine.CumulativeCharMerger(croppedMsg).merge()).split(0, 1)
+        for croppedMsg in croppedPerMsg
+    ]
 
 
 def char_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List[Sequence[MessageSegment]]:
@@ -564,16 +542,7 @@ def char_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> List
     import nemere.inference.formatRefinement as refine
 
     print("Refine segmentation (char refinements)...")
-
-    refinedPerMsg = list()
-    for msg in segmentsPerMsg:
-        # merge consecutive segments of printable-char values (\t, \n, \r, >= 0x20 and <= 0x7e) into one text field.
-        charsMerged = refine.MergeConsecutiveChars(msg).merge()
-        charSplited = refine.ResplitConsecutiveChars(charsMerged).split()
-        refinedPerMsg.append(charSplited)
-        # assert correct result
-        if msg[0].offset != charSplited[0].offset or msg[-1].next_offset != charSplited[-1].next_offset:
-            raise RuntimeError("Segment bytes where lost!")
+    refinedPerMsg = _apply_char_merge_resplit(segmentsPerMsg, validate="char")
 
     newstuff = list()
     for msg in refinedPerMsg:
@@ -594,18 +563,8 @@ def original_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]]) -> 
     :param segmentsPerMsg: a list of one list of segments per message.
     :return: refined segments in list per message
     """
-    import nemere.inference.formatRefinement as refine
-
     print("Refine segmentation (original WOOT18 refinements)...")
-
-    refinedPerMsg = list()
-    for msg in segmentsPerMsg:
-        # merge consecutive segments of printable-char values (\t, \n, \r, >= 0x20 and <= 0x7e) into one text field.
-        charsMerged = refine.MergeConsecutiveChars(msg).merge()
-        charSplited = refine.ResplitConsecutiveChars(charsMerged).split()
-        refinedPerMsg.append(charSplited)
-
-    return refinedPerMsg
+    return _apply_char_merge_resplit(segmentsPerMsg)
 
 
 def zerochar_pca_moco_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
@@ -620,38 +579,13 @@ def zerochar_pca_moco_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegme
         and also directly uses collectedSubclusters and littleEndian flags
     :return: refined segments in list per message
     """
-    import nemere.inference.formatRefinement as refine
-
-    if "collectedSubclusters" in kwargs:
-        kwargs["collectEvaluationData"] = kwargs["collectedSubclusters"]
-        del kwargs["collectedSubclusters"]
+    kwargs = _normalize_pca_kwargs(kwargs)
     littleEndian = "littleEndian" in kwargs and kwargs["littleEndian"] == True
 
     print("Refine segmentation (zero-slices, char, 2xPCA, moco refinements)...")
-
-    valueSegsPerMsg = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
-
-    # .blend(True) to omit single zeros: in most cases (dns, nbns, smb), quality deteriorates.
-    zeroSlicedMessages = [refine.BlendZeroSlices(list(msg)).blend(False, littleEndian) for msg in valueSegsPerMsg]
-    pcaRound = [refine.CropChars(segs).split() for segs in zeroSlicedMessages]
-    for _ in range(2):
-        refinementDC = MemmapDC(list(chain.from_iterable(pcaRound)))
-        pcaRound = refine.RelocatePCA.refine_segments(pcaRound, refinementDC, **kwargs)
-
-    # additionally perform most common values refinement
-    moco = refine.CropDistinct.count_common_values(pcaRound)
-    print([m.hex() for m in moco])
-    refinedSM = list()
-    for msg in pcaRound:
-        croppedMsg = refine.CropDistinct(msg, moco).split()
-        refinedSM.append(croppedMsg)
-
-    # decreases FMS slightly for dhcp and smb
-    # refinedSM = charRefinements(refinedSM)
-
-    return refinedSM
-
-    # now needs recalculation of segment distances in dc
+    pcaRound = _apply_zero_char_crop(segmentsPerMsg, littleEndian)
+    pcaRound = _run_pca_passes(pcaRound, 2, MemmapDC, **kwargs)
+    return _apply_moco_crop(pcaRound, print_moco=True)
 
 
 def pca_moco_sf_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
@@ -676,23 +610,14 @@ def pca_moco_sf_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], 
     """
     import nemere.inference.formatRefinement as refine
 
-    if "collectedSubclusters" in kwargs:
-        kwargs["collectEvaluationData"] = kwargs["collectedSubclusters"]
-        del kwargs["collectedSubclusters"]
-
+    kwargs = _normalize_pca_kwargs(kwargs)
     print("Refine segmentation (PCA, CropDistinct, SplitFixedv2 refinements)...")
-
     pcaRound = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
-    for _ in range(1):
-        refinementDC = MemmapDC(list(chain.from_iterable(pcaRound)))
-        pcaRound = refine.RelocatePCA.refine_segments(pcaRound, refinementDC, **kwargs)
+    pcaRound = _run_pca_passes(pcaRound, 1, MemmapDC, **kwargs)
+    croppedPerMsg = _apply_moco_crop(pcaRound, print_moco=True)
 
-    # additionally perform most common values refinement
-    moco = refine.CropDistinct.count_common_values(pcaRound)
-    print([m.hex() for m in moco])
     refinedSM = list()
-    for msg in pcaRound:
-        croppedMsg = refine.CropDistinct(msg, moco).split()
+    for croppedMsg in croppedPerMsg:
         # and: first segments that are longer than 2 and at least two bytes are less than \x10
         # (that have the first two bytes being non-zero)
         if croppedMsg[0].length > 2 and sum(b < 0x10 for b in croppedMsg[0].bytes) >= 2:
@@ -725,20 +650,11 @@ def zerochar_pca_moco_sf_refinements(segmentsPerMsg: Sequence[Sequence[MessageSe
 
     :raises ClusterAutoconfException: In case no clustering can be performed due to failed parameter autodetection.
     """
-    import nemere.inference.formatRefinement as refine
-
-    if "collectedSubclusters" in kwargs:
-        kwargs["collectEvaluationData"] = kwargs["collectedSubclusters"]
-        del kwargs["collectedSubclusters"]
+    kwargs = _normalize_pca_kwargs(kwargs)
     littleEndian = "littleEndian" in kwargs and kwargs["littleEndian"] == True
 
     print("Refine segmentation (NullBytes, CropChars)...")
-
-    valueSegsPerMsg = MessageAnalyzer.convert_analyzers(segmentsPerMsg, Value)
-
-    # .blend(True) to omit single zeros: in most cases (dns, nbns, smb), quality deteriorates.
-    zeroSlicedMessages = [refine.BlendZeroSlices(list(msg)).blend(False, littleEndian) for msg in valueSegsPerMsg]
-    pcaRound = [refine.CropChars(segs).split() for segs in zeroSlicedMessages]
+    pcaRound = _apply_zero_char_crop(segmentsPerMsg, littleEndian)
     return pca_moco_sf_refinements(pcaRound, **kwargs)
 
 def entropymerge_zero_char_pca_moco_sf_refinements(segmentsPerMsg: Sequence[Sequence[MessageSegment]], **kwargs
