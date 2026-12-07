@@ -670,7 +670,10 @@ class Frame:
                 removed = layer.subfields[-1]
                 layer_to_flatten = copy.copy(layer)
                 layer_to_flatten.subfields = list(layer.subfields[:-1])
-                warnings.warn(UserWarning(f"Remove payload duplicate {removed.name} from {layer.name}."))
+                warnings.warn(DissectionHealed(
+                    f"Remove payload duplicate {removed.name} from {layer.name}.",
+                    layer_name=layer.name,
+                ))
             yield from Frame._flatten_fields(layer_to_flatten)
         # handle final field / completely ignore if in IGNORE_WHEN_FLATTENING
         if len(active_layers) > 0:
@@ -794,9 +797,13 @@ class FrameInspector:
             # print("Please investigate 'self' (FrameInspector).\n")
             # IPython.embed()
         # Validate that the "raw/hex values" match the length attribute
-        if not self.validate_raw_values():
-            print(f"{FAIL}Mismatching raw values{ENDC} for frame {self.frame.number} (dissection, original):")
-            print(*colore_diff("".join(self.assembled_raw_values()), self.frame.raw), sep="\n")
+        # (flatten_layers() warnings were already handled in _validate_flattened_frame() above)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DissectionHealed)
+            warnings.simplefilter("ignore", DissectionInconclusive)
+            if not self.validate_raw_values():
+                print(f"{FAIL}Mismatching raw values{ENDC} for frame {self.frame.number} (dissection, original):")
+                print(*colore_diff("".join(self.assembled_raw_values()), self.frame.raw), sep="\n")
 
         # print(f"{OKGREEN}Frame {frame.frame.number} inspection finished{ENDC}")
 
