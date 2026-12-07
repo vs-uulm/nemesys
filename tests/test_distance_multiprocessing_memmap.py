@@ -134,6 +134,36 @@ class TestDistanceMultiprocessingMemmap(unittest.TestCase):
         self.assertEqual(l_idx, 0)
         self.assertAlmostEqual(dist, 1.0)
 
+    def test_embed_segment_offset_plus_one_symmetric_and_cutoff(self):
+        # Symmetric right-edge +1 overhang: [3, 4] matches tail of [1, 2, 3, 4] perfectly at shift = (4 - 3) + 1 = 2
+        long_seg = (0, 4, (1.0, 2.0, 3.0, 4.0))
+        short_right = (10, 3, (3.0, 4.0, 99.0))
+        method, shift, (s_idx, l_idx, dist) = DistanceCalculator.embed_segment(short_right, long_seg, method='canberra')
+        self.assertEqual(method, 'canberra')
+        self.assertEqual(shift, 2)
+        self.assertEqual(s_idx, 10)
+        self.assertEqual(l_idx, 0)
+        self.assertAlmostEqual(dist, 1.0)
+
+        # Symmetry check: reversing both segments turns left -1 into right (L - S + 1) with identical distance
+        long_rev = (0, 4, (4.0, 3.0, 2.0, 1.0))
+        short_left = (11, 3, (99.0, 4.0, 3.0))
+        _, shift_rev, (_, _, dist_rev) = DistanceCalculator.embed_segment(short_left, long_rev, method='canberra')
+        self.assertEqual(shift_rev, -1)
+        self.assertAlmostEqual(dist, dist_rev)
+
+        # Respect offset_cutoff: when L - S > offset_cutoff, right-edge overhang past offset_cutoff is not evaluated
+        very_long_seg = (1, 12, (10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0, 3.0, 4.0))
+        _, shift_cut, _ = DistanceCalculator.embed_segment(short_right, very_long_seg, method='canberra')
+        self.assertLessEqual(int(shift_cut), DistanceCalculator.offset_cutoff)
+
+        # Right-edge overhang with NaN in the truncated trailing byte
+        nan = float('nan')
+        short_right_nan = (12, 3, (3.0, 4.0, nan))
+        _, shift_nan, (_, _, dist_nan) = DistanceCalculator.embed_segment(short_right_nan, long_seg, method='canberra')
+        self.assertEqual(shift_nan, 2)
+        self.assertAlmostEqual(dist_nan, 1.0)
+
     def test_memmap_large_filled_and_matrix_from_tpairs(self):
         # Test largeFilled with zeros and custom fillers
         memmap_arr = MemmapDC.large_filled((10, 10), filler=0)

@@ -219,9 +219,9 @@ class SegmentedMessages(object):
         finished in ... seconds.
         Calculate message similarity from alignment scores...
         >>> sm._similarities  # doctest: +ELLIPSIS, +NORMALIZE_WHITESPACE
-        array([[3. ..., 0.2622..., 0.95... ],
+        array([[3. ..., 0.2622..., 0.97... ],
                [0.2622..., 2. ..., 0.6025...],
-               [0.95... , 0.6025..., 4. ...]]...)
+               [0.97... , 0.6025..., 4. ...]]...)
 
         :return:
         """
@@ -263,9 +263,9 @@ class SegmentedMessages(object):
         finished in ... seconds.
         Calculate message similarity from alignment scores...
         >>> sm.distances  # doctest: +ELLIPSIS, +NORMALIZE_WHITESPACE
-        array([[ 0. ..., 43.44..., 34.16...],
+        array([[ 0. ..., 43.44..., 33.82...],
                [43.44...,  0. ..., 34.93...],
-               [34.16..., 34.93...,  0. ...]])
+               [33.82..., 34.93...,  0. ...]])
 
         :param similarityMatrix:
         :param messages:

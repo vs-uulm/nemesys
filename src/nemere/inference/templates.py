@@ -178,15 +178,15 @@ class DistanceCalculator(object):
         True
         >>> print(tabulate(distance_calc.distance_matrix, floatfmt=".2f"))
         ----  ----  ----  ----  ----  ----  ----  ----  ----
-        0.00  0.21  0.30  0.44  0.40  0.81  0.75  1.00  0.12
-        0.21  0.00  0.11  0.35  0.30  0.79  0.68  1.00  0.21
+        0.00  0.21  0.30  0.44  0.40  0.79  0.73  1.00  0.12
+        0.21  0.00  0.11  0.35  0.30  0.77  0.68  1.00  0.21
         0.30  0.11  0.00  0.37  0.41  0.79  0.70  1.00  0.30
         0.44  0.35  0.37  0.00  0.07  0.70  0.65  1.00  0.44
         0.40  0.30  0.41  0.07  0.00  0.71  0.70  1.00  0.40
-        0.81  0.79  0.79  0.70  0.71  0.00  0.58  1.00  0.80
-        0.75  0.68  0.70  0.65  0.70  0.58  0.00  1.00  0.75
+        0.79  0.77  0.79  0.70  0.71  0.00  0.58  1.00  0.79
+        0.73  0.68  0.70  0.65  0.70  0.58  0.00  1.00  0.73
         1.00  1.00  1.00  1.00  1.00  1.00  1.00  0.00  1.00
-        0.12  0.21  0.30  0.44  0.40  0.80  0.75  1.00  0.00
+        0.12  0.21  0.30  0.44  0.40  0.79  0.73  1.00  0.00
         ----  ----  ----  ----  ----  ----  ----  ----  ----
 
         :return: The normalized pairwise distances of all segments in this object represented as an symmetric array.
@@ -225,15 +225,15 @@ class DistanceCalculator(object):
         True
         >>> print(tabulate(distance_calc.similarity_matrix(), floatfmt=".2f"))
         ----  ----  ----  ----  ----  ----  ----  ----  ----
-        1.00  0.79  0.70  0.56  0.60  0.19  0.25  0.00  0.88
-        0.79  1.00  0.89  0.65  0.70  0.21  0.32  0.00  0.79
+        1.00  0.79  0.70  0.56  0.60  0.21  0.27  0.00  0.88
+        0.79  1.00  0.89  0.65  0.70  0.23  0.32  0.00  0.79
         0.70  0.89  1.00  0.63  0.59  0.21  0.30  0.00  0.70
         0.56  0.65  0.63  1.00  0.93  0.30  0.35  0.00  0.56
         0.60  0.70  0.59  0.93  1.00  0.29  0.30  0.00  0.60
-        0.19  0.21  0.21  0.30  0.29  1.00  0.42  0.00  0.20
-        0.25  0.32  0.30  0.35  0.30  0.42  1.00  0.00  0.25
+        0.21  0.23  0.21  0.30  0.29  1.00  0.42  0.00  0.21
+        0.27  0.32  0.30  0.35  0.30  0.42  1.00  0.00  0.27
         0.00  0.00  0.00  0.00  0.00  0.00  0.00  1.00  0.00
-        0.88  0.79  0.70  0.56  0.60  0.20  0.25  0.00  1.00
+        0.88  0.79  0.70  0.56  0.60  0.21  0.27  0.00  1.00
         ----  ----  ----  ----  ----  ----  ----  ----  ----
 
 
@@ -281,10 +281,10 @@ class DistanceCalculator(object):
         Calculated distances for 37 segment pairs in ... seconds.
         >>> print(tabulate(distance_calc.offsets.items()))
         ------  -
-        (0, 5)  3
+        (0, 5)  4
         (7, 5)  0
-        (8, 5)  3
-        (1, 5)  4
+        (8, 5)  4
+        (1, 5)  5
         (2, 5)  4
         (6, 5)  2
         (3, 5)  5
@@ -295,9 +295,9 @@ class DistanceCalculator(object):
         (2, 0)  1
         (2, 7)  0
         (2, 8)  1
-        (6, 0)  1
+        (6, 0)  2
         (6, 7)  0
-        (6, 8)  1
+        (6, 8)  2
         (3, 0)  1
         (3, 7)  0
         (3, 8)  1
@@ -315,22 +315,22 @@ class DistanceCalculator(object):
         ...                     for pair, off in distance_calc.offsets.items()]
         >>> for chunk_idx in range(1, int(math.ceil(len(offset_pairs)/5))):
         ...     print(tabulate(map(list,zip(*offset_pairs[(chunk_idx-1)*5:chunk_idx*5])), numalign="left"))
-        --------------  --------------  --------------  --------------  --------------
-        ------01020304  00000000        ------03020304  --------020304  --------010304
-        141e253245021e  141e253245021e  141e253245021e  141e253245021e  141e253245021e
-        --------------  --------------  --------------  --------------  --------------
+        ----------------  --------------  ----------------  ----------------  --------------
+        --------01020304  00000000        --------03020304  ----------020304  --------010304
+        141e253245021e    141e253245021e  141e253245021e    141e253245021e    141e253245021e
+        ----------------  --------------  ----------------  ----------------  --------------
         --------------  --------------  --------------  --------  --------
         ----250545      ----------0204  ----------0203  --020304  020304
         141e253245021e  141e253245021e  141e253245021e  01020304  00000000
         --------------  --------------  --------------  --------  --------
-        --------  --------  --------  --------  --------
-        --020304  --010304  010304    --010304  --250545
+        --------  --------  --------  --------  ----------
+        --020304  --010304  010304    --010304  ----250545
         03020304  01020304  00000000  03020304  01020304
-        --------  --------  --------  --------  --------
-        --------  --------  --------  --------  --------
-        250545    --250545  --0204    0204      --0204
-        00000000  03020304  01020304  00000000  03020304
-        --------  --------  --------  --------  --------
+        --------  --------  --------  --------  ----------
+        --------  ----------  --------  --------  --------
+        250545    ----250545  --0204    0204      --0204
+        00000000  03020304    01020304  00000000  03020304
+        --------  ----------  --------  --------  --------
         --------  --------  --------  ------  ------
         --0203    0203      --0203    0204    --0204
         01020304  00000000  03020304  020304  010304
@@ -413,7 +413,7 @@ class DistanceCalculator(object):
         >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 37 segment pairs in ... seconds.
         >>> distance_calc.distances_subset(segments[:3], segments[-3:])
-        array([[0.748 , 1.    , 0.125 ],
+        array([[0.728 , 1.    , 0.125 ],
                [0.679 , 1.    , 0.2144],
                [0.696 , 1.    , 0.3018]], dtype=float16)
         >>> (distance_calc.distances_subset(segments[:3], segments[-3:]) == distance_calc.distance_matrix[:3,-3:]).all()
@@ -802,8 +802,9 @@ class DistanceCalculator(object):
         # noinspection PyTypeChecker
         """
         Embed shorter segment in longer one to determine a "partial" similarity-based distance between the segments.
-        Enumerates all possible shifts of overlaying the short above of the long segment and returns the minimum
-        distance of any of the distance calculations performed for each of these overlays.
+        Enumerates all possible shifts of overlaying the short above of the long segment (including symmetric +/-1 byte
+        overlapping truncations at the left and right edges when applicable) and returns the minimum distance of any
+        of the distance calculations performed for each of these overlays.
 
         >>> testdata = [(0, 4, [1, 2, 3, 4]),
         ...             (1, 3,    [2, 3, 4]),
@@ -821,7 +822,7 @@ class DistanceCalculator(object):
         >>> DistanceCalculator.embed_segment(testdata[3], testdata[2])
         ('canberra', np.int64(1), (3, 2, np.float64(0.2...)))
         >>> DistanceCalculator.embed_segment(testdata[6], testdata[0])
-        ('canberra', np.int64(1), (6, 0, np.float64(2.037846856340007)))
+        ('canberra', np.int64(2), (6, 0, np.float64(1.961111111111111)))
         >>> DistanceCalculator.embed_segment(testdata[7], testdata[5])
         ('canberra', np.int64(0), (7, 5, np.float64(4.0)))
         >>> DistanceCalculator.embed_segment(testdata[3], testdata[0])
@@ -841,10 +842,11 @@ class DistanceCalculator(object):
         """
         assert long_segment[1] > short_segment[1]
 
+        full_max_offset = long_segment[1] - short_segment[1]
         if DistanceCalculator.offset_cutoff is not None:
-            max_offset = min(DistanceCalculator.offset_cutoff, long_segment[1] - short_segment[1])
+            max_offset = min(DistanceCalculator.offset_cutoff, full_max_offset)
         else:
-            max_offset = long_segment[1] - short_segment[1]
+            max_offset = full_max_offset
 
         subsets = list()
         for offset in range(0, max_offset + 1):
@@ -869,10 +871,8 @@ class DistanceCalculator(object):
         # noinspection PyArgumentList
         distance = subset_distances.min()
 
-        # overlapping offset from -1
+        # overlapping offsets: -1 (left 1-byte overhang) and full_max_offset + 1 (right 1-byte overhang)
         if short_segment[1] > 1:
-            short_truncated = short_segment[2][1:]
-            long_truncated = long_segment[2][0:short_segment[1] - 1]
             if method == 'canberra':
                 penalty = 1.0
             elif method == 'euclidean':
@@ -885,32 +885,46 @@ class DistanceCalculator(object):
                 penalty = 1.0
 
             trunc_len = short_segment[1] - 1
-            if trunc_len == 1 and method in ('correlation', 'correlate'):
-                truncated_distance = numpy.inf
-            else:
-                trunc_method, long_trunc_matrix = DistanceCalculator.__prepare_values_matrix(
-                    [(-1, trunc_len, long_truncated)], method
-                )
-                _, short_trunc_matrix = DistanceCalculator.__prepare_values_matrix(
-                    [(-1, trunc_len, short_truncated)], method
-                )
-                raw_trunc_dist = scipy.spatial.distance.cdist(
-                    long_trunc_matrix, short_trunc_matrix, trunc_method
-                )[0, 0]
-                if trunc_method in ('cosine', 'canberra', 'correlation') and numpy.isnan(raw_trunc_dist):
-                    nan_handler = (
-                        DistanceCalculator._calc_cosine_distance_with_nan
-                        if trunc_method == 'cosine'
-                        else DistanceCalculator._calc_canberra_distance_with_nan
-                        if trunc_method == 'canberra'
-                        else DistanceCalculator._calc_correlation_distance_with_nan
-                    )
-                    raw_trunc_dist = nan_handler(long_truncated, short_truncated)
-                truncated_distance = raw_trunc_dist + penalty
+            if not (trunc_len == 1 and method in ('correlation', 'correlate')):
+                trunc_candidates = [
+                    (
+                        numpy.int64(-1),
+                        short_segment[2][1:],
+                        long_segment[2][0:trunc_len],
+                    ),
+                ]
+                # Test the symmetric right-edge +1 overhang only when the sliding window reached the right edge
+                if max_offset == full_max_offset:
+                    trunc_candidates.append((
+                        numpy.int64(full_max_offset + 1),
+                        short_segment[2][:-1],
+                        long_segment[2][long_segment[1] - trunc_len:],
+                    ))
 
-            if truncated_distance < distance:
-                shift = numpy.int64(-1)
-                distance = truncated_distance
+                for cand_shift, short_truncated, long_truncated in trunc_candidates:
+                    trunc_method, long_trunc_matrix = DistanceCalculator.__prepare_values_matrix(
+                        [(-1, trunc_len, long_truncated)], method
+                    )
+                    _, short_trunc_matrix = DistanceCalculator.__prepare_values_matrix(
+                        [(-1, trunc_len, short_truncated)], method
+                    )
+                    raw_trunc_dist = scipy.spatial.distance.cdist(
+                        long_trunc_matrix, short_trunc_matrix, trunc_method
+                    )[0, 0]
+                    if trunc_method in ('cosine', 'canberra', 'correlation') and numpy.isnan(raw_trunc_dist):
+                        nan_handler = (
+                            DistanceCalculator._calc_cosine_distance_with_nan
+                            if trunc_method == 'cosine'
+                            else DistanceCalculator._calc_canberra_distance_with_nan
+                            if trunc_method == 'canberra'
+                            else DistanceCalculator._calc_correlation_distance_with_nan
+                        )
+                        raw_trunc_dist = nan_handler(long_truncated, short_truncated)
+                    truncated_distance = raw_trunc_dist + penalty
+
+                    if truncated_distance < distance:
+                        shift = cand_shift
+                        distance = truncated_distance
 
         return method, shift, (short_segment[0], long_segment[0], distance)
 
@@ -974,7 +988,7 @@ class DistanceCalculator(object):
         3  (1, 2, 3, 4)                 (2, 3, 4)     0.21
         3  (1, 2, 3, 4)                 (1, 3, 4)     0.30
         2  (1, 3, 4)                    (2, 4)        0.37
-        3  (37, 5, 69)                  (1, 2, 3, 4)  0.75
+        3  (37, 5, 69)                  (1, 2, 3, 4)  0.73
         4  (20, 30, 37, 50, 69, 2, 30)  (0, 0, 0, 0)  1.00
         2  (1, 2, 3, 4)                 (2, 4)        0.44
         2  (1, 2, 3, 4)                 (2, 3)        0.40
@@ -1364,17 +1378,17 @@ class Template(AbstractSegment):
              ... from the function: 0.2461
         Matches: True
         Dissimilarities and offsets for a mean center:
-        --------  -
-        0.246...  0
-        0.373...  0
-        0.285...  0
-        0.5...    1
-        0.497...  0
-        0.825...  1
-        0.682...  1
-        1         0
-        0.371...  0
-        --------  -
+        --------  --
+        0.246...   0
+        0.373...   0
+        0.285...   0
+        0.5...     1
+        0.497...   0
+        0.795...  -4
+        0.682...   1
+        1          0
+        0.371...   0
+        --------  --
         Dissimilarities and offsets for a medoid center:
         --------  --
         0          0
@@ -1382,8 +1396,8 @@ class Template(AbstractSegment):
         0.301...   1
         0.440...   1
         0.397...   1
-        0.808...  -3
-        0.748...   1
+        0.794...  -4
+        0.728...   2
         1          0
         0.125      0
         --------  --
@@ -1392,17 +1406,17 @@ class Template(AbstractSegment):
              ... from the function: 0.2461
         Matches: True
         Dissimilarities and offsets for a mean center:
-        --------  -
-        0.246...  0
-        0.373...  0
-        0.285...  0
-        0.5...    1
-        0.497...  0
-        0.825...  1
-        0.682...  1
-        1         0
-        0.371...  0
-        --------  -
+        --------  --
+        0.246...   0
+        0.373...   0
+        0.285...   0
+        0.5...     1
+        0.497...   0
+        0.795...  -4
+        0.682...   1
+        1          0
+        0.371...   0
+        --------  --
         Dissimilarities and offsets for a medoid center:
         --------  --
         0          0
@@ -1410,8 +1424,8 @@ class Template(AbstractSegment):
         0.301...   1
         0.440...   1
         0.397...   1
-        0.808...  -3
-        0.748...   1
+        0.794...  -4
+        0.728...   2
         1          0
         0.125      0
         --------  --
@@ -1645,7 +1659,7 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
                     continue
                 short_segment = (0, segment.length, tuple(segment.values))
 
-                # embed_segment natively evaluates shifts in [0..max_offset] as well as the -1 overlapping truncation
+                # embed_segment natively evaluates shifts in [0..max_offset] as well as +/-1 overlapping truncations
                 embeddings = [
                     DistanceCalculator.embed_segment(short_segment, long_segment, method)
                     for long_segment in max_length_segments
@@ -1678,57 +1692,83 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
                 else:
                     trunc_penalty = 1.0
 
-                # iterate the longest segments and determine if truncating by 1 byte at offset -1 further reduces the
-                # dissimilarity against all other max_length_segments.
+                # iterate the longest segments and determine if truncating by 1 byte at offset -1 (left)
+                # or +1 (right) further reduces the dissimilarity against all other max_length_segments.
                 for segment_idx, segment_length, segment_values in max_length_segments:
 
                     segment = relevant_segments[segment_idx - 1]
                     assert segment.values == segment_values, "Wrong segment selected during max_length_segments truncation."
 
-                    truncated_segment = (0, segment_length - 1, tuple(segment_values[1:]))
-                    truncated_embeddings = [
-                        DistanceCalculator.embed_segment(truncated_segment, long_segment, method)
-                        for long_segment in max_length_segments if long_segment[0] != segment_idx
+                    other_max_segments = [
+                        long_segment for long_segment in max_length_segments
+                        if long_segment[0] != segment_idx
                     ]
-                    truncated_dist_by_long_idx = {
-                        embedding[2][1]: embedding[2][2] for embedding in truncated_embeddings
-                    }
-                    truncated_vs_straight_dists = [
-                        (
-                            truncated_dist_by_long_idx[embedding[2][1]],
-                            straight_dist_by_pair[
-                                (embedding[2][1], segment_idx)
-                                if (embedding[2][1], segment_idx) in straight_dist_by_pair
-                                else (segment_idx, embedding[2][1])
-                            ],
-                            embedding[2][1],
+
+                    def _eval_truncation(trunc_vals, expected_shift):
+                        truncated_segment = (0, segment_length - 1, trunc_vals)
+                        truncated_embeddings = [
+                            DistanceCalculator.embed_segment(truncated_segment, long_segment, method)
+                            for long_segment in other_max_segments
+                        ]
+                        truncated_vs_straight = [
+                            (
+                                embedding[2][2],
+                                straight_dist_by_pair[
+                                    (embedding[2][1], segment_idx)
+                                    if (embedding[2][1], segment_idx) in straight_dist_by_pair
+                                    else (segment_idx, embedding[2][1])
+                                ],
+                                embedding[2][1],
+                                embedding[1],
+                            )
+                            for embedding in truncated_embeddings
+                        ]
+                        matches = (
+                            all(td < sd - trunc_penalty for td, sd, _, _ in truncated_vs_straight)
+                            and all(emb_shift == expected_shift for _, _, _, emb_shift in truncated_vs_straight)
                         )
-                        for embedding in truncated_embeddings
-                    ]
+                        total_dist = sum(td for td, _, _, _ in truncated_vs_straight)
+                        return matches, total_dist, truncated_vs_straight, truncated_segment
+
+                    left_matches, left_total, left_vs_straight, left_trunc = _eval_truncation(
+                        tuple(segment_values[1:]), expected_shift=0
+                    )
+                    right_matches, right_total, right_vs_straight, right_trunc = _eval_truncation(
+                        tuple(segment_values[:-1]), expected_shift=1
+                    )
 
                     # DEBUG
                     if debug:
-                        for truncated_distance, straight_distance, long_idx in truncated_vs_straight_dists:
-                            if truncated_distance < straight_distance - trunc_penalty:
-                                long_segment = next(
-                                    max_len_segment for max_len_segment in max_length_segments
-                                    if max_len_segment[0] == long_idx
-                                )
-                                offset = next(
-                                    embedding[1] for embedding in truncated_embeddings
-                                    if embedding[2][1] == long_idx
-                                )
-                                comparison = [
-                                    ["({})".format(segment_values[0])] + list(truncated_segment[2]),
-                                    [""] + list(long_segment[2]),
-                                ]
-                                from tabulate import tabulate
-                                print("Offset", offset, "- truncated_distance", truncated_distance, "- straight_distance", straight_distance)
-                                print(tabulate(comparison))
+                        from tabulate import tabulate
+                        for label, vs_straight, trunc_seg in (
+                            (-1, left_vs_straight, left_trunc),
+                            (1, right_vs_straight, right_trunc),
+                        ):
+                            for truncated_distance, straight_distance, long_idx, offset in vs_straight:
+                                if truncated_distance < straight_distance - trunc_penalty:
+                                    long_segment = next(
+                                        max_len_segment for max_len_segment in max_length_segments
+                                        if max_len_segment[0] == long_idx
+                                    )
+                                    if label == -1:
+                                        comparison = [
+                                            ["({})".format(segment_values[0])] + list(trunc_seg[2]),
+                                            [""] + list(long_segment[2]),
+                                        ]
+                                    else:
+                                        comparison = [
+                                            [""] + list(trunc_seg[2]) + ["({})".format(segment_values[-1])],
+                                            list(long_segment[2]) + [""],
+                                        ]
+                                    print("Offset", offset, "- truncated_distance", truncated_distance, "- straight_distance", straight_distance)
+                                    print(tabulate(comparison))
 
-                    if all(map(lambda pair: pair[0] < pair[1] - trunc_penalty, truncated_vs_straight_dists)) \
-                            and all([embedding[1] == 0 for embedding in truncated_embeddings]):
+                    if left_matches and (not right_matches or left_total <= right_total):
                         self._base_offsets[segment] = -1
+                        padded_vals = self.padded_values(segment)
+                        aligned_segments.append(padded_vals)
+                    elif right_matches:
+                        self._base_offsets[segment] = 1
                         padded_vals = self.padded_values(segment)
                         aligned_segments.append(padded_vals)
                     else:
@@ -1808,9 +1848,13 @@ class FieldTypeTemplate(TypedTemplate, FieldTypeMemento):
             return numpy.array([self.padded_values(base_segment) for base_segment in self.base_segments])
 
         shift = self._base_offsets[segment] if segment in self._base_offsets else 0
-        # overlapping offset from -1
-        segment_values = list(segment.values) if shift >= 0 else list(segment.values)[-shift:]
-        padded = [numpy.nan] * shift + segment_values + [numpy.nan] * (self._max_length - shift - segment.length)
+        # overlapping offset from -1 (left overhang) or past end (right overhang)
+        left_trim = max(0, -shift)
+        right_trim = max(0, shift + segment.length - self._max_length)
+        segment_values = list(segment.values)[left_trim:segment.length - right_trim]
+        left_pad = max(0, shift)
+        right_pad = max(0, self._max_length - shift - segment.length)
+        padded = [numpy.nan] * left_pad + segment_values + [numpy.nan] * right_pad
         return padded
 
     @property
@@ -1881,11 +1925,14 @@ class FieldTypeContext(FieldTypeTemplate):
         )
 
         assert len(values) == self._max_length, "value padding failed"
-        # overlapping offset from -1
-        if shift >= 0:
-            assert tuple(values[shift:shift + segment.length]) == segment.values, "value padding failed (positive shift)"
-        else:
-            assert tuple(values[0:shift + segment.length]) == segment.values[-shift:], "value padding failed (negative shift)"
+        # overlapping offset from -1 (left overhang) or past end (right overhang)
+        left_trim = max(0, -shift)
+        right_trim = max(0, shift + segment.length - self._max_length)
+        val_start = max(0, shift)
+        val_end = min(self._max_length, shift + segment.length)
+        assert tuple(values[val_start:val_end]) == segment.values[left_trim:segment.length - right_trim], (
+            "value padding failed (shift={})".format(shift)
+        )
         return values
 
     def base_offset(self, segment: MessageSegment):
@@ -2442,9 +2489,9 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         >>> distance_calc = DistanceCalculator(segments)
         Calculated distances for 448879 segment pairs in ... seconds.
         >>> clusterer = DBSCANsegmentClusterer(distance_calc, segments, S=24)
-        DBSCANsegmentClusterer: eps 0.200 autoconfigured (Kneedle on ECDF with S 24) from k 2
+        DBSCANsegmentClusterer: eps 0.220 autoconfigured (Kneedle on ECDF with S 24) from k 3
         >>> print(clusterer.k)
-        2
+        3
         >>> knee_locators = list()
         >>> for k in range(1,10):
         ...     neighbor_distances = clusterer._knearestdistance(k, True)
@@ -2458,15 +2505,15 @@ class DBSCANsegmentClusterer(AbstractClusterer):
         >>> knee_list = [(k, locator.all_knees) for k, locator in enumerate(knee_locators, 1)]
         >>> print(tabulate(knee_list))
         -  ---------------------------------
-        1  {np.float64(0.18154389003537735)}
-        2  {np.float64(0.19987050867290748)}
-        3  {np.float64(0.22025666655513917)}
+        1  {np.float64(0.18198265219634432)}
+        2  {np.float64(0.19153717376373627)}
+        3  {np.float64(0.22014531333645612)}
         4  {np.float64(0.237042781964657)}
         5  {np.float64(0.24426345351319875)}
         6  {np.float64(0.25393409495926683)}
-        7  {np.float64(0.2658486707566462)}
-        8  {np.float64(0.2708774829200405)}
-        9  {np.float64(0.2730539203406814)}
+        7  {np.float64(0.26533742331288346)}
+        8  {np.float64(0.26987195740365116)}
+        9  {np.float64(0.272273061748497)}
         -  ---------------------------------
         >>> plt.legend()  # doctest: +SKIP
         >>> plt.show()  # doctest: +SKIP

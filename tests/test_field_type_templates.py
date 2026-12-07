@@ -178,6 +178,75 @@ class TestFieldTypeTemplates(unittest.TestCase):
         self.assertEqual(ftc.padded_position(segs[2]), (1, 5))
         self.assertEqual(ftc.padded_values(segs[2]), [10, 50, 100, 151])
 
+    def test_identical_length_positive_one_offset_truncation(self):
+        """
+        FieldTypeTemplate and FieldTypeContext detect a +1 overlapping offset truncation
+        symmetrically to -1 when all base segments have identical length.
+        """
+        raw_msgs = [
+            RawMessage(bytes([10, 50, 100, 150])),
+            RawMessage(bytes([10, 50, 100, 152])),
+            RawMessage(bytes([11, 50, 100, 151, 2])),
+            RawMessage(bytes([50, 100, 151, 2])),
+        ]
+        # Segment 2 has preceding byte 11 in its message; segment 3 starts at message offset 0 (no prefix byte)
+        segs_with_prefix = [
+            MessageSegment(Value(raw_msgs[0]), 0, 4),
+            MessageSegment(Value(raw_msgs[1]), 0, 4),
+            MessageSegment(Value(raw_msgs[2]), 1, 4),
+        ]
+
+        ftt = FieldTypeTemplate(segs_with_prefix)
+        self.assertEqual(ftt.base_offset_counts[1], 1)
+        self.assertEqual(ftt.padded_position(segs_with_prefix[2]), (0, 4))
+        self.assertTrue(np.isnan(ftt.padded_values(segs_with_prefix[2])[0]))
+        self.assertEqual(ftt.padded_values(segs_with_prefix[2])[1:], [50, 100, 151])
+
+        ftc = FieldTypeContext(segs_with_prefix)
+        self.assertEqual(ftc.base_offset(segs_with_prefix[2]), 1)
+        self.assertEqual(ftc.padded_position(segs_with_prefix[2]), (0, 4))
+        self.assertEqual(ftc.padded_values(segs_with_prefix[2]), [11, 50, 100, 151])
+
+        # Message-start boundary: prefix before offset 0 pads with NaN
+        segs_at_start = [
+            MessageSegment(Value(raw_msgs[0]), 0, 4),
+            MessageSegment(Value(raw_msgs[1]), 0, 4),
+            MessageSegment(Value(raw_msgs[3]), 0, 4),
+        ]
+        ftc_start = FieldTypeContext(segs_at_start)
+        self.assertEqual(ftc_start.base_offset(segs_at_start[2]), 1)
+        self.assertEqual(ftc_start.padded_position(segs_at_start[2]), (-1, 3))
+        self.assertTrue(np.isnan(ftc_start.padded_values(segs_at_start[2])[0]))
+        self.assertEqual(ftc_start.padded_values(segs_at_start[2])[1:], [50, 100, 151])
+
+    def test_shorter_segment_right_overhang_padding(self):
+        """
+        FieldTypeTemplate and FieldTypeContext handle shorter segments whose best alignment
+        is a right-edge +1 overhang (shift == max_len - seg.length + 1).
+        """
+        raw_msgs = [
+            RawMessage(bytes([1, 2, 100, 150])),
+            RawMessage(bytes([1, 2, 100, 152])),
+            RawMessage(bytes([1, 2, 100, 151, 2])),
+        ]
+        segs = [
+            MessageSegment(Value(raw_msgs[0]), 0, 4),
+            MessageSegment(Value(raw_msgs[1]), 0, 4),
+            MessageSegment(Value(raw_msgs[2]), 2, 3),  # [100, 151, 2] -> aligns at shift 2
+        ]
+
+        ftt = FieldTypeTemplate(segs)
+        self.assertEqual(ftt.base_offset_counts[2], 1)
+        padded_ftt = ftt.padded_values(segs[2])
+        self.assertEqual(len(padded_ftt), 4)
+        self.assertTrue(np.isnan(padded_ftt[0]) and np.isnan(padded_ftt[1]))
+        self.assertEqual(padded_ftt[2:], [100, 151])
+
+        ftc = FieldTypeContext(segs)
+        self.assertEqual(ftc.base_offset(segs[2]), 2)
+        self.assertEqual(ftc.padded_position(segs[2]), (0, 4))
+        self.assertEqual(ftc.padded_values(segs[2]), [1, 2, 100, 151])
+
     def test_template_bytes_with_nan_and_filter_chars(self):
         """
         Template.bytes returns None when values contain NaNs, and filter_chars / DelegatingDC

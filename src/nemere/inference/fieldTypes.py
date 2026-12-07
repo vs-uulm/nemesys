@@ -96,11 +96,11 @@ class FieldTypeMemento(BaseTypeMemento):
         >>> ftt = FieldTypeTemplate(bs)
         >>> # numpy.round(ftt.stdev, 8) == numpy.round(ftt.cov.diagonal(), 8)
         >>> numpy.round(ftt.stdev, 8)
-        array([ 0.        ,  0.        ,  0.        , 20.40067401, 31.70392545,
-                0.49487166,  9.16292441])
+        array([ 0.        ,  0.        ,  0.        , 22.5       , 32.994545  ,
+                0.34992711,  9.34159013])
         >>> numpy.round(ftt.cov.diagonal(), 8)
-        array([...e-0..., ...e-0..., ...e-0..., 5.54916667e+02,
-               1.20616667e+03, 2.85714290e-01, 9.79523810e+01])
+        array([...e-0..., ...e-0..., ...e-0..., 1.01250000e+03,
+               1.36080000e+03, 1.42857140e-01, 1.01809524e+02])
 
         :return: The covariance matrix of the template.
         """
