@@ -76,11 +76,6 @@ dmypy.json
 docs/_build/
 site/
 
-# Logs & local databases
-*.log
-*.sqlite3
-*.db
-
 # IDEs & editors
 .idea/
 .vscode/
