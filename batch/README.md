@@ -66,7 +66,7 @@ batch/eval-nemesys.sh -j 8 batch/configs/woot2018-maxdiff100.env
 All NEMESYS, NEMEPCA, NEMEZERO, and direct WOOT 2018 FMS batch sweeps share the single [`eval-nemesys.sh`](eval-nemesys.sh) runner:
 
 - `input=( ... )`: Required array of PCAP/PCAPNG paths.
-- `sigmas=( ... )`: Required array of smoothing sigmas (optional when `MODE="direct"` and `ANALYZER="value-variance"`).
+- `sigmas=( ... )`: Required array of smoothing sigmas for `MODE="full"` with `TOKENIZER="nemesys"` and `MODE="direct"` with `ANALYZER="bcdg"`; optional/ignored for `TOKENIZER="zeros"` (and other non-`nemesys` tokenizers) or `MODE="direct"` with `ANALYZER="value-variance"`.
 - `refines=( ... )`: Required for `MODE="full"`; optional for `MODE="direct"` (defaults to `original` for `bcdg` or `char` for `value-variance`).
 - `MODE`: `"full"` (default, cached pipeline) or `"direct"` (single-pass segmentation + min/mean/max signal plots).
 - `TOKENIZER`: `"nemesys"` (default) or `"zeros"` (NEMEZERO) when `MODE="full"`.

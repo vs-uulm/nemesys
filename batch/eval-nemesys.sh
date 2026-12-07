@@ -4,7 +4,9 @@
 #
 # Evaluation parameters are driven by the loaded .env configuration file:
 #   input=( ... )            Required. Array of PCAP/PCAPNG trace paths.
-#   sigmas=( ... )           Required (optional for MODE=direct + ANALYZER=value-variance).
+#   sigmas=( ... )           Required for MODE=full + TOKENIZER=nemesys and MODE=direct + ANALYZER=bcdg;
+#                            optional/ignored for TOKENIZER=zeros (and other non-nemesys tokenizers)
+#                            or MODE=direct + ANALYZER=value-variance.
 #   refines=( ... )          Required for MODE=full; optional for MODE=direct (defaults to
 #                            'original' for bcdg or 'char' for value-variance).
 #   MODE="full"              Optional: "full" (default, cached pipeline) or "direct" (single-pass).
@@ -49,10 +51,22 @@ case "${USE_LITTLE_ENDIAN}" in
     ;;
 esac
 
+uses_sigma=1
 if [ "${MODE}" = "direct" ] && [ "${ANALYZER}" = "value-variance" ]; then
-  if [ -z "${sigmas+x}" ] || [ "${#sigmas[@]}" -eq 0 ]; then
-    sigmas=( "na" )
+  uses_sigma=0
+elif [ "${MODE}" = "full" ] && [ "${TOKENIZER}" != "nemesys" ]; then
+  uses_sigma=0
+fi
+
+if [ "${uses_sigma}" -eq 0 ]; then
+  if [ -n "${sigmas+x}" ] && [ "${#sigmas[@]}" -gt 0 ] && ! { [ "${#sigmas[@]}" -eq 1 ] && [ "${sigmas[0]}" = "na" ]; }; then
+    if [ "${MODE}" = "full" ]; then
+      echo "Notice: 'sigmas' is ignored for MODE='full' with TOKENIZER='${TOKENIZER}'." >&2
+    else
+      echo "Notice: 'sigmas' is ignored for MODE='direct' with ANALYZER='${ANALYZER}'." >&2
+    fi
   fi
+  sigmas=( "na" )
 elif [ -z "${sigmas+x}" ] || [ "${#sigmas[@]}" -eq 0 ]; then
   echo "Error: '${CONFIG_FILE}' must define a non-empty array for 'sigmas'." >&2
   exit 1
@@ -103,10 +117,10 @@ build_eval_cmd() {
   cmd=( uv run scripts/nemesys_eval.py "${MODE}" )
   if [ "${MODE}" = "full" ]; then
     [ "${TOKENIZER}" != "nemesys" ] && cmd+=( --tokenizer "${TOKENIZER}" )
-    cmd+=( -s "${sig}" )
+    [ "${uses_sigma}" -eq 1 ] && [ "${sig}" != "na" ] && cmd+=( -s "${sig}" )
   else
     [ "${ANALYZER}" != "bcdg" ] && cmd+=( -a "${ANALYZER}" )
-    [ "${ANALYZER}" != "value-variance" ] && [ "${sig}" != "na" ] && cmd+=( -s "${sig}" )
+    [ "${uses_sigma}" -eq 1 ] && [ "${sig}" != "na" ] && cmd+=( -s "${sig}" )
   fi
   [ -n "${layer}" ] && cmd+=( ${layer} )
   [ -n "${endian}" ] && cmd+=( ${endian} )
