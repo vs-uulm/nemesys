@@ -95,18 +95,23 @@ def test_largest_cluster_exceeds_ignores_dbscan_noise():
     assert DBSCANsegmentClusterer.largest_cluster_exceeds(dominant_real, 0.6)
 
 
-def test_kneedle_empty_knees_raises_cluster_autoconf_exception():
+def test_kneedle_empty_knees_raises_cluster_autoconf_exception(tmp_path):
     """
     When KneeLocator finds no knees (all_knees_y is empty), _autoconfigure_ecdf_kneedle
     must cleanly fall back or raise ClusterAutoconfException without leaking
-    ValueError('max() arg is an empty sequence').
+    ValueError('max() arg is an empty sequence'), and route knee-exception.pdf
+    to report_folder without leaking open matplotlib figures.
     """
+    import matplotlib.pyplot as plt
+
+    plt.close("all")
     # 5 segments with linearly spaced distances that produce no concave knee
     segs = [_make_segment(bytes([i, i])) for i in range(5)]
     dc = DistanceCalculator(segs, thresholdFunction=DistanceCalculator.neutral_threshold)
     with pytest.raises(ClusterAutoconfException) as exc_info:
-        DBSCANsegmentClusterer(dc, S=10.0)
+        DBSCANsegmentClusterer(dc, S=10.0, report_folder=str(tmp_path))
     assert "max() arg is an empty sequence" not in str(exc_info.value)
+    assert len(plt.get_fignums()) == 0
 
 
 def test_crop_distinct_splits_multiple_common_occurrences_in_single_segment():

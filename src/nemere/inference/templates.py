@@ -2313,6 +2313,7 @@ class DBSCANsegmentClusterer(AbstractClusterer):
 
         self._cluster_label_cache = None
         self.kneelocator = None  # type: Union[None, KneeLocator]
+        self.report_folder = kwargs.pop("report_folder", reportFolder)
 
         self.S = kwargs["S"] if "S" in kwargs else 0.8
         self.k = kwargs["k"] if "k" in kwargs else 0
@@ -2544,13 +2545,18 @@ class DBSCANsegmentClusterer(AbstractClusterer):
                             error_message = "No knee could be found: knee {:.3f} and norm_knee_y {:.3f}".format(
                                 knee_locator.knee, knee_locator.norm_knee_y)
                         # # # #
+                        import matplotlib.pyplot as plt
                         try:
                             knee_locator.plot_knee()
-                            import matplotlib.pyplot as plt
                             plt.plot(knn_ecdf[0], knn_ecdf[1], label="raw ECDF")
-                            plt.savefig(os.path.join(reportFolder, "knee-exception.pdf"))
+                            target_dir = getattr(self, "report_folder", reportFolder)
+                            if target_dir:
+                                os.makedirs(target_dir, exist_ok=True)
+                                plt.savefig(os.path.join(target_dir, "knee-exception.pdf"))
                         except (OSError, RuntimeError, ValueError, TypeError) as plot_error:
                             logger.warning("Could not save knee exception plot: %s", plot_error)
+                        finally:
+                            plt.close()
                         # # # #
                         raise ClusterAutoconfException(error_message)
         except ValueError as error:
