@@ -87,6 +87,7 @@ class ICMP(ParsingConstants):
     TYPELOOKUP['icmp.ident'] = 'enum'  # has value: 0200
     TYPELOOKUP['icmp.seq'] = 'int_le'  # has value: 2300
     TYPELOOKUP['data'] = 'bytes'  # has value: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+    TYPELOOKUP['icmp.data'] = 'bytes'
     TYPELOOKUP['icmp.unused'] = 'pad'  # has value: 00000000
     TYPELOOKUP['icmp.ext.res'] = 'flags'  # has value: 2000
     TYPELOOKUP['icmp.ext.checksum'] = 'checksum'  # has value: 4a8e

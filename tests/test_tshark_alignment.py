@@ -24,6 +24,8 @@ from scapy.all import (
     Ether,
     ICMP,
     IP,
+    IPv6,
+    Padding,
     Raw,
     TCP,
     UDP,
@@ -37,6 +39,7 @@ from nemere.core.loader import SpecimenLoader
 from nemere.core.pcapImporter import (
     LINK_LAYER,
     NETWORK_LAYER,
+    RAW_LAYER,
     TOP_LAYER,
     TRANSPORT_LAYER,
 )
@@ -353,6 +356,111 @@ class TestRealTsharkAlignment:
             layer,
             expected_protocol_name="arp",
             check_transport_oracle=False,
+        )
+
+    @pytest.mark.parametrize(
+        "layer,expected_proto",
+        [
+            (RAW_LAYER, "eth"),
+            (LINK_LAYER, "ip"),
+            (NETWORK_LAYER, "udp"),
+            (TRANSPORT_LAYER, "dns"),
+            (TOP_LAYER, "dns"),
+        ],
+    )
+    def test_vlan_and_ethernet_padding_all_layers(
+        self, tmp_path: Path, layer: int, expected_proto: str
+    ) -> None:
+        """VLAN-tagged frame with Ethernet trailer padding aligns across every layer (L1..L4, TOP_LAYER)."""
+        pcap = tmp_path / "vlan_padded_dns.pcap"
+        pkt = (
+            Ether(src="00:0c:29:0f:3a:70", dst="00:0c:29:8e:51:88")
+            / Dot1Q(vlan=79)
+            / IP(src="172.20.1.2", dst="172.20.3.40")
+            / UDP(sport=53, dport=62076)
+            / DNS(id=0xBA9E, qr=1, aa=1, rcode=5)
+            / Padding(b"\x00\x00")
+        )
+        wrpcap(str(pcap), [pkt])
+        _assert_full_alignment_with_oracle(
+            pcap,
+            layer,
+            expected_protocol_name=expected_proto,
+            check_transport_oracle=(layer in (TRANSPORT_LAYER, TOP_LAYER)),
+        )
+
+    def test_qinq_stacked_vlan_link_layer(self, tmp_path: Path) -> None:
+        """Stacked QinQ (eth:vlan:vlan:ip:udp:dns) strips all VLAN tags at LINK_LAYER."""
+        pcap = tmp_path / "qinq_dns.pcap"
+        pkt = (
+            Ether(src="00:11:22:33:44:55", dst="66:77:88:99:aa:bb")
+            / Dot1Q(vlan=10)
+            / Dot1Q(vlan=20)
+            / IP(src="10.0.0.1", dst="10.0.0.2")
+            / UDP(sport=53000, dport=53)
+            / DNS(id=0x4321, rd=1, qd=DNSQR(qname="qinq.example"))
+        )
+        wrpcap(str(pcap), [pkt])
+        _assert_full_alignment_with_oracle(
+            pcap,
+            LINK_LAYER,
+            expected_protocol_name="ip",
+            check_transport_oracle=False,
+        )
+
+    @pytest.mark.parametrize(
+        "layer,expected_proto",
+        [
+            (RAW_LAYER, "eth"),
+            (LINK_LAYER, "arp"),
+            (TOP_LAYER, "arp"),
+        ],
+    )
+    def test_padded_arp_all_layers(
+        self, tmp_path: Path, layer: int, expected_proto: str
+    ) -> None:
+        """60-byte Ethernet-padded ARP frame aligns on RAW_LAYER, LINK_LAYER, and TOP_LAYER."""
+        pcap = tmp_path / "padded_arp.pcap"
+        pkt = (
+            Ether(src="00:11:22:33:44:55", dst="ff:ff:ff:ff:ff:ff")
+            / ARP(op=1, hwsrc="00:11:22:33:44:55", psrc="10.0.0.1", pdst="10.0.0.2")
+            / Padding(b"\x00" * 18)
+        )
+        wrpcap(str(pcap), [pkt])
+        _assert_full_alignment_with_oracle(
+            pcap,
+            layer,
+            expected_protocol_name=expected_proto,
+            check_transport_oracle=False,
+        )
+
+    @pytest.mark.parametrize(
+        "layer,expected_proto",
+        [
+            (LINK_LAYER, "ipv6"),
+            (NETWORK_LAYER, "udp"),
+            (TRANSPORT_LAYER, "dns"),
+            (TOP_LAYER, "dns"),
+        ],
+    )
+    def test_ipv6_with_padding_layers(
+        self, tmp_path: Path, layer: int, expected_proto: str
+    ) -> None:
+        """IPv6 over Ethernet with trailing padding aligns across L2..L4 and TOP_LAYER."""
+        pcap = tmp_path / "ipv6_padded_dns.pcap"
+        pkt = (
+            Ether(src="00:11:22:33:44:55", dst="66:77:88:99:aa:bb")
+            / IPv6(src="2001:db8::1", dst="2001:db8::2")
+            / UDP(sport=53000, dport=53)
+            / DNS(id=0xBEEF, rd=1, qd=DNSQR(qname="v6.example"))
+            / Padding(b"\x00\x00\x00\x00")
+        )
+        wrpcap(str(pcap), [pkt])
+        _assert_full_alignment_with_oracle(
+            pcap,
+            layer,
+            expected_protocol_name=expected_proto,
+            check_transport_oracle=(layer in (TRANSPORT_LAYER, TOP_LAYER)),
         )
 
 

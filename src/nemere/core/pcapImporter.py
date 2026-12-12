@@ -9,11 +9,16 @@ from pathlib import Path
 from typing import List, Tuple, Union, Optional
 import warnings
 from scapy.utils import PcapReader
-from scapy.layers.l2 import Ether, Dot3, CookedLinux
+from scapy.layers.l2 import Ether, Dot3, Dot1Q, CookedLinux
+from scapy.packet import Padding
 from scapy.layers.dot11 import Dot11, RadioTap
 from scapy.layers.inet import IP, TCP, UDP
 from scapy.layers.inet6 import IPv6
 from scapy.layers.vxlan import VXLAN
+try:
+    from scapy.layers.l2 import Dot1AD
+except ImportError:
+    Dot1AD = None
 try:
     from scapy.layers.l2 import CookedLinuxV2
 except ImportError:
@@ -131,6 +136,16 @@ class PCAPImporter:
             raise ValueError(f"Unsupported importLayer: {importLayer}. Must be 1, 2, 3, or 4.")
 
     _L2_LAYERS = (Ether, Dot3, Dot11)
+    _L2_SKIP_LAYERS = tuple(layer for layer in (Dot1Q, Dot1AD) if layer is not None)
+
+    @staticmethod
+    def _strip_trailing_padding(pkt, payload: bytes) -> bytes:
+        """Strip trailing Ethernet/L2 padding bytes so extracted bytes match tshark dissection."""
+        if Padding in pkt:
+            pad_bytes = bytes(pkt[Padding])
+            if pad_bytes and payload.endswith(pad_bytes):
+                return payload[:-len(pad_bytes)]
+        return payload
 
     @staticmethod
     def _handle_unsupported(ignore_unsupported: bool, message: str, error_code: int) -> None:
@@ -172,8 +187,18 @@ class PCAPImporter:
                     f"Unsupported layer 2 protocol in frame {frame_idx}: {decapsulated_pkt}. Must be Ether, Dot3, or Dot11.",
                     ImportException.INVALID_LAYER2,
                 )
+            payload_pkt = decapsulated_pkt[l2_layer].payload
+            while isinstance(payload_pkt, cls._L2_SKIP_LAYERS):
+                payload_pkt = payload_pkt.payload
+            payload = bytes(payload_pkt)
+            if isinstance(payload_pkt, IP) and payload_pkt.len is not None:
+                payload = payload[:max(0, payload_pkt.len)]
+            elif isinstance(payload_pkt, IPv6) and payload_pkt.plen is not None:
+                payload = payload[:40 + max(0, payload_pkt.plen)]
+            else:
+                payload = cls._strip_trailing_padding(payload_pkt, payload)
             return L2NetworkMessage(
-                data=bytes(decapsulated_pkt[l2_layer].payload),
+                data=payload,
                 date=ts,
                 source=stack_info.get("l2", {}).get("src"),
                 destination=stack_info.get("l2", {}).get("dst"),

@@ -164,6 +164,12 @@ class DissectedMessage(ParsedMessage):
             lastLayer = self.frame.layers[-1]
             if isinstance(lastLayer, Field) and lastLayer.offset is not None and lastLayer.length is not None:
                 protocolHexEnd = (lastLayer.offset + lastLayer.length) * 2
+            if self.flattened_layers:
+                lastField = self.flattened_layers[-1]
+                if lastField.offset is not None and lastField.length is not None:
+                    flattenedHexEnd = (lastField.offset + lastField.length) * 2
+                    if protocolHexEnd is None or flattenedHexEnd > protocolHexEnd:
+                        protocolHexEnd = flattenedHexEnd
         return self.framebytes[protocolHexOffset:protocolHexEnd]
 
 
