@@ -65,6 +65,16 @@ class HeaderOnlyDissectionHandler(DissectionHandler):
     _dissected_message_cls = HeaderOnlyDissectedMessage
     _allow_raw_fallback = False
 
+    def _validate_extracted_payload(self, extracted_message, dissection: DissectedMessage, frame: Frame) -> None:
+        expected_len = len(dissection.protocolbytes) // 2
+        if len(extracted_message.data) != expected_len:
+            raise ValueError(
+                f"Header-only length mismatch for protocol '{dissection.protocolname}': "
+                f"loaded message has {len(extracted_message.data)} bytes, but dissected header has {expected_len} bytes. "
+                f"Ensure HeaderOnlySpecimenLoader is used with HeaderOnlyMessageComparator."
+            )
+        super()._validate_extracted_payload(extracted_message, dissection, frame)
+
 
 class HeaderOnlyMessageComparator(MessageComparator):
     """

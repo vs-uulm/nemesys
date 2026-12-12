@@ -115,10 +115,8 @@ class DissectedMessage(ParsedMessage):
                 if l.name not in parsingConstants.IGNORE_IN_PROTOCOL_STACK
                 and not (l.name == 'data' and l.offset == 0 and l.name not in self.frame.protocols)
             ]
-            if self.layernumber < 0:
-                layer = active_layers[-1] if len(active_layers) > 0 else self.frame.layers[-1]
-            else:
-                layer = active_layers[self._absolute_layer_number] if len(active_layers) > self._absolute_layer_number else self.frame.layers[self._absolute_layer_number]
+            abs_lay_num = self._absolute_layer_number
+            layer = active_layers[abs_lay_num] if len(active_layers) > abs_lay_num else self.frame.layers[abs_lay_num]
             if not isinstance(layer, Field):
                 raise ValueError(f"Layer {layer} has no offset and raw value.")
             return layer
@@ -138,8 +136,6 @@ class DissectedMessage(ParsedMessage):
         for a possible explanation and fix.
         """
         try:
-            if self.layernumber < 0:
-                return self.protocollayer.name
             absLayNum = self._absolute_layer_number
             if len(self.protocols) > absLayNum:
                 return self.frame.protocols[absLayNum]

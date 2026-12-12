@@ -85,13 +85,66 @@ class TestAbsoluteLayerNumber(unittest.TestCase):
         self.msg_custom_udp_l5 = create_message(protocols_full_stack_custom_udp, 5)
 
     def test_absolute_layer_negative_no_protocols(self):
-        """Test negative layernumber with empty protocols list returns -1."""
-        self.assertEqual(-1, self.msg_empty_negative._absolute_layer_number)
+        """Test TOP_LAYER (-1) with empty protocols list raises DissectionInvalidError."""
+        with self.assertRaises(DissectionInvalidError):
+            _ = self.msg_empty_negative._absolute_layer_number
 
     def test_absolute_layer_negative_with_protocols(self):
-        """Test negative layernumber returns topmost layer index."""
-        # ['radiotap', 'ethertype', 'vlan', 'icmp'] -> index 3
+        """Test TOP_LAYER (-1) without L2/L3/L4 headers falls back to raw payload skipping radiotap/vlan/ethertype."""
+        # ['radiotap', 'ethertype', 'vlan', 'icmp'] -> raw index 1, skip ethertype & vlan -> index 3 ('icmp')
         self.assertEqual(3, self.msg_radiotap_negative._absolute_layer_number)
+
+    def test_absolute_layer_negative_multilayer_l5_selects_transport_payload(self):
+        """Test TOP_LAYER (-1) selects payload of L4 (not innermost L7) for multi-layer L5+ stacks."""
+        for protocols, expected in [
+            (['raw', 'ip', 'tcp', 'nbss', 'smb'], 3),
+            (['eth', 'ip', 'tcp', 'tpkt', 'cotp', 's7comm'], 3),
+            (['eth', 'ip', 'udp', 'dns'], 3),
+            (['eth', 'ethertype', 'vlan', 'ethertype', 'ip', 'tcp', 'nbss', 'smb'], 6),
+            (['raw', 'ip', 'udp', 'vxlan', 'eth', 'ip', 'udp', 'ntp'], 7),
+        ]:
+            msg = MockParsedMessage.__new__(MockParsedMessage)
+            msg.protocols = protocols
+            msg.layernumber = TOP_LAYER
+            self.assertEqual(expected, msg._absolute_layer_number, msg=f"protocols={protocols}")
+
+    def test_absolute_layer_negative_falls_back_to_l3_l2_and_raw(self):
+        """Test TOP_LAYER (-1) falls back from L4 to L3 (ICMP), L2 (ARP), and L1 (raw) matching PCAPImporter."""
+        for protocols, expected in [
+            (['eth', 'ip', 'icmp'], 2),
+            (['eth', 'ipv6', 'icmpv6'], 2),
+            (['eth', 'arp'], 1),
+            (['eth', 'ethertype', 'vlan', 'ethertype', 'arp'], 4),
+            (['radiotap', 'wlan', 'wlan.mgt'], 2),
+            (['raw', 'ari'], 0),
+        ]:
+            msg = MockParsedMessage.__new__(MockParsedMessage)
+            msg.protocols = protocols
+            msg.layernumber = TOP_LAYER
+            self.assertEqual(expected, msg._absolute_layer_number, msg=f"protocols={protocols}")
+
+    def test_absolute_layer_negative_without_payload_raises(self):
+        """Test TOP_LAYER (-1) raises DissectionInvalidError when highest encapsulation layer has no payload."""
+        for protocols in [
+            ['eth', 'ip', 'tcp'],
+            ['eth', 'ip', 'udp'],
+            ['eth', 'ip'],
+            ['eth'],
+            ['eth', 'vlan'],
+        ]:
+            msg = MockParsedMessage.__new__(MockParsedMessage)
+            msg.protocols = protocols
+            msg.layernumber = TOP_LAYER
+            with self.assertRaises(DissectionInvalidError, msg=f"protocols={protocols}"):
+                _ = msg._absolute_layer_number
+
+    def test_absolute_layer_trailing_skip_layer_raises_dissection_invalid(self):
+        """Test trailing SKIP_LAYERS (e.g., ['eth', 'vlan']) raises DissectionInvalidError instead of IndexError."""
+        msg = MockParsedMessage.__new__(MockParsedMessage)
+        msg.protocols = ['eth', 'vlan']
+        msg.layernumber = LINK_LAYER
+        with self.assertRaises(DissectionInvalidError):
+            _ = msg._absolute_layer_number
 
     def test_absolute_layer_1_without_radiotap(self):
         """Test layernumber=1 without radiotap returns 0."""

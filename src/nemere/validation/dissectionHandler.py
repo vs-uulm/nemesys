@@ -364,8 +364,8 @@ class DissectionHandler:
         with (warnings.catch_warnings(record=True) as allWarns):
             warnings.simplefilter("always")
 
-            for frame, message in zip(self.frames, self.specimens.message_pool.values()):
-                dissection = type(self)._dissected_message_cls(frame, message, self.specimens.layer)
+            for frame, (extracted_message, raw_message) in zip(self.frames, self.specimens.message_pool.items()):
+                dissection = type(self)._dissected_message_cls(frame, raw_message, self.specimens.layer)
 
                 # fix broken dissections, e.g., 'dhcp.option.value'
                 layercopy = dissection.flattened_layers.copy()
@@ -377,7 +377,7 @@ class DissectionHandler:
                         for hookfield in reversed(hook(field)):
                             dissection.flattened_layers.insert(fieldindex, hookfield)
 
-                # Check consistency
+                # Check consistency: dissected fields vs. dissected layer bytes
                 dissectedBytes = "".join(field.raw for field in dissection.flattened_layers)
                 if not dissectedBytes == dissection.protocolbytes:
                     if self.specimens.layer == RAW_LAYER and type(self)._allow_raw_fallback:
@@ -413,6 +413,57 @@ The byte values of the dissected frame {frame.number} do not match the raw messa
                             IPython.embed()
                         raise DissectionInvalidError(errormessage, offending_frame=frame)
 
+                # Cross-boundary consistency: dissected layer bytes must match the message payload
+                # extracted by PCAPImporter/SpecimenLoader (prevents silent layer-selection drift).
+                self._validate_extracted_payload(extracted_message, dissection, frame)
+
+                # Contiguous offset partition check: catch overlapping fields, gaps, or wrong lengths.
+                expected_offset = dissection.protocollayer.offset
+                for field in dissection.flattened_layers:
+                    if field.offset != expected_offset or len(field.raw) != field.length * 2:
+                        errormessage = (
+                            f"Non-contiguous or mismatched field '{field.name}' in frame {frame.number} "
+                            f"(protocol '{dissection.protocolname}'): expected offset {expected_offset}, "
+                            f"got offset={field.offset}, length={field.length}, raw_bytes={len(field.raw) // 2}."
+                        )
+                        print(errormessage)
+                        if self.interactive:
+                            IPython.embed()
+                        raise DissectionInvalidError(errormessage, offending_frame=frame)
+                    expected_offset += field.length
+                expected_end = dissection.protocollayer.offset + len(dissection.protocolbytes) // 2
+                if expected_offset != expected_end:
+                    errormessage = (
+                        f"Flattened fields in frame {frame.number} (protocol '{dissection.protocolname}') "
+                        f"end at offset {expected_offset}, expected {expected_end}."
+                    )
+                    print(errormessage)
+                    if self.interactive:
+                        IPython.embed()
+                    raise DissectionInvalidError(errormessage, offending_frame=frame)
+
                 dissectedMessages.append(dissection)
 
         return dissectedMessages
+
+    def _validate_extracted_payload(self, extracted_message, dissection: DissectedMessage, frame: Frame) -> None:
+        """Verify that ``dissection.protocolbytes`` matches ``extracted_message.data``."""
+        expected_hex = extracted_message.data.hex()
+        if (
+            self.specimens.layer == RAW_LAYER
+            and dissection.protocols
+            and 'radiotap' in dissection.protocols
+            and dissection.protocollayer.offset > 0
+        ):
+            expected_hex = extracted_message.data[dissection.protocollayer.offset:].hex()
+        if dissection.protocolbytes != expected_hex:
+            errormessage = (
+                f"Extracted message payload ({len(expected_hex) // 2} bytes) does not match "
+                f"dissected layer '{dissection.protocolname}' ({len(dissection.protocolbytes) // 2} bytes) "
+                f"in frame {frame.number} (layer={self.specimens.layer}, protocols={dissection.protocols}).\n"
+                + "\n---\n".join(colore_diff(dissection.protocolbytes, expected_hex))
+            )
+            print(errormessage)
+            if self.interactive:
+                IPython.embed()
+            raise DissectionInvalidError(errormessage, offending_frame=frame)

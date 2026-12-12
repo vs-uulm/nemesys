@@ -160,6 +160,10 @@ class ParsedMessage(ABC):
         Since all attempts of a dynamic derivation of the desired layer failed, we enumerate known layers
         2, 3, and 4 protocols by name. The desired layer is the upmost one to dissect.
 
+        For ``TOP_LAYER`` (``< 0``), resolve to the payload of the highest standard encapsulation layer
+        present (``L4 (tcp/udp) -> L3 (ip/ipv6) -> L2 (eth/wlan) -> L1 (raw)``), matching
+        :meth:`nemere.core.pcapImporter.PCAPImporter.read_messages_and_raw`.
+
         :raise DissectionInvalidError: if there is no known layer matching the desired number in the protocol stack
         :return: This function returns the layer number in the tshark protocol stack as an integer.
         """
@@ -168,11 +172,48 @@ class ParsedMessage(ABC):
             3: {'ip', 'ipv6', 'arp'},
             4: {'udp', 'tcp', 'icmp'}
         }
+        # Standard encapsulating headers that PCAPImporter strips for TOP_LAYER (-1)
+        ENCAPSULATING_LAYERS = (
+            {'udp', 'tcp'},
+            {'ip', 'ipv6'},
+            {'eth', 'wlan'},
+        )
         SKIP_LAYERS = {'vlan', 'ethertype'}
 
-        # Negative layer numbers target topmost layer
+        def _payload_index_for(layer_protocols: set[str]) -> Optional[int]:
+            matching_indices = [i for i, val in enumerate(self.protocols) if val in layer_protocols]
+            if not matching_indices:
+                return None
+            # Target the innermost (last) occurrence of the layer in case of encapsulation/tunneling
+            payload_index = matching_indices[-1] + 1
+            while payload_index < len(self.protocols) and self.protocols[payload_index] in SKIP_LAYERS:
+                payload_index += 1
+            if payload_index >= len(self.protocols):
+                raise DissectionInvalidError(
+                    f"Requested layer number {self.layernumber} is not present in at least one message the protocol stack of the given trace."
+                )
+            return payload_index
+
+        # Negative layer numbers (TOP_LAYER = -1) target the payload of the highest
+        # standard encapsulation layer (L4 -> L3 -> L2 -> L1), matching PCAPImporter.
         if self.layernumber < 0:
-            return len(self.protocols) - 1
+            if not self.protocols:
+                raise DissectionInvalidError(
+                    f"Requested layer number {self.layernumber} is not present in an empty protocol stack."
+                )
+            for encap_protocols in ENCAPSULATING_LAYERS:
+                payload_index = _payload_index_for(encap_protocols)
+                if payload_index is not None:
+                    return payload_index
+            # Fall back to RAW_LAYER (L1) when no standard L2/L3/L4 header is present
+            raw_index = 0 if 'radiotap' not in self.protocols else self.protocols.index('radiotap') + 1
+            while raw_index < len(self.protocols) and self.protocols[raw_index] in SKIP_LAYERS:
+                raw_index += 1
+            if raw_index >= len(self.protocols):
+                raise DissectionInvalidError(
+                    f"Requested layer number {self.layernumber} is not present in at least one message the protocol stack of the given trace."
+                )
+            return raw_index
 
         # Layer 0 is not allowed
         if self.layernumber == 0:
@@ -186,16 +227,8 @@ class ParsedMessage(ABC):
 
         # payload of the respective layer
         if self.layernumber in LAYERn_PROTOCOLS.keys():
-            matching_indices = [i for i, val in enumerate(self.protocols)
-                                if val in LAYERn_PROTOCOLS[self.layernumber]]
-            if matching_indices:
-                # Target the innermost (last) occurrence of the layer in case of encapsulation/tunneling
-                payload_index = matching_indices[-1] + 1
-                if payload_index < len(self.protocols):
-                    while self.protocols[payload_index] in SKIP_LAYERS:
-                        payload_index += 1
-                if payload_index >= len(self.protocols):
-                    raise DissectionInvalidError(f"Requested layer number {self.layernumber} is not present in at least one message the protocol stack of the given trace.")
+            payload_index = _payload_index_for(LAYERn_PROTOCOLS[self.layernumber])
+            if payload_index is not None:
                 return payload_index
 
         raise DissectionInvalidError(f"Requested layer number {self.layernumber} is not present in at least one message the protocol stack of the given trace.")

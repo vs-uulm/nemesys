@@ -4,6 +4,7 @@ BaseDissectorMatcher, FormatMatchScore, and MessageComparator
 Methods to comparison of a list of messages' inferences and their dissections
 and match a message's inference with its dissector in different ways.
 """
+import sys
 import warnings
 from abc import ABC, abstractmethod
 from typing import List, Tuple, Dict, Iterable, Generator, Optional, Union, Sequence
@@ -389,10 +390,17 @@ class MessageComparator(BaseComparator):
         assert overlapEnd > 0, "No possible overlap could be found. Investigate!"
         trueEnd = afterOff if overlapEnd == segment.next_offset else overlapEnd
 
-        if not trueEnd in fieldSequence:
-            print("Field sequence is not matching any possible overlap. Investigate!")
-            import IPython; IPython.embed()
-        assert trueEnd in fieldSequence, "Field sequence is not matching any possible overlap. Investigate!"
+        if trueEnd not in fieldSequence:
+            msg = (
+                f"Field sequence is not matching any possible overlap "
+                f"(trueEnd={trueEnd}, fieldSequence_end={fieldSequence[-1] if fieldSequence else None}, "
+                f"message_len={len(segment.message.data)}, segment={segment.offset}..{segment.next_offset}, "
+                f"protocol={parsedMessage.protocolname})."
+            )
+            if self.debug and sys.stdin.isatty():
+                print(msg)
+                import IPython; IPython.embed()
+            raise AssertionError(msg)
         overlapIndex = fieldSequence.index(trueEnd)
 
         return overlapRatio, overlapIndex, overlapStart, overlapEnd
