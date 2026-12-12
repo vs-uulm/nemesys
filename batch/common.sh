@@ -21,7 +21,7 @@ Usage: $script_name [OPTIONS] [path/to/config.env]
 
 Options:
   -n, --dry-run          Print planned execution matrix and commands without running
-  -j, --jobs <NUM>       Maximum number of concurrent jobs (default: nproc or 4)
+  -j, --jobs <NUM>       Maximum number of concurrent jobs (default: min(nproc, RAM/4GiB))
   -c, --config <FILE>    Batch configuration file (.env)
   -h, --help             Show this help message
 
@@ -114,8 +114,18 @@ parse_common_flags() {
 
   if [ -n "${CLI_JOBS}" ]; then
     MAX_JOBS="${CLI_JOBS}"
-  else
-    MAX_JOBS="${MAX_JOBS:-$(nproc 2>/dev/null || echo 4)}"
+  elif [ -z "${MAX_JOBS:-}" ]; then
+    local cpu_jobs mem_kb mem_jobs mem_per_job_gb
+    cpu_jobs=$(nproc 2>/dev/null || echo 4)
+    mem_per_job_gb="${MEM_PER_JOB_GB:-4}"
+    mem_kb=$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || true)
+    if [[ "${mem_kb}" =~ ^[0-9]+$ ]] && [ "${mem_per_job_gb}" -gt 0 ]; then
+      mem_jobs=$(( mem_kb / 1024 / 1024 / mem_per_job_gb ))
+      [ "${mem_jobs}" -lt 1 ] && mem_jobs=1
+      MAX_JOBS=$(( cpu_jobs < mem_jobs ? cpu_jobs : mem_jobs ))
+    else
+      MAX_JOBS="${cpu_jobs}"
+    fi
   fi
 }
 

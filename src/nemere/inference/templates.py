@@ -1,3 +1,4 @@
+import sys
 import warnings
 import os.path
 from typing import List, Dict, Union, Iterable, Sequence, Tuple, Iterator
@@ -1045,10 +1046,11 @@ class DistanceCalculator(object):
                             failed_length,
                             error,
                         )
-                        import IPython
-                        print("Process failed. outer_length ", failed_length)
-                        print()
-                        IPython.embed()
+                        if DistanceCalculator.debug and sys.stdin.isatty():
+                            import IPython
+                            print("Process failed. outer_length ", failed_length)
+                            print()
+                            IPython.embed()
                         raise error
                 for outer_length in sorted_lengths_desc:
                     for dissimilarity in results_by_length[outer_length]:
@@ -2370,6 +2372,109 @@ class DBSCANsegmentClusterer(AbstractClusterer):
                                  "Requires eps and min_samples.")
             self.min_samples, self.eps = kwargs['min_samples'], kwargs['eps']
 
+    _SPARSE_RADIUS_MIN_N = 2048
+    _SPARSE_RADIUS_CHUNK_SIZE = 512
+    _SPARSE_RADIUS_MAX_DENSITY = 0.4
+
+    @staticmethod
+    def _build_dbscan_input(
+        distances: numpy.ndarray,
+        eps: float,
+        *,
+        sparse_min_n: int = _SPARSE_RADIUS_MIN_N,
+        chunk_size: int = _SPARSE_RADIUS_CHUNK_SIZE,
+        max_density: float = _SPARSE_RADIUS_MAX_DENSITY,
+    ):
+        """
+        Validate ``distances`` for negative values and convert large precomputed
+        matrices into a sorted sparse CSR radius graph (entries ``<= eps``,
+        including explicit zeros) so scikit-learn ``DBSCAN(metric='precomputed')``
+        avoids upcasting ``float16`` to dense ``float64`` (4x RAM) and dense
+        ``O(n^2)`` neighbor allocations.
+
+        Falls back to dense ``float32`` (or ``float64`` if already ``float64``)
+        for small matrices or when the radius graph density exceeds ``max_density``.
+        """
+        from scipy.sparse import csr_matrix
+        from sklearn.neighbors import sort_graph_by_row_values
+
+        if distances.ndim != 2 or distances.shape[0] != distances.shape[1]:
+            raise ValueError(f"Expected square 2D distance matrix, got shape {distances.shape}.")
+
+        n = distances.shape[0]
+        target_dtype = numpy.float64 if distances.dtype == numpy.float64 else numpy.float32
+        eps_val = float(eps)
+
+        def _raise_negative_diagnostics() -> None:
+            neg_count = 0
+            min_val = numpy.inf
+            min_r, min_c = -1, -1
+            for s in range(0, n, chunk_size):
+                e = min(n, s + chunk_size)
+                ch = numpy.asarray(distances[s:e], dtype=target_dtype)
+                neg = ch < 0
+                c_neg = int(numpy.count_nonzero(neg))
+                if c_neg:
+                    neg_count += c_neg
+                    local_idx = int(numpy.argmin(ch))
+                    r_off, c_off = divmod(local_idx, n)
+                    val = float(ch[r_off, c_off])
+                    if val < min_val:
+                        min_val = val
+                        min_r, min_c = s + r_off, c_off
+            msg = (
+                f"Negative values in distance matrix passed to DBSCAN "
+                f"(shape={distances.shape}, dtype={distances.dtype}, "
+                f"count_neg={neg_count}, min={min_val} at ({min_r}, {min_c}))."
+            )
+            logger.error(msg)
+            raise ValueError(msg)
+
+        if n < sparse_min_n:
+            dense = numpy.asarray(distances, dtype=target_dtype)
+            if dense.size > 0 and bool(numpy.any(dense < 0)):
+                _raise_negative_diagnostics()
+            return dense
+
+        max_nnz = int(max_density * n * n)
+        indptr = numpy.empty(n + 1, dtype=numpy.int64)
+        indptr[0] = 0
+        idx_chunks = []
+        data_chunks = []
+        total_nnz = 0
+        too_dense = False
+
+        for start in range(0, n, chunk_size):
+            end = min(n, start + chunk_size)
+            chunk = numpy.asarray(distances[start:end], dtype=target_dtype)
+            if chunk.size > 0 and bool(numpy.any(chunk < 0)):
+                _raise_negative_diagnostics()
+            if too_dense:
+                continue
+            mask = chunk <= eps_val
+            row_counts = numpy.count_nonzero(mask, axis=1)
+            chunk_nnz = int(row_counts.sum())
+            if total_nnz + chunk_nnz > max_nnz:
+                too_dense = True
+                idx_chunks.clear()
+                data_chunks.clear()
+                continue
+            numpy.cumsum(row_counts, out=indptr[start + 1 : end + 1])
+            indptr[start + 1 : end + 1] += total_nnz
+            total_nnz += chunk_nnz
+            r, c = numpy.nonzero(mask)
+            idx_chunks.append(c.astype(numpy.int32, copy=False))
+            data_chunks.append(chunk[r, c])
+
+        if too_dense:
+            return numpy.asarray(distances, dtype=target_dtype)
+
+        indices = numpy.concatenate(idx_chunks) if idx_chunks else numpy.empty(0, dtype=numpy.int32)
+        data = numpy.concatenate(data_chunks) if data_chunks else numpy.empty(0, dtype=target_dtype)
+        # Keep explicit zero entries (diagonal and identical off-diagonal pairs) intact.
+        graph = csr_matrix((data, indices, indptr), shape=(n, n), dtype=target_dtype, copy=False)
+        return sort_graph_by_row_values(graph, copy=False, warn_when_not_sorted=False)
+
     def get_cluster_labels(self, no_cache=False) -> numpy.ndarray:
         """
         Cluster the entries in the similarities parameter by DBSCAN
@@ -2387,7 +2492,8 @@ class DBSCANsegmentClusterer(AbstractClusterer):
 
         dbscan = sklearn.cluster.DBSCAN(eps=self.eps, min_samples=self.min_samples, metric='precomputed')
         print("DBSCAN epsilon: {:0.3f}, minpts: {}".format(self.eps, int(self.min_samples)))
-        dbscan.fit(self._distances)
+        dbscan_input = self._build_dbscan_input(self._distances, self.eps)
+        dbscan.fit(dbscan_input)
         self._cluster_label_cache = dbscan.labels_
         return dbscan.labels_
 
