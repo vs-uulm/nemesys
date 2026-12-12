@@ -127,6 +127,8 @@ parse_common_flags() {
       MAX_JOBS="${cpu_jobs}"
     fi
   fi
+
+  export MPLBACKEND="${MPLBACKEND:-Agg}"
 }
 
 # Determine protocol layer option for a given trace

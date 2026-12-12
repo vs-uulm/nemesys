@@ -30,6 +30,7 @@ def run_script(script_name: str, args: list, input_text: str = "exit\n", timeout
     cmd = [sys.executable, script_path] + [str(a) for a in args]
 
     env = os.environ.copy()
+    env.setdefault("MPLBACKEND", "Agg")
     src_path = str(REPO_ROOT / "src")
     if "PYTHONPATH" in env:
         env["PYTHONPATH"] = f"{src_path}:{env['PYTHONPATH']}"
