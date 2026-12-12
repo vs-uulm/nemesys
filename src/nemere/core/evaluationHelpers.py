@@ -383,7 +383,7 @@ class CachedDistances(object):
         """optional"""
         self.analysis_args = analysisArgs
 
-    def configure_tokenizer(self, tokenizer: str, sigma: float=None, filtering=False):
+    def configure_tokenizer(self, tokenizer: str, sigma: float = None, filtering: Optional[bool] = None):
         """
         mandatory (but may be called without parameters)
 
@@ -391,6 +391,7 @@ class CachedDistances(object):
         :param sigma: Required only for nemesys: The sigma value to use. If not set,
             the value in sigmapertrace in this module is looked up and if the trace is not known there, use 0.9.
         :param filtering: Filter out **one-byte** segments and such, just consisting of **zeros**.
+            If ``None``, preserve the current value of ``self.filter`` (default ``False``).
         """
         # if refinementCallback == pcaMocoRefinements:
         #     sigma = pcamocoSigmapertrace[pcapbasename] if not sigma and pcapbasename in pcamocoSigmapertrace else \
@@ -399,7 +400,8 @@ class CachedDistances(object):
         self.sigma = sigmapertrace[self.pcapbasename] if not sigma and self.pcapbasename in sigmapertrace else \
             0.9 if not sigma else sigma
         self.tokenizer = tokenizer
-        self.filter = filtering
+        if filtering is not None:
+            self.filter = filtering
 
     def configure_refinement(self, refinementCallback:Union[Callable, None] = original_refinements, forwardComparator=False,
                             **refinementArgs):

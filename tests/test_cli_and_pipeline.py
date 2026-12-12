@@ -492,3 +492,43 @@ def test_segment_cluster_container_duplicate_and_mixed_consolidation():
     assert elem_dict_1[segments[2]] == "seq: 1 Seg.s"
     assert elem_dict_1[segments[3]] == "[mixed]"
 
+
+def test_create_cached_distances_preserves_filter_segments(synthetic_unknown_pcap):
+    from nemere.inference.pipeline import create_cached_distances
+
+    cd_filtered = create_cached_distances(
+        str(synthetic_unknown_pcap),
+        "value",
+        RAW_LAYER,
+        resolved_tokenizer="nemesys",
+        sigma=0.9,
+        filter_segments=True,
+    )
+    assert cd_filtered.filter is True
+
+    cd_unfiltered = create_cached_distances(
+        str(synthetic_unknown_pcap),
+        "value",
+        RAW_LAYER,
+        resolved_tokenizer="nemesys",
+        sigma=0.9,
+        filter_segments=False,
+    )
+    assert cd_unfiltered.filter is False
+
+    cd_default = create_cached_distances(
+        str(synthetic_unknown_pcap),
+        "value",
+        RAW_LAYER,
+        resolved_tokenizer="nemesys",
+        sigma=0.9,
+    )
+    assert cd_default.filter is False
+
+    # Calling configure_tokenizer without filtering preserves an existing filter=True
+    cd_manual = CachedDistances(str(synthetic_unknown_pcap), "value", layer=RAW_LAYER)
+    cd_manual.filter = True
+    cd_manual.configure_tokenizer("nemesys", 0.9)
+    assert cd_manual.filter is True
+    cd_manual.configure_tokenizer("nemesys", 0.9, filtering=False)
+    assert cd_manual.filter is False

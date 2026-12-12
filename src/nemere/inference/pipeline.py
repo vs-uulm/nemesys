@@ -292,11 +292,9 @@ def create_cached_distances(
     from_cache.dissect_groundtruth = dissect_groundtruth
     from_cache.disable_cache = disable_cache
     from_cache.debug = debug
-    if filter_segments is not None:
-        from_cache.filter = filter_segments
     if analysis_args is not None:
         from_cache.configure_analysis(*analysis_args)
-    from_cache.configure_tokenizer(resolved_tokenizer, sigma)
+    from_cache.configure_tokenizer(resolved_tokenizer, sigma, filtering=filter_segments)
     return from_cache
 
 
